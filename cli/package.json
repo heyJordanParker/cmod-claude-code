@@ -8,10 +8,6 @@
     "test": "bun test",
     "build:host": "CMOD_MACHINES=$(bun -p process.platform)-$(bun -p process.arch) bun run build"
   },
-  "cmod": {
-    "build": "bun run build",
-    "output": "dist"
-  },
   "devDependencies": {
     "@types/bun": "^1.4.2",
     "jsonc-parser": "^3.3.1",
