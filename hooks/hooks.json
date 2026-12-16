@@ -1,0 +1,6 @@
+{
+  "description": "cmod-claudecode-ui hooks module",
+  "modules": [
+    "./register.js"
+  ]
+}
