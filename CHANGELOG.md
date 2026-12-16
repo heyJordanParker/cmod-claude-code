@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each version of cmod-claudecode-ui, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
+What changed in each version of cmod-claude-code, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
 
 ## [Unreleased]
 

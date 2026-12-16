@@ -1,6 +1,6 @@
-# Claude Code UI
+# cmod-claude-code
 
-Claude Code UI draws what our [Claude Mod Manager](https://github.com/heyJordanParker/cmod) mods show inside Claude Code. Each functional mod keeps its work and serves it through a cmod interface, and this mod draws it. A mod that is off or not installed shows nothing.
+cmod-claude-code is the Claude Code adapter and UI of [Claude Mod Manager](https://github.com/heyJordanParker/cmod). It draws what our mods show inside Claude Code. Each functional mod keeps its work and serves it through a cmod interface, and this mod draws it. A mod that is off or not installed shows nothing.
 
 ```text
 ██████████▌█████████  52% · next refill in 34m · 34 agents [ + ]  agent cto  role unlocked
@@ -11,15 +11,13 @@ Claude Code UI draws what our [Claude Mod Manager](https://github.com/heyJordanP
 - **oneclaude.** The pool usage line below the prompt, and the Accounts view on + or /accounts.
 - **totalrecall.** The recall badge, once totalrecall provides `totalrecall/Recall`.
 
-While Claude Code UI is on, cmod, roles, and oneclaude hide their own copies, so /plugin on and off swaps the two.
-
-The plugin is named `cmod-claudecode-ui`. The repository is `cmod-claude-code`.
+While cmod-claude-code is on, cmod, roles, and oneclaude hide their own copies, so /plugin on and off swaps the two.
 
 ## Install
 
 ```text
 /plugin marketplace add heyJordanParker/cmod-claude-code
-/plugin install cmod-claudecode-ui@cmod-claudecode-ui
+/plugin install cmod-claude-code@cmod-claude-code
 ```
 
 ## License

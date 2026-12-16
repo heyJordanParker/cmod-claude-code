@@ -6,8 +6,8 @@ import { messageOf } from '@cmodjs/core/utils/text.js'
 import { capabilities, detach, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, stop, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
 
-const help = `Usage: cmod-claudecode-ui serve
-       cmod-claudecode-ui detach -- <claude arguments>
+const help = `Usage: cmod-claude-code serve
+       cmod-claude-code detach -- <claude arguments>
 
 serve provides cmod/Harness for Claude Code to cmod serve, and tells a Change
 for each session whose record or transcript changed.
@@ -16,7 +16,7 @@ detach runs claude --bg with the arguments, and prints the id of the session
 Claude Code started as its last line, for a launch with isBackground.`
 
 async function serve(): Promise<void> {
-  const report = (error: unknown) => void process.stderr.write(`cmod-claudecode-ui serve: ${messageOf(error)}\n`)
+  const report = (error: unknown) => void process.stderr.write(`cmod-claude-code serve: ${messageOf(error)}\n`)
   whenParentEnds(() => process.exit(0))
   await connect()
   let provided: ReturnType<typeof provide<'cmod/Harness'>> | undefined
@@ -49,11 +49,11 @@ async function main(argv: readonly string[]): Promise<number> {
     process.stdout.write(`${await detach(rest[0] === '--' ? rest.slice(1) : rest, process.cwd())}\n`)
     return 0
   }
-  process.stderr.write(`cmod-claudecode-ui takes serve or detach, not ${verb ?? 'nothing'}.\n\n${help}\n`)
+  process.stderr.write(`cmod-claude-code takes serve or detach, not ${verb ?? 'nothing'}.\n\n${help}\n`)
   return 2
 }
 
 process.exitCode = await main(process.argv.slice(2)).catch((error: unknown) => {
-  process.stderr.write(`cmod-claudecode-ui: ${messageOf(error)}\n`)
+  process.stderr.write(`cmod-claude-code: ${messageOf(error)}\n`)
   return 1
 })
