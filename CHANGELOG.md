@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.5]
+
+### Fixed
+- cmod forks a session at a part of a row, an id such as `<uuid>:1` that cmod sessions read lists, through this mod's program. It failed with "holds no message", as cmod's own adapter did before cmod 21.15.5.
+
 ## [0.1.4]
 
 ### Fixed
