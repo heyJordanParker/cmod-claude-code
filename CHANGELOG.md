@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.7]
+
+### Fixed
+- A fork's transcript keeps its file when cmod launches or ends the fork. The program rewrote each fork's transcript into a new file although it held nothing summarized, about 420 times a day on this Mac, and each rewrite made tools that follow transcripts, such as Moshi's cost estimates, read every transcript again.
+
 ## [0.1.6]
 
 ### Added
