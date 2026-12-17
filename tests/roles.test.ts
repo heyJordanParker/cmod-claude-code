@@ -3,6 +3,7 @@ import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
+import { contextHidden } from './layout.js'
 import type { RolesSession, RolesView } from '../types/index.js'
 
 const list: RolesView = {
@@ -32,7 +33,7 @@ function rolesProvider(state: { session: RolesSession; entered: string[] }) {
 
 test('the role pill shows the session role roles answers, and a press asks roles for the next role', async () => {
   const state = { session: { role: 'build', tab: null }, entered: [] as string[] }
-  const tested = testMod(cmodClaudeCode, { providers: [rolesProvider(state)] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [rolesProvider(state)] })
   await tested.start()
   await tested.settle()
   const lines = await tested.lines(BelowPrompt)
@@ -44,7 +45,7 @@ test('the role pill shows the session role roles answers, and a press asks roles
 
 test('the role pill follows a Change for this session', async () => {
   const state = { session: { role: 'build', tab: null } as RolesSession, entered: [] as string[] }
-  const tested = testMod(cmodClaudeCode, { providers: [rolesProvider(state)] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [rolesProvider(state)] })
   await tested.start()
   await tested.settle()
   state.session = { role: 'review', tab: null }
@@ -56,7 +57,7 @@ test('the role pill follows a Change for this session', async () => {
 
 test('/roles shows the Roles view with each role, its facts, the hook scripts, and the folders, and a press enters a role', async () => {
   const state = { session: { role: 'build', tab: null }, entered: [] as string[] }
-  const tested = testMod(cmodClaudeCode, { providers: [rolesProvider(state)] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [rolesProvider(state)] })
   await tested.start()
   await tested.settle()
   await claudeCodeOf(tested).fire('command.run', { command: 'roles', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
@@ -72,7 +73,7 @@ test('/roles shows the Roles view with each role, its facts, the hook scripts, a
 })
 
 test('no role pill or Roles view shows while roles provides nothing', async () => {
-  const tested = testMod(cmodClaudeCode)
+  const tested = testMod(cmodClaudeCode, { files: contextHidden })
   await tested.start()
   await tested.settle()
 
@@ -84,6 +85,7 @@ test('a session roles does not answer for yet shows its pill at the Change roles
   const state = { session: { role: 'build', tab: null }, entered: [] as string[] }
   const provider = rolesProvider(state)
   const tested = testMod(cmodClaudeCode, {
+    files: contextHidden,
     providers: [
       {
         ...provider,

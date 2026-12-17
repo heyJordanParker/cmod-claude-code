@@ -3,6 +3,7 @@ import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
+import { contextHidden } from './layout.js'
 import { clockOf } from '../src/oneclaude/status.js'
 import type { PoolView, Status } from '../types/index.js'
 
@@ -26,6 +27,7 @@ const status: Status = {
 
 function withPool(view: { current: PoolView }, acted: string[] = []) {
   return testMod(cmodClaudeCode, {
+    files: contextHidden,
     providers: [
       {
         name: 'oneclaude/Pool',
@@ -110,7 +112,7 @@ test('Sign in, Open dashboard, and Retry act through oneclaude', async () => {
 })
 
 test('no pool line shows while oneclaude provides nothing', async () => {
-  const tested = testMod(cmodClaudeCode)
+  const tested = testMod(cmodClaudeCode, { files: contextHidden })
   await tested.start()
   await tested.settle()
 
@@ -121,6 +123,7 @@ test('a status oneclaude fails to answer while it starts is asked again, and the
   let isStarting = true
   const retries: (() => void)[] = []
   const tested = testMod(cmodClaudeCode, {
+    files: contextHidden,
     providers: [
       {
         name: 'oneclaude/Pool',

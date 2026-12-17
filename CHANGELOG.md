@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.6]
+
+### Added
+- A context bar below the prompt shows how full the session's context is, toward its next compaction, as the dotfiles status line's bar did: ten cells and a percent.
+
 ## [0.1.5]
 
 ### Fixed

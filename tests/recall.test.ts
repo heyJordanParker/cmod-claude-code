@@ -2,10 +2,11 @@ import { expect, test } from 'bun:test'
 import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
+import { contextHidden } from './layout.js'
 import type { Recall } from '../types/index.js'
 
 test('the recall badge shows the memory totalrecall answers, with branched when its history branches', async () => {
-  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'totalrecall/Recall', mod: 'totalrecall', methods: { state: () => ({ scope: 'project', isBranched: true }) } }] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ name: 'totalrecall/Recall', mod: 'totalrecall', methods: { state: () => ({ scope: 'project', isBranched: true }) } }] })
   await tested.start()
   await tested.settle()
 
@@ -14,7 +15,7 @@ test('the recall badge shows the memory totalrecall answers, with branched when 
 
 test('the recall badge follows each Change totalrecall tells, and hides while recall is off', async () => {
   let recall: Recall | null = { scope: 'global', isBranched: false }
-  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'totalrecall/Recall', mod: 'totalrecall', methods: { state: () => recall } }] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ name: 'totalrecall/Recall', mod: 'totalrecall', methods: { state: () => recall } }] })
   await tested.start()
   await tested.settle()
   const on = await tested.lines(BelowPrompt)
@@ -26,7 +27,7 @@ test('the recall badge follows each Change totalrecall tells, and hides while re
 })
 
 test('the recall badge shows once totalrecall starts providing, and leaves when it stops', async () => {
-  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'totalrecall/Recall', mod: 'totalrecall', isStarted: false, methods: { state: () => ({ scope: 'user', isBranched: false }) } }] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ name: 'totalrecall/Recall', mod: 'totalrecall', isStarted: false, methods: { state: () => ({ scope: 'user', isBranched: false }) } }] })
   await tested.start()
   await tested.settle()
   const before = await tested.lines(BelowPrompt)
