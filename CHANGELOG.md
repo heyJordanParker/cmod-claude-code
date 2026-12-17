@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.3]
+
+### Fixed
+- cmod installs this mod's program: the program answers --version, which cmod runs to check a download. 0.1.2 failed to set up.
+
 ## [0.1.2]
 
 ### Added
