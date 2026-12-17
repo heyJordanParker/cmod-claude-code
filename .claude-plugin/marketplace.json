@@ -1,0 +1,27 @@
+{
+  "name": "cmod-claude-code",
+  "owner": {
+    "name": "heyJordanParker"
+  },
+  "description": "Draws what cmod's mods show in Claude Code: reply styling, the role pill and Roles view, the recall badge, and the pool line and Accounts view, from each mod's interface.",
+  "plugins": [
+    {
+      "name": "cmod-claude-code",
+      "description": "Draws what cmod's mods show in Claude Code: reply styling, the role pill and Roles view, the recall badge, and the pool line and Accounts view, from each mod's interface.",
+      "source": {
+        "source": "archive",
+        "url": "https://github.com/heyJordanParker/cmod-claude-code/releases/download/v0.1.0/cmod-claude-code-0.1.0.zip",
+        "sha256": "987beb61614207f0e9a65646cc9f01b6776170e678431417451c4132b90e57e4"
+      }
+    },
+    {
+      "name": "cmod",
+      "description": "Claude Mod Manager: runs the uninstall step of each mod Claude Code removes",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/heyJordanParker/cmod.git",
+        "ref": "release"
+      }
+    }
+  ]
+}

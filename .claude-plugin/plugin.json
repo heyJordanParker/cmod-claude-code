@@ -1,8 +1,8 @@
 {
-  "name": "cmod-claudecode-ui",
-  "displayName": "Claude Code UI",
-  "version": "0.1.0",
-  "description": "Draws what cmod's mods show in Claude Code: reply styling, the role pill and Roles view, the recall badge, and the pool line and Accounts view, from each mod's interface.",
+  "name": "cmod-claude-code",
+  "displayName": "cmod for Claude Code",
+  "version": "0.1.1",
+  "description": "cmod's Claude Code adapter and UI: draws reply styling, the role pill and Roles view, the recall badge, and the pool line and Accounts view from each mod's interface.",
   "author": {
     "name": "Jordan Parker"
   },

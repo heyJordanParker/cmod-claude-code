@@ -1,8 +1,13 @@
 # Changelog
 
-What changed in each version of cmod-claudecode-ui, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
+What changed in each version of cmod-claude-code, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
 
 ## [Unreleased]
+
+## [0.1.1]
+
+### Changed
+- The plugin is named cmod-claude-code. 0.1.0 shipped as cmod-claudecode-ui.
 
 ## [0.1.0]
 

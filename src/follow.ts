@@ -3,7 +3,7 @@ import { device, messageOf, providers, type InterfaceName, type InterfaceProvide
 export type Section<Name extends InterfaceName> = (provider: InterfaceProvider<Name>) => () => void
 
 export function follow<Name extends InterfaceName>(mod: Mod<object>, name: Name, section: Section<Name>): void {
-  void watch(mod, name, section).catch((error: unknown) => mod.log(`cmod-claudecode-ui does not follow ${name}, so its section stays off: ${messageOf(error)}`, { level: 'error' }))
+  void watch(mod, name, section).catch((error: unknown) => mod.log(`cmod-claude-code does not follow ${name}, so its section stays off: ${messageOf(error)}`, { level: 'error' }))
 }
 
 async function watch<Name extends InterfaceName>(mod: Mod<object>, name: Name, section: Section<Name>): Promise<void> {
@@ -17,7 +17,7 @@ async function watch<Name extends InterfaceName>(mod: Mod<object>, name: Name, s
         stop?.()
         stop = found === undefined ? undefined : section(found)
       })
-      .catch((error: unknown) => mod.log(`cmod-claudecode-ui could not read the ${name} provider, so its section keeps what it showed: ${messageOf(error)}`, { level: 'warning' }))
+      .catch((error: unknown) => mod.log(`cmod-claude-code could not read the ${name} provider, so its section keeps what it showed: ${messageOf(error)}`, { level: 'warning' }))
     return reading
   }
   const [changes] = await providers('cmod/Providers')
@@ -41,7 +41,7 @@ export function reader(mod: Mod<object>, what: string, read: () => Promise<void>
       (error: unknown) => {
         if (isStopped) return
         const wait = retryMs[Math.min(failures++, retryMs.length - 1)] ?? 16_000
-        mod.log(`cmod-claudecode-ui read no ${what}, and asks again in ${wait / 1000} s: ${messageOf(error)}`, { level: 'warning' })
+        mod.log(`cmod-claude-code read no ${what}, and asks again in ${wait / 1000} s: ${messageOf(error)}`, { level: 'warning' })
         retry = mod.after(wait, refresh)
       },
     )

@@ -23,7 +23,7 @@ export async function showUsage(mod: Mod<PoolState>, pool: Pool, change: Partial
   const view = { ...mod.state.memory.usage, ...change }
   mod.state.memory.usage = view
   const table = await pool.usage({ period: view.period, by: view.by, units: view.units }).catch((error: unknown) => {
-    mod.log(`cmod-claudecode-ui read no Usage table from oneclaude: ${messageOf(error)}`, { level: 'warning' })
+    mod.log(`cmod-claude-code read no Usage table from oneclaude: ${messageOf(error)}`, { level: 'warning' })
     return null
   })
   const { period, by, units } = mod.state.memory.usage

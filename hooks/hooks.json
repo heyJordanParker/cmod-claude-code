@@ -1,5 +1,5 @@
 {
-  "description": "cmod-claudecode-ui hooks module",
+  "description": "cmod-claude-code hooks module",
   "modules": [
     "./register.js"
   ]

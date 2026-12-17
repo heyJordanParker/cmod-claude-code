@@ -12,7 +12,7 @@ import { recallSection } from './totalrecall/recall.js'
 import { initialState } from './state.js'
 
 export const cmodClaudeCode = defineMod({
-  name: 'cmod-claudecode-ui',
+  name: 'cmod-claude-code',
   state: initialState,
 
   setup(mod) {
@@ -28,7 +28,7 @@ export const cmodClaudeCode = defineMod({
     const readCommands = () =>
       void commands.list().then(
         (found) => setCommands(found.map(({ name }) => name)),
-        (error: unknown) => mod.log(`cmod-claudecode-ui draws no /skill in the permission color, because it could not list the commands: ${messageOf(error)}`, { level: 'warning' }),
+        (error: unknown) => mod.log(`cmod-claude-code draws no /skill in the permission color, because it could not list the commands: ${messageOf(error)}`, { level: 'warning' }),
       )
     readCommands()
     sessions.current.onPrompt(readCommands)
