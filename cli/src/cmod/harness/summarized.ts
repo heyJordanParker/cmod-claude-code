@@ -123,7 +123,7 @@ export async function moveSummarized(session: string, transcript: string, isRunn
   const summarized = readSummarized(transcript)
   if (position === undefined || last === undefined) return
   const isOpenedAtLast = [...last.kept, ...Object.values(last.metadata)].reduce((total, range) => total + range.length + 1, 0) === last.offset
-  if (last.uuid === summarized?.boundary && isOpenedAtLast) return
+  if (isOpenedAtLast && (summarized === undefined || last.uuid === summarized.boundary)) return
   const read = statSync(transcript)
   const folder = summarizedFolder(transcript)
   const { settled, from } = splitOf(summarized, last.uuid === summarized?.boundary ? undefined : position.first)
