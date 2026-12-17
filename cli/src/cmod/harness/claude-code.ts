@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs'
-import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, readdir, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
-import { claudeCodeHarness, dataFolder, isObject, storeFolder } from '@cmodjs/core/records.js'
+import { claudeCodeHarness, dataFolder, isObject, storeFolder, type JsonValue } from '@cmodjs/core/records.js'
+import { bunYaml } from '@cmodjs/core/runtime/bun.js'
+import { readMetadata } from '@cmodjs/core/utils/metadata.js'
 import { NativeId, SessionId, sessionOfNative } from '@cmodjs/core/ids.js'
 import { claudeCodeProcess, type ClaudeCodeStatus } from '@cmodjs/core/runtime/claude-code-process.js'
 import type { TaskData } from '@cmodjs/core/session/conversation.js'
@@ -12,7 +14,7 @@ import { backgroundAgents, claudeCode, pluginDirArguments } from '../claude.js'
 import { count, folderOf, indexPaths, leadingJson, openHistory, projectsFolder, readContexts, readGoal, readMessages, readState, readTasks, readTurns, readUsage, refreshSession, sessionTranscripts, taskOf, text, transcriptPaths, transcriptText } from '../history.js'
 import { exportFormat, exportVersion } from '../export.js'
 import { observe, quietAfterMs, quietScanMs } from '../observer.js'
-import { writeAtomically } from '../files.js'
+import { ifMissing, readText, writeAtomically } from '../files.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
 import { configRoot } from '../settings.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
@@ -296,7 +298,7 @@ export function openFromLastCompaction(native: NativeId, cwd: string): Promise<v
   return path === undefined ? Promise.resolve() : serialized(native, () => moveSummarized(native, path, isRunning))
 }
 
-export async function fork(source: NativeId, { at }: { readonly at?: string } = {}): Promise<NativeId> {
+export async function fork(source: NativeId, { at, native }: { readonly at?: string; readonly native?: string } = {}): Promise<NativeId> {
   const [main] = sessionTranscripts(indexedAs(source), '')
   if (main === undefined) throw new Error(`session ${source} has no transcript yet, so it has nothing to fork.`)
   const rows = transcriptText(main.path).split('\n').flatMap((line): Row[] => {
@@ -312,7 +314,8 @@ export async function fork(source: NativeId, { at }: { readonly at?: string } = 
     if (row === undefined) break
     chain.unshift(row)
   }
-  const forked = NativeId.parse(randomUUID())
+  if (native !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(native)) throw new Error(`Claude Code starts a session only under a lowercase UUID, not ${native}.`)
+  const forked = NativeId.parse(native ?? randomUUID())
   let parentUuid: unknown = null
   const lines: unknown[] = []
   for (const row of chain) {
@@ -914,4 +917,24 @@ function watchedFolder(folder: string, onChange: (name: string | null) => void, 
     report(new Error(`cmod cannot watch ${folder}, so a new session reaches a list or search within 30 seconds instead of 5: ${(error as Error).message}`))
     return undefined
   }
+}
+
+const agentFiles = async (folder: string): Promise<string[]> => (await readdir(folder, { withFileTypes: true }).catch(ifMissing([]))).flatMap((entry) => (entry.name.endsWith('.md') ? [join(folder, entry.name)] : entry.isDirectory() ? [join(folder, entry.name, 'AGENT.md')] : []))
+
+export async function agentType(name: string, cwd: string): Promise<Readonly<Record<string, JsonValue>> | null> {
+  const folders: string[] = []
+  for (let folder = cwd; ; folder = dirname(folder)) {
+    folders.push(join(folder, '.claude', 'agents'))
+    if (dirname(folder) === folder) break
+  }
+  folders.push(join(configRoot(), 'agents'))
+  for (const folder of folders) {
+    for (const path of await agentFiles(folder)) {
+      const text = await readText(path)
+      if (text === undefined) continue
+      const { data } = readMetadata(text, { type: 'frontmatter' }, bunYaml)
+      if (data['name'] === name) return data
+    }
+  }
+  return null
 }

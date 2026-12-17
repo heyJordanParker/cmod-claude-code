@@ -3,7 +3,7 @@ import { connect } from '@cmodjs/core/rpc.js'
 import { cancellable, harnessInterface } from '@cmodjs/core/runtime/interfaces.js'
 import { NativeId } from '@cmodjs/core/ids.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
-import { capabilities, detach, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, stop, trustFolder } from './cmod/harness/claude-code.js'
+import { agentType, capabilities, detach, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, stop, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
 
 const help = `Usage: cmod-claude-code serve
@@ -35,6 +35,10 @@ async function serve(): Promise<void> {
     exportSession: cancellable((native: string, to: { readonly path: string; readonly since?: string }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal)),
     importSession: importIndexed,
     readExports: (exports, part, options) => readExports(exports, part, options ?? {}),
+    agentType: async (name, cwd) => {
+      const found = await agentType(name, cwd)
+      return found === null ? null : { ...found }
+    },
   })
   await new Promise(() => undefined)
 }

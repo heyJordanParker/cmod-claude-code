@@ -5,6 +5,7 @@ import { blocks } from './replies/blocks.js'
 import { code } from './replies/code.js'
 import { emphasis, setCommands } from './replies/emphasis.js'
 import { messageRows } from './replies/messages.js'
+import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
 import { rolesSection } from './roles/roles.js'
 import { poolSection } from './oneclaude/pool.js'
@@ -16,6 +17,7 @@ export const cmodClaudeCode = defineMod({
   state: initialState,
 
   setup(mod) {
+    mod.use(program({ command: ['cmod-claude-code', 'serve'], singleInstance: true }))
     const pool = poolSection(mod)
     agentWidget(mod)
     const recall = recallSection(mod)
