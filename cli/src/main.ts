@@ -5,9 +5,11 @@ import { NativeId } from '@cmodjs/core/ids.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
 import { agentType, capabilities, detach, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, stop, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
+import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
 const help = `Usage: cmod-claude-code serve
        cmod-claude-code detach -- <claude arguments>
+       cmod-claude-code --version
 
 serve provides cmod/Harness for Claude Code to cmod serve, and tells a Change
 for each session whose record or transcript changed.
@@ -45,6 +47,10 @@ async function serve(): Promise<void> {
 
 async function main(argv: readonly string[]): Promise<number> {
   const [verb, ...rest] = argv
+  if (verb === '--version' && rest.length === 0) {
+    process.stdout.write(`${plugin.version}\n`)
+    return 0
+  }
   if (verb === 'serve' && rest.length === 0) {
     await serve()
     return 0
