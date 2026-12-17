@@ -18,8 +18,8 @@ export const cmodClaudeCode = defineMod({
   setup(mod) {
     const pool = poolSection(mod)
     agentWidget(mod)
-    const roles = rolesSection(mod)
     const recall = recallSection(mod)
+    const roles = rolesSection(mod)
     messageRows(mod)
     emphasis(mod)
     blocks(mod)

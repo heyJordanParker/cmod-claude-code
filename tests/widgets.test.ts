@@ -3,10 +3,16 @@ import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
 
-test('the row below the prompt reads pool, agent, then role, the order the originals draw in, whichever mod answers first', async () => {
+test('the row below the prompt reads pool, agent, recall, then role, the order the originals draw in, whichever mod answers first', async () => {
   const tested = testMod(cmodClaudeCode, {
     files: { '/test/home/.claude/agents/lead.md': '---\nname: cto\n---\nYou lead.' },
     providers: [
+      {
+        name: 'totalrecall/Recall',
+        mod: 'totalrecall',
+        program: 'totalrecall',
+        methods: { state: () => ({ scope: 'local', isBranched: false }) },
+      },
       {
         name: 'roles/Roles',
         mod: 'roles',
@@ -38,6 +44,7 @@ test('the row below the prompt reads pool, agent, then role, the order the origi
   await tested.settle()
   const row = (await tested.lines(BelowPrompt)).join('\n')
 
-  expect([row.indexOf('oneclaude'), row.indexOf('agent'), row.indexOf('role')].map((at) => at >= 0)).toEqual([true, true, true])
-  expect(row.indexOf('oneclaude') < row.indexOf('agent') && row.indexOf('agent') < row.indexOf('role')).toBe(true)
+  const order = ['oneclaude', 'agent', 'recall', 'role'].map((word) => row.indexOf(word))
+  expect(order.map((at) => at >= 0)).toEqual([true, true, true, true])
+  expect(order).toEqual([...order].sort((a, b) => a - b))
 })
