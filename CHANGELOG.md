@@ -4,6 +4,14 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.2]
+
+### Added
+- cmod starts, lists, stops, forks, exports, and imports Claude Code sessions through this mod's program while the mod is on, and through its own again once the mod is off. It needs cmod 21.15.1.
+
+### Fixed
+- The recall badge draws before the role pill, as the originals draw them.
+
 ## [0.1.1]
 
 ### Changed
