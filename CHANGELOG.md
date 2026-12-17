@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.4]
+
+### Fixed
+- cmod sessions export works through this mod's program. In 0.1.3 the program found no history worker, so an export failed.
+
 ## [0.1.3]
 
 ### Fixed
