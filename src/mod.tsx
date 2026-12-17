@@ -1,5 +1,6 @@
 import { commands, defineMod, messageOf, sessions } from '../node_modules/@cmodjs/core/mod.js'
 import { agentWidget } from './replies/agents.js'
+import { contextWidget } from './widgets/context.js'
 import { attachments } from './replies/attachments.js'
 import { blocks } from './replies/blocks.js'
 import { code } from './replies/code.js'
@@ -19,6 +20,7 @@ export const cmodClaudeCode = defineMod({
   setup(mod) {
     mod.use(program({ command: ['cmod-claude-code', 'serve'], singleInstance: true }))
     const pool = poolSection(mod)
+    contextWidget(mod)
     agentWidget(mod)
     const recall = recallSection(mod)
     const roles = rolesSection(mod)
