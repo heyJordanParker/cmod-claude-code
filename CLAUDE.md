@@ -1,5 +1,7 @@
 # Facts
 
+- `main` is the development branch. A builder lands its validated commits there itself with `git pull --rebase` and `git push`, unsquashed, with no pull request. This repository has no CI, so nothing lands through `land/<thread id>`.
+- `release` is the production branch: the files the published mod ships. Only `cmod publish` writes it, when it releases a version.
 - @Module.md holds what this mod does and the precedent it follows.
 - @Capabilities.md lists what this mod lets a person do.
 - `.claude/CLAUDE.md` holds how to build, check, and link the mod.
