@@ -657,13 +657,15 @@ test('a session keeps the last 16 files it drew, and a file drawn again after th
   }
   const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
   const ids = Array.from({ length: 17 }, (_, index) => `6649fe37-f${String(index).padStart(2, '0')}`)
+  const first = '6649fe37-f00'
+  const last = '6649fe37-f16'
   for (const id of ids) {
     await tested.lines(Reply, { text: `[${id}](attachment:${id})` } as never)
     await tested.settle()
   }
-  await tested.lines(Reply, { text: `[${ids[16]}](attachment:${ids[16]})` } as never)
-  await tested.lines(Reply, { text: `[${ids[0]}](attachment:${ids[0]})` } as never)
+  await tested.lines(Reply, { text: `[${last}](attachment:${last})` } as never)
+  await tested.lines(Reply, { text: `[${first}](attachment:${first})` } as never)
   await tested.settle()
 
-  expect(downloads).toEqual([...ids, ids[0]])
+  expect(downloads).toEqual([...ids, first])
 })
