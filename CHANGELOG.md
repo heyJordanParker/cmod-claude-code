@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.9]
+
+### Changed
+- The context bar is a labeled line gauge: `context`, twelve cells that fill in half cells, and the percent. It turns amber from 60% of the compaction point and red from 85%, so an agent close to compaction shows at a glance.
+
 ## [0.1.8]
 
 ### Fixed
