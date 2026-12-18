@@ -648,3 +648,22 @@ test('a code block draws Open and Copy, Open only when its title names a file, a
   expect(await tested.lines(Reply, { text: '```ts title="/work/app/src/a.ts"\nconst a = 1\n```' } as never)).toEqual(['', ` /work/app/src/a.ts${' '.repeat(48)}ts Open Copy`, '', ' const a = 1', ''])
 })
 
+
+test('a session keeps the last 16 files it drew, and a file drawn again after that downloads again', async () => {
+  const downloads: string[] = []
+  const download = (_as: string | null, id: string) => {
+    downloads.push(id)
+    return { id, name: `${id}.log`, type: 'text/plain', size: 2, data: btoa('ok') }
+  }
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
+  const ids = Array.from({ length: 17 }, (_, index) => `6649fe37-f${String(index).padStart(2, '0')}`)
+  for (const id of ids) {
+    await tested.lines(Reply, { text: `[${id}](attachment:${id})` } as never)
+    await tested.settle()
+  }
+  await tested.lines(Reply, { text: `[${ids[16]}](attachment:${ids[16]})` } as never)
+  await tested.lines(Reply, { text: `[${ids[0]}](attachment:${ids[0]})` } as never)
+  await tested.settle()
+
+  expect(downloads).toEqual([...ids, ids[0]])
+})

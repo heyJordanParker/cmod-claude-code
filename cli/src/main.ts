@@ -17,9 +17,27 @@ for each session whose record or transcript changed.
 detach runs claude --bg with the arguments, and prints the id of the session
 Claude Code started as its last line, for a launch with isBackground.`
 
+const snapshotAboveBytes = 300 * 1024 * 1024
+
+const memoryCheckMs = 60_000
+
+function snapshotOnce(report: (error: unknown) => void): void {
+  const folder = process.env['CMOD_CACHE']
+  if (folder === undefined) return
+  const check = setInterval(() => {
+    const { rss } = process.memoryUsage()
+    if (rss <= snapshotAboveBytes) return
+    clearInterval(check)
+    const path = `${folder}/serve-${new Date().toISOString().replaceAll(':', '-')}.heapsnapshot`
+    void Bun.write(path, Bun.generateHeapSnapshot('v8')).then(() => process.stderr.write(`cmod-claude-code serve: held ${Math.round(rss / 1024 / 1024)} MB, so it wrote a heap snapshot to ${path}\n`), report)
+  }, memoryCheckMs)
+  check.unref()
+}
+
 async function serve(): Promise<void> {
   const report = (error: unknown) => void process.stderr.write(`cmod-claude-code serve: ${messageOf(error)}\n`)
   whenParentEnds(() => process.exit(0))
+  snapshotOnce(report)
   await connect()
   let provided: ReturnType<typeof provide<'cmod/Harness'>> | undefined
   followClaudeCode((change) => provided?.tell('Change', change), report)
