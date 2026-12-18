@@ -3,9 +3,9 @@ import { BlockQuote, Details, Heading, HtmlBlock, List, ThematicBreak } from '..
 import { Box, Button, drawnIn, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { cellsOf, paragraphOf, parsed, plainOf, runsOf, segmentsOf, type Look, type Node, type Segment } from './emphasis.js'
 
-export type BlocksState = { readonly session: { openedDetails: Readonly<Record<string, boolean>> } }
+export type BlocksState = { readonly memory: { openedDetails: Readonly<Record<string, boolean>> } }
 
-export const blocksSession: BlocksState['session'] = { openedDetails: {} }
+export const blocksMemory: BlocksState['memory'] = { openedDetails: {} }
 
 const header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i
 
@@ -148,7 +148,7 @@ export function blocks<State extends BlocksState>(mod: Mod<State>): void {
     kind: Details,
     render: (current, { id, source, summary, body, isOpen }) => {
       const key = `${id ?? ''}\u0000${source}`
-      const isShown = current.state.session.openedDetails[key] ?? isOpen
+      const isShown = current.state.memory.openedDetails[key] ?? isOpen
       const [title] = parsed(summary)
       const arrow = isShown ? '▾' : '▸'
       const toggle = Button({
@@ -156,7 +156,7 @@ export function blocks<State extends BlocksState>(mod: Mod<State>): void {
         key: 'details',
         label: `${arrow} ${plainOf(title ?? { type: 'text', value: summary })}`,
         children: runsOf([{ text: `${arrow} `, look: {} }, ...segmentsOf(title?.children ?? [])]),
-        onPress: () => void (current.state.session.openedDetails = { ...current.state.session.openedDetails, [key]: !isShown }),
+        onPress: () => void (current.state.memory.openedDetails = { ...current.state.memory.openedDetails, [key]: !isShown }),
       })
       return isShown ? Box({ flexDirection: 'column', children: [toggle, Box({ paddingLeft: 2, children: Markdown({ text: body }) })] }) : toggle
     },

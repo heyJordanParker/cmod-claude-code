@@ -10,7 +10,11 @@ import { configRootOf, storeOf } from '../store.js'
 
 export type ModLook = { readonly icon?: string; readonly color?: string }
 
-export type MessagesState = { readonly memory: { senders: Readonly<Record<string, AgentLook | null>>; mods: Readonly<Record<string, ModLook>> } }
+type Sender = { readonly status: 'loading' } | { readonly status: 'known'; readonly look: AgentLook | null } | { readonly status: 'unknown'; readonly at: number }
+
+export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>> } }
+
+const unknownRetryMs = 60_000
 
 export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {} }
 
@@ -23,21 +27,30 @@ function snippetOf(body: string): string {
 
 export function messageRows<State extends MessagesState>(mod: Mod<State>): void {
   let reading: Promise<void> | undefined
-  const readSenders = (missing: string) => {
+  const settle = (found: Readonly<Record<string, Sender>>) => {
+    const at = Date.now()
+    mod.state.memory.senders = Object.fromEntries(Object.entries({ ...mod.state.memory.senders, ...found }).map(([title, sender]) => [title, sender.status === 'loading' ? { status: 'unknown', at } : sender]))
+  }
+  const readSenders = (title: string) => {
+    mod.state.memory.senders = { ...mod.state.memory.senders, [title]: { status: 'loading' } }
     reading ??= sessions
       .list({ running: true, everyProject: true })
       .then(async (listed) => {
         const configRoot = await configRootOf(mod)
-        const senders: Record<string, AgentLook | null> = { ...mod.state.memory.senders, [missing]: null }
-        for (const session of listed) if (session.title !== '') senders[session.title] = (await agentLook(configRoot, session)) ?? null
-        mod.state.memory.senders = senders
+        const found: Record<string, Sender> = {}
+        for (const session of listed) if (session.title !== '') found[session.title] = { status: 'known', look: (await agentLook(configRoot, session)) ?? null }
+        settle(found)
+      })
+      .catch((error: unknown) => {
+        settle({})
+        mod.log(`cmod read no running sessions, so a message's sender draws without its agent badge: ${String(error)}`)
       })
       .finally(() => (reading = undefined))
   }
   const senderOf = (title: string): AgentLook | null => {
-    const known = mod.state.memory.senders[title]
-    if (known === undefined) readSenders(title)
-    return known ?? null
+    const sender = mod.state.memory.senders[title]
+    if (sender === undefined || (sender.status === 'unknown' && Date.now() - sender.at > unknownRetryMs)) readSenders(title)
+    return sender?.status === 'known' ? sender.look : null
   }
 
   const readMods = new Set<string>()

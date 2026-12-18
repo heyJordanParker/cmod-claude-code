@@ -5,12 +5,15 @@ import { Box, Image, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/e
 type Loaded =
   | { readonly name: string; readonly type: string; readonly size: number; readonly png?: { readonly data: string; readonly width: number; readonly height: number }; readonly text?: string }
   | { readonly failure: string }
+  | { readonly isLoading: true }
 
 export type AttachmentsState = { readonly memory: { attachments: Readonly<Record<string, Loaded>> } }
 
 export const attachmentsMemory: AttachmentsState['memory'] = { attachments: {} }
 
 const shownTextMax = 200_000
+
+const keptFiles = 16
 
 const imageBytesMax = 2 * 1024 * 1024
 
@@ -58,7 +61,7 @@ const captionText = (label: string, file: Described) => `${label !== '' && label
 const caption = (label: string, file: Described) => Text({ color: 'inactive', wrap: 'truncate-end', children: captionText(label, file) })
 
 function drawn(id: string, label: string, loaded: Loaded | undefined, columns: number): JSX.Element {
-  if (loaded === undefined) return Text({ color: 'inactive', children: `◌ ${label === '' ? id : label}` })
+  if (loaded === undefined || 'isLoading' in loaded) return Text({ color: 'inactive', children: `◌ ${label === '' ? id : label}` })
   if ('failure' in loaded) return Text({ color: 'warning', wrap: 'wrap', children: `⚠ ${label === '' ? id : label}: ${loaded.failure}` })
   if (loaded.png !== undefined) {
     const width = Math.max(1, Math.min(imageColumnsMax, columns, loaded.png.width))
@@ -71,17 +74,21 @@ function drawn(id: string, label: string, loaded: Loaded | undefined, columns: n
   return Box({ flexDirection: 'column', children: [caption(label, loaded), Markdown({ key: 'file', text: body })] })
 }
 
+function kept(files: Readonly<Record<string, Loaded>>, id: string, file: Loaded): Readonly<Record<string, Loaded>> {
+  return Object.fromEntries([...Object.entries(files).filter(([key]) => key !== id).slice(-(keptFiles - 1)), [id, file]])
+}
+
 export function attachments<State extends AttachmentsState>(mod: Mod<State>): void {
-  const loading = new Set<string>()
+  const keep = (id: string, file: Loaded) => (mod.state.memory.attachments = kept(mod.state.memory.attachments, id, file))
   mod.styles.add({
     kind: Attachment,
     render: (current, { attachment: id, label, columns }) => {
       const loaded = current.state.memory.attachments[id]
-      if (loaded === undefined && !loading.has(id)) {
-        loading.add(id)
+      if (loaded === undefined) {
+        keep(id, { isLoading: true })
         void load(id).then(
-          (file) => void (current.state.memory.attachments = { ...current.state.memory.attachments, [id]: file }),
-          (error: unknown) => void (current.state.memory.attachments = { ...current.state.memory.attachments, [id]: { failure: messageOf(error) } }),
+          (file) => keep(id, file),
+          (error: unknown) => keep(id, { failure: messageOf(error) }),
         )
       }
       return drawn(id, label, loaded, columns)
