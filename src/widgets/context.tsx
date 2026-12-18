@@ -1,41 +1,47 @@
 import { AbovePrompt, BelowPrompt, messageOf, sessions, settings, type Mod, type Usage } from '../../node_modules/@cmodjs/core/mod.js'
+import { engineOf } from '../../node_modules/@cmodjs/core/runtime/engine.js'
 import { Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 
-export type ContextState = { readonly memory: { context: { readonly usage: Usage | null; readonly autoCompactWindow: number | null } } }
+type ContextFill = { readonly tokens: number | null; readonly window: number | null; readonly compactsAt: number | null }
 
-export const contextMemory: ContextState['memory'] = { context: { usage: null, autoCompactWindow: null } }
+export type ContextState = { readonly memory: { context: ContextFill } }
 
-const compactBuffer = 33_000
+export const contextMemory: ContextState['memory'] = { context: { tokens: null, window: null, compactsAt: null } }
 
 const cells = 10
 
-function fillPercent(usage: Usage, autoCompactWindow: number | null): number {
-  const { tokenCount = 0, size } = usage.contextWindow
-  const window = Math.min(...[size, autoCompactWindow].filter((value): value is number => value !== null && value !== undefined))
-  return Math.min(Math.floor((tokenCount * 100) / (window - compactBuffer)), 100)
-}
-
 export function contextWidget<State extends ContextState>(mod: Mod<State>): void {
-  const readSettings = () =>
-    void settings.user.read().then(
-      (values) => (mod.state.memory.context = { ...mod.state.memory.context, autoCompactWindow: typeof values['autoCompactWindow'] === 'number' ? values['autoCompactWindow'] : null }),
-      (error: unknown) => mod.log(`cmod-claude-code fills the context bar toward the whole window, because it could not read autoCompactWindow: ${messageOf(error)}`, { level: 'warning' }),
-    )
-  const take = (usage: Usage) => (mod.state.memory.context = { ...mod.state.memory.context, usage })
+  const set = (change: Partial<ContextFill>) => (mod.state.memory.context = { ...mod.state.memory.context, ...change })
+  const take = ({ contextWindow }: Usage) => set({ window: contextWindow.size ?? null, ...(contextWindow.tokenCount === undefined ? {} : { tokens: contextWindow.tokenCount }) })
+  const readUsage = () => void sessions.current.usage().then(take, (error: unknown) => mod.log(`cmod-claude-code could not read the session's usage, so the context bar keeps its last fill: ${messageOf(error)}`, { level: 'warning' }))
+  const readCompaction = () =>
+    void engineOf(mod)
+      .claude.session.usage({ breakdown: 'summary' })
+      .then(
+        ({ context }) => set({ window: context.window, compactsAt: context.breakdown?.autoCompactThreshold ?? null, tokens: context.tokens ?? context.breakdown?.totalTokens ?? null }),
+        (error: unknown) => mod.log(`cmod-claude-code could not read where Claude Code compacts this session, so the context bar fills toward the whole window: ${messageOf(error)}`, { level: 'warning' }),
+      )
   mod.widgets.add({
     id: 'context',
     title: 'Context',
     areas: [BelowPrompt, AbovePrompt],
     render: (current) => {
-      const { usage, autoCompactWindow } = current.state.memory.context
-      if (usage === null || usage.contextWindow.size === undefined) return undefined
-      const percent = fillPercent(usage, autoCompactWindow)
+      const { tokens, window, compactsAt } = current.state.memory.context
+      const full = compactsAt ?? window
+      if (tokens === null || full === null) return undefined
+      const percent = Math.min(Math.floor((tokens * 100) / full), 100)
       const filled = Math.floor((percent * cells) / 100)
       return <Text dimColor>{`${'━'.repeat(filled)}${'┄'.repeat(cells - filled)} ${percent}%`}</Text>
     },
   })
-  readSettings()
-  settings.onChange({ source: 'user' }, readSettings)
-  sessions.current.usage().then(take, (error: unknown) => mod.log(`cmod-claude-code draws no context bar yet, because it could not read the session's usage: ${messageOf(error)}`, { level: 'warning' }))
+  readCompaction()
+  settings.onChange({ source: 'user' }, readCompaction)
+  sessions.current.onModelChange(readCompaction)
+  sessions.current.beforeSessionStart({ source: 'compact' }, ({ contextTokenCount }) => {
+    if (contextTokenCount === undefined) readCompaction()
+    else set({ tokens: contextTokenCount })
+    return {}
+  })
+  sessions.current.onToolCall(readUsage)
   sessions.current.onUsageChange(take)
 }
