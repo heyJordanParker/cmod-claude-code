@@ -204,8 +204,28 @@ export function runsOf(segments: readonly Segment[]): JSX.Element[] {
   return segments.map(({ text, look, element }) => element ?? Text({ ...look, children: text }))
 }
 
+const parsedSources = new Map<string, readonly Node[]>()
+
+const keptChars = 2_000_000
+
+let parsedChars = 0
+
 export function parsed(source: string): readonly Node[] {
-  return (fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Node).children ?? []
+  const known = parsedSources.get(source)
+  if (known !== undefined) return known
+  const nodes = (fromMarkdown(source, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] }) as unknown as Node).children ?? []
+  parsedSources.set(source, nodes)
+  parsedChars += source.length
+  for (const [kept] of parsedSources) {
+    if (parsedChars <= keptChars) break
+    parsedSources.delete(kept)
+    parsedChars -= kept.length
+  }
+  return nodes
+}
+
+function mayStyle(source: string): boolean {
+  return hasTag(source) || source.includes('`') || source.includes('/')
 }
 
 export function hasTag(source: string): boolean {
@@ -260,6 +280,7 @@ export function emphasis<State extends object>(mod: Mod<State>): void {
   mod.styles.add({
     kind: Paragraph,
     render: (_current, { source, Default }) => {
+      if (!mayStyle(source)) return Default({})
       const [paragraph] = parsed(source)
       if (paragraph === undefined) return Default({})
       return hasTag(source) || holds(paragraph, 'inlineCode') || mentionsSkill(paragraph) ? paragraphOf(paragraph) : Default({})
@@ -268,6 +289,7 @@ export function emphasis<State extends object>(mod: Mod<State>): void {
   mod.styles.add({
     kind: Table,
     render: (_current, { source, columns, Default }) => {
+      if (!(hasTag(source) || source.includes('/'))) return Default({})
       const [table] = parsed(source)
       if (table === undefined || !(hasTag(source) || mentionsSkill(table))) return Default({})
       return tableOf(table, columns) ?? Default({ source: asMarkdown(source) })

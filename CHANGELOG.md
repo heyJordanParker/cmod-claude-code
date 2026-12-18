@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.8]
+
+### Fixed
+- Typing stays smooth in a session with long replies. Claude Code draws each reply again on every keystroke, and the reply styling parsed each block's Markdown again every time, which held the session's hooks worker up to 362 ms at a time. A block now parses once, and a plain paragraph or table never parses.
+- The context bar fills toward the point where Claude Code compacts the session, read from Claude Code itself. It read 100% on Opus 5.5 sessions with 200,000 tokens left, because it guessed the point from the top-level autoCompactWindow. It now also moves after each tool call, and shows what a compaction left instead of the fill before it.
+
 ## [0.1.7]
 
 ### Fixed
