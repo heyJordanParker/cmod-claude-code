@@ -4,6 +4,15 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.10]
+
+### Changed
+- cmod-claude-code ships the Claude Code binding that mods register with, moved from @cmodjs/core 22.0.0, and runs on @cmodjs/core 22.0.0.
+- The program collects its garbage early, so its memory stays near what it uses: 28 to 43 MB over three 30-minute runs, where it reached 1.9 GB before.
+
+### Fixed
+- A session keeps at most 16 Board files it drew, and opened details end with the session instead of staying in its saved state.
+
 ## [0.1.9]
 
 ### Changed
