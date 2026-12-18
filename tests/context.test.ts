@@ -43,7 +43,7 @@ test('the context bar fills toward the point where Claude Code compacts the sess
   tested.fakes.session.usage = engine({ tokens: 508_940, compactsAt: 567_000 })
   await tested.start()
 
-  expect(await bar(tested)).toContain('━━━━━━━━┄┄ 89%')
+  expect(await bar(tested)).toContain('context ━━━━━━━━━━╸━ 89%')
 })
 
 test('the context bar fills toward the whole window when auto-compaction is off', async () => {
@@ -51,7 +51,7 @@ test('the context bar fills toward the whole window when auto-compaction is off'
   tested.fakes.session.usage = engine({ tokens: 508_940 })
   await tested.start()
 
-  expect(await bar(tested)).toContain('━━━━━┄┄┄┄┄ 50%')
+  expect(await bar(tested)).toContain('context ━━━━━━━━━━━━ 50%')
 })
 
 test('the context bar moves after each tool call, before the turn ends', async () => {
@@ -62,7 +62,7 @@ test('the context bar moves after each tool call, before the turn ends', async (
   tested.fakes.session.usage = engine({ tokens: 340_200, compactsAt: 567_000 })
   await tested.add({ type: ToolCall, name: 'Bash', input: { command: 'ls' } })
 
-  expect(await bar(tested)).toContain('━━━━━━┄┄┄┄ 60%')
+  expect(await bar(tested)).toContain('context ━━━━━━━━━━━━ 60%')
 })
 
 test('the context bar shows what a compaction left, not the fill before it', async () => {
@@ -73,7 +73,7 @@ test('the context bar shows what a compaction left, not the fill before it', asy
   tested.fakes.session.usage = engine({ compactsAt: 567_000 })
   await tested.raise.beforeSessionStart({ source: 'compact', contextTokenCount: 56_700 })
 
-  expect(await bar(tested)).toContain('━┄┄┄┄┄┄┄┄┄ 10%')
+  expect(await bar(tested)).toContain('context ━━━━━━━━━━━━ 10%')
 })
 
 test('the context bar shows the estimated fill of a session with no reply yet', async () => {
@@ -81,5 +81,5 @@ test('the context bar shows the estimated fill of a session with no reply yet', 
   tested.fakes.session.usage = engine({ compactsAt: 567_000, estimate: 28_350 })
   await tested.start()
 
-  expect(await bar(tested)).toContain('┄┄┄┄┄┄┄┄┄┄ 5%')
+  expect(await bar(tested)).toContain('context ╸━━━━━━━━━━━ 5%')
 })

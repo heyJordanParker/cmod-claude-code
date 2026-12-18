@@ -8,7 +8,26 @@ export type ContextState = { readonly memory: { context: ContextFill } }
 
 export const contextMemory: ContextState['memory'] = { context: { tokens: null, window: null, compactsAt: null } }
 
-const cells = 10
+const cells = 12
+
+function colorOf(percent: number): 'text' | 'warning' | 'error' {
+  return percent >= 85 ? 'error' : percent >= 60 ? 'warning' : 'text'
+}
+
+function gauge(percent: number): JSX.Element {
+  const halves = Math.round((percent * cells * 2) / 100)
+  const full = Math.floor(halves / 2)
+  const half = halves % 2 === 1 ? '╸' : ''
+  const color = colorOf(percent)
+  return (
+    <Text>
+      <Text dimColor>context </Text>
+      <Text color={color}>{`${'━'.repeat(full)}${half}`}</Text>
+      <Text color="subtle">{'━'.repeat(cells - full - half.length)}</Text>
+      <Text color={color === 'text' ? undefined : color} dimColor={color === 'text'}>{` ${percent}%`}</Text>
+    </Text>
+  )
+}
 
 export function contextWidget<State extends ContextState>(mod: Mod<State>): void {
   const set = (change: Partial<ContextFill>) => (mod.state.memory.context = { ...mod.state.memory.context, ...change })
@@ -29,9 +48,7 @@ export function contextWidget<State extends ContextState>(mod: Mod<State>): void
       const { tokens, window, compactsAt } = current.state.memory.context
       const full = compactsAt ?? window
       if (tokens === null || full === null) return undefined
-      const percent = Math.min(Math.floor((tokens * 100) / full), 100)
-      const filled = Math.floor((percent * cells) / 100)
-      return <Text dimColor>{`${'━'.repeat(filled)}${'┄'.repeat(cells - filled)} ${percent}%`}</Text>
+      return gauge(Math.min(Math.floor((tokens * 100) / full), 100))
     },
   })
   readCompaction()
