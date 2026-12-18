@@ -5,7 +5,7 @@
     "": {
       "name": "cmod-claude-code",
       "dependencies": {
-        "@cmodjs/core": "21.15.1",
+        "@cmodjs/core": "^22.0.0",
       },
       "devDependencies": {
         "@types/bun": "^1.4.2",
@@ -17,7 +17,7 @@
   "packages": {
     "@babel/runtime": ["@babel/runtime@7.29.20", "", {}, "sha512-Q7uQeXR2XfuvErVZpkPQR71QDIuQ7jNCDgERD8JWLWyREcNj3MGHnt8DMstJPlCnwx5SwNcDsg7ZB/5GqcW+LQ=="],
 
-    "@cmodjs/core": ["@cmodjs/core@21.15.1", "", { "dependencies": { "bun-types": "^1.4.2", "json-schema-to-ts": "^3.1.1" } }, "sha512-3eBJRb2zAaf7JwpiOHlbm4DqEADv5OyKJAi1b/NRsf6dol8NOC5Ep8AGujSM1slHmnPFP3zg3DIIdQa29vxaHg=="],
+    "@cmodjs/core": ["@cmodjs/core@22.0.0", "", { "dependencies": { "bun-types": "^1.4.2", "json-schema-to-ts": "^3.1.1" } }, "sha512-okAfdanAvHG527iui1ago8eHcWWUdVSV/nFmHlC5IVCM0AqYFnFfmGl/+L1gEewXj56K+Ph949Pu53HAYmu/Ug=="],
 
     "@types/bun": ["@types/bun@1.4.5", "", { "dependencies": { "bun-types": "1.4.5" } }, "sha512-DpgwNI9z0L1S0gtb45QLCWgwCUcMLnsHYMJHQvpNj7erGiCGBvpggltAIeARrtobNMKMuy0UP7i56tKKgwFs/Q=="],
 

@@ -10,6 +10,11 @@ export const contextMemory: ContextState['memory'] = { context: { tokens: null, 
 
 const cells = 12
 
+function numberIn(breakdown: object | undefined, key: 'autoCompactThreshold' | 'totalTokens'): number | null {
+  const value: unknown = breakdown === undefined ? undefined : (breakdown as Record<string, unknown>)[key]
+  return typeof value === 'number' ? value : null
+}
+
 function colorOf(percent: number): 'text' | 'warning' | 'error' {
   return percent >= 85 ? 'error' : percent >= 60 ? 'warning' : 'text'
 }
@@ -37,7 +42,7 @@ export function contextWidget<State extends ContextState>(mod: Mod<State>): void
     void engineOf(mod)
       .claude.session.usage({ breakdown: 'summary' })
       .then(
-        ({ context }) => set({ window: context.window, compactsAt: context.breakdown?.autoCompactThreshold ?? null, tokens: context.tokens ?? context.breakdown?.totalTokens ?? null }),
+        ({ context }) => set({ window: context.window, compactsAt: numberIn(context.breakdown, 'autoCompactThreshold'), tokens: context.tokens ?? numberIn(context.breakdown, 'totalTokens') }),
         (error: unknown) => mod.log(`cmod-claude-code could not read where Claude Code compacts this session, so the context bar fills toward the whole window: ${messageOf(error)}`, { level: 'warning' }),
       )
   mod.widgets.add({

@@ -3,13 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test"
+    "test": "bun test",
+    "package": "bun scripts/package.ts"
   },
   "dependencies": {
-    "@cmodjs/core": "^21.15.1"
+    "@cmodjs/core": "^22.0.0"
   },
   "files": [
+    "claude-code",
     "hooks",
+    "register.ts",
     "src",
     "types"
   ],
