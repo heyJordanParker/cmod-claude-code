@@ -59,7 +59,7 @@ jobs:
         run: |
           git clone --quiet --depth 1 --branch release https://github.com/heyJordanParker/cmod "$RUNNER_TEMP/cmod"
           env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude" CLAUDE_CODE_PLUGIN_DIR_WATCH=1 ANTHROPIC_BASE_URL=http://127.0.0.1:9 \
-            claude --plugin-dir "$RUNNER_TEMP/cmod" --plugin-dir . -p ok > /dev/null 2>&1 || true
+            timeout 60 claude --plugin-dir "$RUNNER_TEMP/cmod" --plugin-dir . -p ok > /dev/null 2>&1 || true
           test -e .claude-plugin/types/cmod
 
       - name: Check the mod before npm gets any of it
