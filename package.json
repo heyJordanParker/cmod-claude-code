@@ -18,5 +18,8 @@
   ],
   "cmod": {
     "program": "cmod-claude-code"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
   }
 }

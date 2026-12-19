@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release
+
+env:
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      package: ${{ steps.version.outputs.package }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Find whether npm has this version
+        id: version
+        run: |
+          version=$(node -p "require('./.claude-plugin/plugin.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "cmod-claude-code@$version" version > /dev/null 2>&1; then echo "package=done" >> "$GITHUB_OUTPUT"; fi
+
+  release:
+    needs: version
+    if: needs.version.outputs.package != 'done'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Install Claude Code and cmod, which write the mod's Claude Code types and check it
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s latest
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          npm install --global @cmodjs/cli@24
+          bun install --frozen-lockfile
+
+      - name: Check the mod before npm gets any of it
+        run: cmod check
+
+      - name: Build the cmod-claude-code package
+        run: bun run package
+
+      - name: Publish cmod-claude-code ${{ needs.version.outputs.version }} to npm
+        working-directory: package
+        run: npm publish --provenance
