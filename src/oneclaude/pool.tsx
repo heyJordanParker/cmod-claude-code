@@ -56,6 +56,9 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
       const read = await pool.status()
       if (JSON.stringify(read.reading?.status) !== JSON.stringify(mod.state.memory.poolView?.reading?.status)) received = Date.now()
       mod.state.memory.poolView = read
+      const saved = mod.state.global.poolView
+      const change = read.reading?.status.change
+      if (saved === null || change === undefined || saved.reading?.status.change !== change || saved.problem !== read.problem) mod.state.global.poolView = read
       showLine()
       animate()
       if (mod.state.memory.isOpen !== view.isOpen) mod.state.memory.isOpen = view.isOpen
@@ -77,7 +80,9 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
       await view.scrollTo({ key }, { block: 'start' })
     }
     actions = { toggle, showTrouble }
-    mod.state.memory.line = { kind: 'waiting', problem: null }
+    mod.state.memory.poolView ??= mod.state.global.poolView
+    if (mod.state.memory.poolView === null) mod.state.memory.line = { kind: 'waiting', problem: null }
+    else showLine()
     const listening = pool.onChange(() => status.refresh())
     const command = commands.onRun({ name: 'accounts' }, () => void toggle())
     const minute = mod.every(MINUTE_MS, showLine)

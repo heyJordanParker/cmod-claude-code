@@ -5,6 +5,7 @@ import type { Shown } from './status.js'
 export type UsageView = { readonly period: Period; readonly by: Breakdown; readonly units: Units }
 
 export type PoolState = {
+  readonly global: { poolView: PoolView | null }
   readonly memory: {
     poolView: PoolView | null
     line: Line | null
@@ -16,6 +17,8 @@ export type PoolState = {
     resetting: string | null
   }
 }
+
+export const poolGlobal: PoolState['global'] = { poolView: null }
 
 export const poolMemory: PoolState['memory'] = {
   poolView: null,
