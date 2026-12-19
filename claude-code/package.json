@@ -1,6 +1,6 @@
 {
   "name": "@cmodjs/claude-code",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "The Claude Code binding for cmod mods: registerMod, the session over Claude Code's plugin API, and the Claude Code test kit.",
   "license": "MIT",
   "type": "module",
