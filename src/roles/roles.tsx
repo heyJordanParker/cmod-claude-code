@@ -1,4 +1,4 @@
-import { AbovePrompt, BelowPrompt, commands, messageOf, sessions, type Mod, type ViewInit, type WidgetInit } from '../../node_modules/@cmodjs/core/mod.js'
+import { AbovePrompt, BelowPrompt, commands, messageOf, type Mod, type ViewInit, type WidgetInit } from '../../node_modules/@cmodjs/core/mod.js'
 import { Badge, Tabs } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Button, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { RolesSession, RolesView } from '../../types/index.js'
@@ -64,13 +64,6 @@ function SettingsTab({ list, failure, current, enter }: { readonly list: RolesVi
         <Text>{`New sessions start in ${list.defaultRole === '' ? 'the first role' : list.defaultRole}.`}</Text>
         <Text dimColor wrap="wrap">Change it under roles in /config, or for a project in .claude/cmods/roles/options.json.</Text>
       </Box>
-      <Box flexDirection="column">
-        <Text bold>Hook scripts</Text>
-        {list.hooks.length === 0 ? <Text dimColor>None. Add a .ts file to hooks/ in one of the folders below.</Text> : null}
-        {list.hooks.map((hook) => (
-          <Text wrap="truncate-end">{`${hook.name}  on ${hook.events.join(', ')}${hook.roles.length === 0 ? '' : `  in ${hook.roles.join(', ')}`}`}</Text>
-        ))}
-      </Box>
       {list.problems.length === 0 ? (
         <Text dimColor>No problems.</Text>
       ) : (
@@ -117,25 +110,22 @@ export function rolesSection<State extends RolesState>(mod: Mod<State>): Section
   let cycle: (() => void) | undefined
   mod.widgets.add(roleWidget<State>(() => cycle?.()))
   return (provider) => {
-    const session = String(sessions.current.id)
     const readRoles = () =>
-      void provider.roles(sessions.current.project).then(
+      void provider.roles().then(
         (list) => {
           mod.state.memory.roles = list
           mod.state.memory.rolesFailure = ''
         },
         (error: unknown) => void (mod.state.memory.rolesFailure = `Roles could not read the roles: ${messageOf(error)}`),
       )
-    const readCurrent = () => void provider.current(session).then((read) => void (mod.state.memory.roleSession = read), () => undefined)
+    const readCurrent = () => void provider.current().then((read) => void (mod.state.memory.roleSession = read), () => undefined)
     const act = (what: string, run: () => Promise<unknown>) => void run().catch((error: unknown) => mod.toast.error(`Roles could not enter ${what}`, { description: messageOf(error) }))
-    const listening = provider.onChange((change) => {
-      const isOurs = change.session === session
-      if (change.session === undefined || isOurs) readCurrent()
-      const isProject = change.session === undefined && (change.projectRoot === undefined || change.projectRoot === sessions.current.project)
-      if (isProject || isOurs || mod.state.memory.roles === null) readRoles()
+    const listening = provider.onChange(() => {
+      readRoles()
+      readCurrent()
     })
-    cycle = () => act('the next role', () => provider.cycle(session))
-    const view = mod.views.add(rolesView<State>((role) => act(role, () => provider.enter(session, role))))
+    cycle = () => act('the next role', () => provider.cycle())
+    const view = mod.views.add(rolesView<State>((role) => act(role, () => provider.enter(role))))
     const command = commands.onRun({ name: 'roles' }, () => void view.toggle({ focus: true }))
     readRoles()
     readCurrent()

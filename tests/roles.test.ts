@@ -11,7 +11,6 @@ const list: RolesView = {
     { name: 'build', description: 'Edits code.', color: 'green', order: 0, facts: [] },
     { name: 'review', description: 'Reads only.', order: 1, facts: ['refuses the Edit tool'] },
   ],
-  hooks: [{ name: 'guard.ts', events: ['PreToolUse'], roles: ['review'] }],
   problems: [],
   folders: ['~/.claude/cmods/roles'],
   defaultRole: '',
@@ -21,11 +20,10 @@ function rolesProvider(state: { session: RolesSession; entered: string[] }) {
   return {
     name: 'roles/Roles',
     mod: 'roles',
-    program: 'claude-roles',
     methods: {
       roles: () => list,
       current: () => state.session,
-      enter: (_session: string, role: string) => void state.entered.push(role),
+      enter: (role: string) => void state.entered.push(role),
       cycle: () => void state.entered.push('next'),
     },
   } as const
@@ -49,13 +47,13 @@ test('the role pill follows a Change for this session', async () => {
   await tested.start()
   await tested.settle()
   state.session = { role: 'review', tab: null }
-  tested.providers[0].tell('Change', { session: 'test-session' })
+  tested.providers[0].tell('Change', {})
   await tested.settle()
 
   expect(await tested.lines(BelowPrompt)).toEqual(['role  review'])
 })
 
-test('/roles shows the Roles view with each role, its facts, the hook scripts, and the folders, and a press enters a role', async () => {
+test('/roles shows the Roles view with each role, its facts, and the folders, and a press enters a role', async () => {
   const state = { session: { role: 'build', tab: null }, entered: [] as string[] }
   const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [rolesProvider(state)] })
   await tested.start()
@@ -68,7 +66,6 @@ test('/roles shows the Roles view with each role, its facts, the hook scripts, a
 
   expect(view.join('\n')).toContain('review')
   expect(view.join('\n')).toContain('refuses the Edit tool')
-  expect(view.join('\n')).toContain('guard.ts  on PreToolUse  in review')
   expect(state.entered).toEqual(['review'])
 })
 
@@ -103,24 +100,23 @@ test('a session roles does not answer for yet shows its pill at the Change roles
   await tested.settle()
   const before = await tested.lines(BelowPrompt)
   isRegistered = true
-  tested.providers[0].tell('Change', { session: 'test-session', projectRoot: '/elsewhere' })
+  tested.providers[0].tell('Change', {})
   await tested.settle()
 
   expect([before, await tested.lines(BelowPrompt)]).toEqual([[], ['role  build']])
 })
 
-test('a Change for another session reads nothing, and a Change for the project reads its roles again', async () => {
-  let reads = 0
+test('a role file added in this session shows in the Roles view at the Change roles tells', async () => {
+  let roles = list
   const provider = rolesProvider({ session: { role: 'build', tab: null }, entered: [] })
-  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ ...provider, methods: { ...provider.methods, roles: () => (reads++, list) } }] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ ...provider, methods: { ...provider.methods, roles: () => roles } }] })
   await tested.start()
   await tested.settle()
-  const atStart = reads
-  tested.providers[0].tell('Change', { session: 'another-session', projectRoot: '/test/plugins/cmod-claude-code' })
+  await claudeCodeOf(tested).fire('command.run', { command: 'roles', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
   await tested.settle()
-  const afterOther = reads
-  tested.providers[0].tell('Change', { projectRoot: '/test/plugins/cmod-claude-code' })
+  roles = { ...list, roles: [...list.roles, { name: 'ship', description: 'Releases.', order: 2, facts: [] }] }
+  tested.providers[0].tell('Change', {})
   await tested.settle()
 
-  expect([afterOther - atStart, reads - afterOther]).toEqual([0, 1])
+  expect((await tested.shown.view.lines()).join('\n')).toContain('Releases.')
 })
