@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.11]
+
+### Fixed
+- The recall badge, the role pill, and the pool line show once a lookup of their mod that timed out is asked again, after 1 to 16 s, instead of staying off until a reload.
+
 ## [0.1.10]
 
 ### Changed
