@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.15]
+
+### Fixed
+- The role pill reads the project's roles only when the roles change, when its own session changes, or while it has none, not each time another session of the project starts or reloads. A reload wave across a project no longer asks for the roles once per pair of sessions.
+
 ## [0.1.14]
 
 ### Added
