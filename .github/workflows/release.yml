@@ -48,12 +48,19 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - name: Install Claude Code and cmod, which write the mod's Claude Code types and check it
+      - name: Install Claude Code, cmod, and TypeScript
         run: |
           curl -fsSL https://claude.ai/install.sh | bash -s latest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          npm install --global @cmodjs/cli@24
+          npm install --global @cmodjs/cli@24 typescript@7
           bun install --frozen-lockfile
+
+      - name: Write the mod's Claude Code types with the released cmod plugin loaded, as a person's machine has it
+        run: |
+          git clone --quiet --depth 1 --branch release https://github.com/heyJordanParker/cmod "$RUNNER_TEMP/cmod"
+          env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN CLAUDE_CONFIG_DIR="$RUNNER_TEMP/claude" CLAUDE_CODE_PLUGIN_DIR_WATCH=1 ANTHROPIC_BASE_URL=http://127.0.0.1:9 \
+            claude --plugin-dir "$RUNNER_TEMP/cmod" --plugin-dir . -p ok > /dev/null 2>&1 || true
+          test -e .claude-plugin/types/cmod
 
       - name: Check the mod before npm gets any of it
         run: cmod check
