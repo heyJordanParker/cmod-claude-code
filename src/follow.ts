@@ -3,26 +3,21 @@ import { device, messageOf, providers, type InterfaceName, type InterfaceProvide
 export type Section<Name extends InterfaceName> = (provider: InterfaceProvider<Name>) => () => void
 
 export function follow<Name extends InterfaceName>(mod: Mod<object>, name: Name, section: Section<Name>): void {
-  void watch(mod, name, section).catch((error: unknown) => mod.log(`cmod-claude-code does not follow ${name}, so its section stays off: ${messageOf(error)}`, { level: 'error' }))
-}
-
-async function watch<Name extends InterfaceName>(mod: Mod<object>, name: Name, section: Section<Name>): Promise<void> {
-  const here = (await device.read()).id
   let stop: (() => void) | undefined
   let reading: Promise<void> = Promise.resolve()
-  const read = () => {
-    reading = reading
-      .then(async () => {
-        const found = (await providers(name)).find((provider) => provider.device.id === here)
-        stop?.()
-        stop = found === undefined ? undefined : section(found)
-      })
-      .catch((error: unknown) => mod.log(`cmod-claude-code could not read the ${name} provider, so its section keeps what it showed: ${messageOf(error)}`, { level: 'warning' }))
-    return reading
+  const lookup = async () => {
+    const here = (await device.read()).id
+    const found = (await providers(name)).find((provider) => provider.device.id === here)
+    stop?.()
+    stop = found === undefined ? undefined : section(found)
   }
-  const [changes] = await providers('cmod/Providers')
-  changes?.onChange({ interface: name }, () => read())
-  await read()
+  const provider = reader(mod, `${name} provider`, () => (reading = reading.catch(() => undefined).then(lookup)))
+  const changes = reader(mod, `cmod/Providers to follow ${name}`, async () => {
+    const [watched] = await providers('cmod/Providers')
+    watched?.onChange({ interface: name }, () => provider.refresh())
+  })
+  changes.refresh()
+  provider.refresh()
 }
 
 const retryMs = [1000, 2000, 4000, 8000, 16_000]

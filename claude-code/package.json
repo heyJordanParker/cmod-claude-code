@@ -1,0 +1,29 @@
+{
+  "name": "@cmodjs/claude-code",
+  "version": "0.1.11",
+  "description": "The Claude Code binding for cmod mods: registerMod, the session over Claude Code's plugin API, and the Claude Code test kit.",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/heyJordanParker/cmod-claude-code.git",
+    "directory": "claude-code"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "*.js",
+    "*.d.ts",
+    "testing/"
+  ],
+  "scripts": {
+    "build": "bun build.ts"
+  },
+  "peerDependencies": {
+    "@cmodjs/core": "^22.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,5 +1,5 @@
 import type { Args, ClassicHookInputs, EventResult } from 'claude-code'
-import type { Hook, RoutedEvent } from '../../node_modules/@cmodjs/core/runtime/hooks.js'
+import type { Hook, RoutedEvent } from '../../../node_modules/@cmodjs/core/runtime/hooks.js'
 
 type FilledField = 'session_id' | 'transcript_path' | 'cwd' | 'hook_event_name' | 'tool_use_id'
 

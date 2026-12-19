@@ -1,5 +1,5 @@
 import type { ElementTable, RenderElement, RenderNode } from 'claude-code'
-import { refusal } from '../../node_modules/@cmodjs/core/runtime/drawing-rules.js'
+import { refusal } from '../../../node_modules/@cmodjs/core/runtime/drawing-rules.js'
 
 type Drawn = { readonly type: string; readonly props: Record<string, unknown>; readonly children?: readonly RenderNode[] }
 

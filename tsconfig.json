@@ -6,9 +6,8 @@
     "jsxFragmentFactory": "Fragment"
   },
   "include": [
-    "claude-code",
+    "claude-code/src",
     "hooks",
-    "register.ts",
     "src",
     "types"
   ]
