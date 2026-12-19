@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.16]
+
+### Changed
+- The role pill and the Roles view read Roles 4.0.0, which serves each session's roles from that session with no program. The Roles view no longer lists hook scripts, which Roles 4.0.0 removes.
+
 ## [0.1.15]
 
 ### Fixed
