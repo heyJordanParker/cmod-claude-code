@@ -4,11 +4,15 @@ export type Section<Name extends InterfaceName> = (provider: InterfaceProvider<N
 
 export function follow<Name extends InterfaceName>(mod: Mod<object>, name: Name, section: Section<Name>): void {
   let stop: (() => void) | undefined
+  let following: string | undefined
   let reading: Promise<void> = Promise.resolve()
   const lookup = async () => {
     const here = (await device.read()).id
     const found = (await providers(name)).find((provider) => provider.device.id === here)
+    const identity = found === undefined ? undefined : `${found.mod}/${found.program ?? ''}`
+    if (identity === following) return
     stop?.()
+    following = identity
     stop = found === undefined ? undefined : section(found)
   }
   const provider = reader(mod, `${name} provider`, () => (reading = reading.catch(() => undefined).then(lookup)))

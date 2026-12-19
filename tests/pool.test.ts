@@ -46,7 +46,7 @@ function withPool(view: { current: PoolView }, acted: string[] = []) {
   })
 }
 
-const accounts = (tested: ReturnType<typeof withPool>) => claudeCodeOf(tested).fire('command.run', { command: 'accounts', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
+const accounts = (tested: Parameters<typeof claudeCodeOf>[0]) => claudeCodeOf(tested).fire('command.run', { command: 'accounts', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
 
 test("the line below the prompt shows the pool's bar, usage, pace, and what needs the person, with + to open Accounts", async () => {
   const tested = withPool({ current: { reading: { status, blocks: {} }, problem: null } })
@@ -159,5 +159,37 @@ test('a status oneclaude fails to answer while it starts is asked again, and the
   await retry()
 
   expect(waiting).toContain('oneclaude: reading the pool')
+  expect((await tested.lines(BelowPrompt)).join('\n')).toContain('58% · 9% under')
+})
+
+test('the pool line and an open Accounts view stay while cmod tells that another provider of the pool started', async () => {
+  let calls = 0
+  const tested = testMod(cmodClaudeCode, {
+    files: contextHidden,
+    providers: [
+      { name: 'oneclaude/Pool', mod: 'oneclaude', program: 'oneclaude', methods: { status: () => (calls++ === 0 ? { reading: { status, blocks: {} }, problem: null } : new Promise<PoolView>(() => undefined)), usage: () => null } },
+      { name: 'oneclaude/Pool', mod: 'oneclaude', program: 'oneclaude', device: { id: 'devbox', name: 'devbox' }, isStarted: false, methods: {} },
+    ],
+  })
+  await tested.start()
+  await tested.settle()
+  await accounts(tested)
+  await tested.settle()
+  tested.providers[1].start()
+  await tested.settle()
+
+  expect((await tested.lines(BelowPrompt)).join('\n')).toContain('58% · 9% under')
+  expect((await tested.shown.view.lines()).join('\n')).toContain('9% under pace')
+})
+
+test("a new session's pool line draws the last reading before oneclaude answers", async () => {
+  const tested = testMod(cmodClaudeCode, {
+    files: contextHidden,
+    state: { global: { poolView: { reading: { status, blocks: {} }, problem: null } } },
+    providers: [{ name: 'oneclaude/Pool', mod: 'oneclaude', program: 'oneclaude', methods: { status: () => new Promise<PoolView>(() => undefined) } }],
+  })
+  await tested.start()
+  await tested.settle()
+
   expect((await tested.lines(BelowPrompt)).join('\n')).toContain('58% · 9% under')
 })

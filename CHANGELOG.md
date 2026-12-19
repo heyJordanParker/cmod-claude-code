@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.13]
+
+### Fixed
+- The pool line keeps its reading, and an open Accounts view stays open, when cmod tells that a device was reached or lost. Before, each such change drew `oneclaude: reading the pool` until the next status arrived.
+- A new session draws the pool line from the last reading at once, as oneclaude's own line did, and updates it when oneclaude answers.
+
 ## [0.1.12]
 
 ### Fixed
