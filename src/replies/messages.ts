@@ -1,10 +1,11 @@
-import { fs, Prompt, sessions, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
+import { fs, Prompt, sessions, type BoardAttachment, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { cmodPluginName } from '../../node_modules/@cmodjs/core/runtime/dependencies.js'
-import { boardPostOf, subjectOf } from '../../node_modules/@cmodjs/core/runtime/interfaces.js'
+import { boardPostOf, mailLineOf, subjectOf } from '../../node_modules/@cmodjs/core/runtime/interfaces.js'
 import { Badge } from '../../node_modules/@cmodjs/core/ui/components.js'
-import { Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
+import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { ifMissing } from '../../node_modules/@cmodjs/core/utils/paths.js'
 import { agentBadge, agentLook, type AgentLook } from './agents.js'
+import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
 import { iconNamed } from './icons.js'
 import { configRootOf, storeOf } from '../store.js'
 
@@ -12,11 +13,23 @@ export type ModLook = { readonly icon?: string; readonly color?: string }
 
 type Sender = { readonly status: 'loading' } | { readonly status: 'known'; readonly look: AgentLook | null } | { readonly status: 'unknown'; readonly at: number }
 
-export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>> } }
+export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>>; pictures: Readonly<Record<string, readonly BoardAttachment[]>> } }
 
 const unknownRetryMs = 60_000
 
-export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {} }
+export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {}, pictures: {} }
+
+const keptPosts = 64
+
+const pictureColumns = 80
+
+function picturesOf(event: string): readonly BoardAttachment[] {
+  const opening = event.indexOf('<board-event>')
+  const end = event.lastIndexOf('</board-event>')
+  if (opening === -1 || end < opening) return []
+  const parsed = JSON.parse(event.slice(opening + '<board-event>'.length, end)) as { readonly message?: { readonly attachments?: readonly BoardAttachment[] } }
+  return (parsed.message?.attachments ?? []).filter((file) => file.type.startsWith('image/'))
+}
 
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
 
@@ -25,7 +38,7 @@ function snippetOf(body: string): string {
   return line.replace(/^\s*(#+|[-*+]|\d+\.)\s+/, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim()
 }
 
-export function messageRows<State extends MessagesState>(mod: Mod<State>): void {
+export function messageRows<State extends MessagesState & AttachmentsState>(mod: Mod<State>): void {
   let reading: Promise<void> | undefined
   const settle = (found: Readonly<Record<string, Sender>>) => {
     const at = Date.now()
@@ -74,6 +87,17 @@ export function messageRows<State extends MessagesState>(mod: Mod<State>): void 
     return Text({ wrap: 'truncate-end', children: [badge, ...(snippet === '' ? [] : [Text({ dimColor: true, children: ` · ${snippet}` })])] })
   }
 
+  sessions.current.beforeMail((mail) => {
+    const pictures = picturesOf(mail.text)
+    if (pictures.length === 0) return undefined
+    for (const picture of pictures) loadAttachment(mod, picture.id)
+    const id = String(mail.id)
+    mod.state.memory.pictures = Object.fromEntries([...Object.entries(mod.state.memory.pictures).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, pictures]])
+    return undefined
+  })
+  const withPictures = (shown: JSX.Element, pictures: readonly BoardAttachment[]) =>
+    pictures.length === 0 ? shown : Box({ flexDirection: 'column', children: [shown, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns))] })
+
   const row = (name: string, snippet: string, isSender = true, channel?: string) => {
     const shown = isSender ? agentBadge(senderOf(name), name) : Text({ children: name })
     return Text({ wrap: 'truncate-end', children: [shown, ...(channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })]), ...(snippet === '' ? [] : [Text({ dimColor: true, children: ` · ${snippet}` })])] })
@@ -83,17 +107,20 @@ export function messageRows<State extends MessagesState>(mod: Mod<State>): void 
     kind: Prompt,
     render: (_current, { text, origin, from, isExpanded, Default }) => {
       if (isExpanded) return Default({})
-      const mail = origin.kind === 'plugin' && origin.name === cmodPluginName ? mailLine.exec(text) : null
+      const wrapped = mailLineOf(text)
+      const line = wrapped ?? (origin.kind === 'plugin' && origin.name === cmodPluginName ? text : undefined)
+      const mail = line === undefined ? null : mailLine.exec(line)
       if (mail !== null) {
         const [, id, titled, hex, person, channel, subject = ''] = mail
-        if (person !== undefined) return row(person, subject, false, channel)
+        const pictures = channel === undefined || id === undefined ? [] : wrapped === undefined ? (mod.state.memory.pictures[id] ?? []) : picturesOf(text)
+        if (person !== undefined) return withPictures(row(person, subject, false, channel), pictures)
         const sender = titled ?? hex
-        return sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel)
+        return withPictures(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), pictures)
       }
       if (origin.kind === 'plugin' && origin.name !== cmodPluginName) return modRow(origin.name, snippetOf(text))
       if (from === undefined) return Default({})
       const posted = boardPostOf(text)
-      return posted === undefined ? row(from.name, snippetOf(text)) : row(from.name, subjectOf(posted.text), true, posted.channel)
+      return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf(posted.text), true, posted.channel), picturesOf(text))
     },
   })
 }

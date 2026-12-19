@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { BelowPrompt, Prompt, Reply, SessionId } from '../node_modules/@cmodjs/core/mod.js'
+import { BelowPrompt, MailId, Prompt, Reply, SessionId } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { elements, findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
@@ -668,4 +668,31 @@ test('a session keeps the last 16 files it drew, and a file drawn again after th
   await tested.settle()
 
   expect(downloads).toEqual([...ids, first])
+})
+
+test("a Board post's pictures draw under its row, and its other files draw as nothing more", async () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDAAZ7AT8f0/MewAAAABJRU5ErkJggg=='
+  const download = (_as: string | null, id: string) => ({ id, name: 'pasted.png', type: 'image/png', size: atob(png).length, data: png })
+  const attachments = [
+    { id: '6649fe37-fa1', name: 'pasted.png', type: 'image/png', size: 73 },
+    { id: '6649fe37-fa2', name: 'run.log', type: 'text/plain', size: 13 },
+  ]
+  const event = { type: 'message.posted', message: { id: '6649fe37-d0c', channel: 'cmod', text: 'The login page breaks here.', attachments, author: { kind: 'person', handle: 'jordan', name: 'jordan', avatar: null } } }
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
+  await tested.start()
+  await tested.raise.beforeMail({ id: MailId.parse(48525), text: `<board-event>${JSON.stringify(event)}</board-event>` })
+  await tested.settle()
+  const prompt = { text: 'Message 48525 from jordan in #cmod: The login page breaks here.', origin: { kind: 'plugin', name: 'cmod' }, isExpanded: false } as const
+
+  expect(await tested.lines(Prompt, prompt as never)).toEqual(['jordan in #cmod · The login page breaks here.', 'pasted.png', 'pasted.png · image/png · 73 B'])
+})
+
+test('a Board event that reaches the session as cmod mail draws as its one-line row, not its JSON', async () => {
+  const event = { type: 'message.posted', message: { id: '6649fe37-d0c', channel: 'cmod', text: 'Accepted, so it builds.', author: { kind: 'agent', handle: 'af4cf5be', name: 'cmod-orchestrator', avatar: null } } }
+  const tested = testMod(cmodClaudeCode)
+  const prompt = { text: `<cmod-message id="48088">\n<board-event>${JSON.stringify(event)}</board-event>\n</cmod-message>`, origin: { kind: 'composer' }, isExpanded: false } as const
+  await tested.lines(Prompt, prompt as never)
+  await tested.settle()
+
+  expect(await tested.lines(Prompt, prompt as never)).toEqual([' cmod-orchestrator  in #cmod · Accepted, so it builds.'])
 })
