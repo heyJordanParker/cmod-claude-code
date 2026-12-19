@@ -4,6 +4,14 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.14]
+
+### Added
+- A Board post that reaches a session draws each picture attached to it under its row, as a reply draws a Board file: the image in a terminal that draws pictures, and its name, type, and size below it.
+
+### Fixed
+- A Board post that reaches a session wrapped as cmod mail draws as its one-line row, not as its raw JSON.
+
 ## [0.1.13]
 
 ### Fixed

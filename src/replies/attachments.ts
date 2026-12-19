@@ -78,20 +78,23 @@ function kept(files: Readonly<Record<string, Loaded>>, id: string, file: Loaded)
   return Object.fromEntries([...Object.entries(files).filter(([key]) => key !== id).slice(-(keptFiles - 1)), [id, file]])
 }
 
+export function loadAttachment<State extends AttachmentsState>(mod: Mod<State>, id: string): Loaded | undefined {
+  const keep = (file: Loaded) => (mod.state.memory.attachments = kept(mod.state.memory.attachments, id, file))
+  const loaded = mod.state.memory.attachments[id]
+  if (loaded === undefined) {
+    keep({ isLoading: true })
+    void load(id).then(keep, (error: unknown) => keep({ failure: messageOf(error) }))
+  }
+  return loaded
+}
+
+export function attachmentElement<State extends AttachmentsState>(mod: Mod<State>, id: string, label: string, columns: number): JSX.Element {
+  return drawn(id, label, loadAttachment(mod, id), columns)
+}
+
 export function attachments<State extends AttachmentsState>(mod: Mod<State>): void {
-  const keep = (id: string, file: Loaded) => (mod.state.memory.attachments = kept(mod.state.memory.attachments, id, file))
   mod.styles.add({
     kind: Attachment,
-    render: (current, { attachment: id, label, columns }) => {
-      const loaded = current.state.memory.attachments[id]
-      if (loaded === undefined) {
-        keep(id, { isLoading: true })
-        void load(id).then(
-          (file) => keep(id, file),
-          (error: unknown) => keep(id, { failure: messageOf(error) }),
-        )
-      }
-      return drawn(id, label, loaded, columns)
-    },
+    render: (_current, { attachment: id, label, columns }) => attachmentElement(mod, id, label, columns),
   })
 }
