@@ -108,3 +108,19 @@ test('a session roles does not answer for yet shows its pill at the Change roles
 
   expect([before, await tested.lines(BelowPrompt)]).toEqual([[], ['role  build']])
 })
+
+test('a Change for another session reads nothing, and a Change for the project reads its roles again', async () => {
+  let reads = 0
+  const provider = rolesProvider({ session: { role: 'build', tab: null }, entered: [] })
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ ...provider, methods: { ...provider.methods, roles: () => (reads++, list) } }] })
+  await tested.start()
+  await tested.settle()
+  const atStart = reads
+  tested.providers[0].tell('Change', { session: 'another-session', projectRoot: '/test/plugins/cmod-claude-code' })
+  await tested.settle()
+  const afterOther = reads
+  tested.providers[0].tell('Change', { projectRoot: '/test/plugins/cmod-claude-code' })
+  await tested.settle()
+
+  expect([afterOther - atStart, reads - afterOther]).toEqual([0, 1])
+})

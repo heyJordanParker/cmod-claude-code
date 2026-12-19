@@ -131,7 +131,8 @@ export function rolesSection<State extends RolesState>(mod: Mod<State>): Section
     const listening = provider.onChange((change) => {
       const isOurs = change.session === session
       if (change.session === undefined || isOurs) readCurrent()
-      if (change.projectRoot === undefined || change.projectRoot === sessions.current.project || isOurs) readRoles()
+      const isProject = change.session === undefined && (change.projectRoot === undefined || change.projectRoot === sessions.current.project)
+      if (isProject || isOurs || mod.state.memory.roles === null) readRoles()
     })
     cycle = () => act('the next role', () => provider.cycle(session))
     const view = mod.views.add(rolesView<State>((role) => act(role, () => provider.enter(session, role))))
