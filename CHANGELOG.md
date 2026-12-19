@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.17]
+
+### Added
+- /roles, /role [name], and one command per role, such as /review, which Roles 5.0.0 no longer adds. Each switches the session's role through roles/Roles.
+- The Switch to the next role hotkey, shift+tab by default.
+
 ## [0.1.16]
 
 ### Changed

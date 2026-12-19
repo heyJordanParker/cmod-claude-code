@@ -1,4 +1,5 @@
-import { AbovePrompt, BelowPrompt, commands, messageOf, type Mod, type ViewInit, type WidgetInit } from '../../node_modules/@cmodjs/core/mod.js'
+import { AbovePrompt, BelowPrompt, messageOf, type Hotkey, type Mod, type ViewInit, type WidgetInit } from '../../node_modules/@cmodjs/core/mod.js'
+import { slashCommand, type SlashCommand } from '../../node_modules/@cmodjs/core/jobs/slash-command.js'
 import { Badge, Tabs } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Button, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { RolesSession, RolesView } from '../../types/index.js'
@@ -106,32 +107,85 @@ function rolesView<State extends RolesState>(enter: (role: string) => void): Vie
   }
 }
 
-export function rolesSection<State extends RolesState>(mod: Mod<State>): Section<'roles/Roles'> {
+const ownCommands = new Set(['role', 'roles'])
+
+export function rolesSection<State extends RolesState>(mod: Mod<State>, nextRole: Hotkey): Section<'roles/Roles'> {
   let cycle: (() => void) | undefined
   mod.widgets.add(roleWidget<State>(() => cycle?.()))
+  nextRole.onPress(() => cycle?.())
   return (provider) => {
+    const failureOf = (error: unknown) => messageOf(error)
+    const roleCommands = new Map<string, SlashCommand>()
+    const syncCommands = (list: RolesView) => {
+      const names = new Set(list.roles.map(({ name }) => name).filter((name) => !ownCommands.has(name)))
+      for (const [name, command] of roleCommands) {
+        if (names.has(name)) continue
+        command.remove()
+        roleCommands.delete(name)
+      }
+      for (const role of list.roles) {
+        if (!names.has(role.name) || roleCommands.has(role.name)) continue
+        try {
+          roleCommands.set(
+            role.name,
+            mod.use(
+              slashCommand({
+                name: role.name,
+                description: role.description === '' ? `Switch to the ${role.name} role` : `Switch to the ${role.name} role: ${role.description}`,
+                immediate: true,
+                reply: () => provider.enter(role.name).then(() => undefined, (error: unknown) => `/${role.name} failed: ${failureOf(error)}`),
+              }),
+            ),
+          )
+        } catch (error) {
+          mod.log(`/${role.name} is not added: ${failureOf(error)}`, { level: 'warning' })
+        }
+      }
+    }
     const readRoles = () =>
       void provider.roles().then(
         (list) => {
           mod.state.memory.roles = list
           mod.state.memory.rolesFailure = ''
+          syncCommands(list)
         },
-        (error: unknown) => void (mod.state.memory.rolesFailure = `Roles could not read the roles: ${messageOf(error)}`),
+        (error: unknown) => void (mod.state.memory.rolesFailure = `Roles could not read the roles: ${failureOf(error)}`),
       )
     const readCurrent = () => void provider.current().then((read) => void (mod.state.memory.roleSession = read), () => undefined)
-    const act = (what: string, run: () => Promise<unknown>) => void run().catch((error: unknown) => mod.toast.error(`Roles could not enter ${what}`, { description: messageOf(error) }))
+    const act = (what: string, run: () => Promise<unknown>) => void run().catch((error: unknown) => mod.toast.error(`Roles could not enter ${what}`, { description: failureOf(error) }))
     const listening = provider.onChange(() => {
       readRoles()
       readCurrent()
     })
     cycle = () => act('the next role', () => provider.cycle())
     const view = mod.views.add(rolesView<State>((role) => act(role, () => provider.enter(role))))
-    const command = commands.onRun({ name: 'roles' }, () => void view.toggle({ focus: true }))
+    const commands = [
+      mod.use(
+        slashCommand({
+          name: 'roles',
+          description: 'Show or hide the Roles view: the roles and their problems',
+          immediate: true,
+          reply: () => void view.toggle({ focus: true }),
+        }),
+      ),
+      mod.use(
+        slashCommand({
+          name: 'role',
+          description: 'Switch to the next role, or to the role you name',
+          argumentHint: '[role]',
+          immediate: true,
+          reply: ({ args }) => {
+            const named = args.trim()
+            return (named === '' ? provider.cycle() : provider.enter(named)).then(() => undefined, (error: unknown) => `/role failed: ${failureOf(error)}`)
+          },
+        }),
+      ),
+    ]
     readRoles()
     readCurrent()
     return () => {
       listening.remove()
-      command.remove()
+      for (const command of [...commands, ...roleCommands.values()]) command.remove()
       view.remove()
       cycle = undefined
       mod.state.memory.roles = null
