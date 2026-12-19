@@ -16,6 +16,9 @@ import { initialState } from './state.js'
 export const cmodClaudeCode = defineMod({
   name: 'cmod-claude-code',
   state: initialState,
+  hotkeys: {
+    nextRole: { title: 'Switch to the next role', default: 'shift+tab' },
+  },
 
   setup(mod) {
     mod.use(program({ command: ['cmod-claude-code', 'serve'], singleInstance: true }))
@@ -23,7 +26,7 @@ export const cmodClaudeCode = defineMod({
     contextWidget(mod)
     agentWidget(mod)
     const recall = recallSection(mod)
-    const roles = rolesSection(mod)
+    const roles = rolesSection(mod, mod.hotkeys.nextRole)
     messageRows(mod)
     emphasis(mod)
     blocks(mod)

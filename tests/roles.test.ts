@@ -58,7 +58,7 @@ test('/roles shows the Roles view with each role, its facts, and the folders, an
   const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [rolesProvider(state)] })
   await tested.start()
   await tested.settle()
-  await claudeCodeOf(tested).fire('command.run', { command: 'roles', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
+  await tested.type('/roles')
   await tested.settle()
   const view = await tested.shown.view.lines()
   await tested.shown.view.press('enter:review')
@@ -112,11 +112,25 @@ test('a role file added in this session shows in the Roles view at the Change ro
   const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [{ ...provider, methods: { ...provider.methods, roles: () => roles } }] })
   await tested.start()
   await tested.settle()
-  await claudeCodeOf(tested).fire('command.run', { command: 'roles', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
+  await tested.type('/roles')
   await tested.settle()
   roles = { ...list, roles: [...list.roles, { name: 'ship', description: 'Releases.', order: 2, facts: [] }] }
   tested.providers[0].tell('Change', {})
   await tested.settle()
 
   expect((await tested.shown.view.lines()).join('\n')).toContain('Releases.')
+})
+
+test('/role, /role <name>, a command named for a role, and shift+tab each move this session to a role', async () => {
+  const state = { session: { role: 'build', tab: null }, entered: [] as string[] }
+  const tested = testMod(cmodClaudeCode, { files: contextHidden, providers: [rolesProvider(state)] })
+  await tested.start()
+  await tested.settle()
+  await tested.type('/role')
+  await tested.type('/role review')
+  await tested.type('/build')
+  await tested.hotkey('nextRole')
+  await tested.settle()
+
+  expect(state.entered).toEqual(['next', 'review', 'build', 'next'])
 })
