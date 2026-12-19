@@ -7,6 +7,7 @@ It copies Lens and k9s, clients of the Kubernetes API: each mod serves its data 
 # Public API
 
 - Its program, `cmod-claude-code serve`, provides `cmod/Harness` for claude-code.
+- The `@cmodjs/claude-code` npm package, built from `claude-code/`: `registerMod`, `registerCmodPlugin`, `serveCmodPlugin`, `registerPermissionCheck`, and `registeredMod`, which every mod registers with Claude Code through, and the Claude Code test kit in `testing/`.
 - It offers no methods to other mods.
 
 # Depends on

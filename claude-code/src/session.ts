@@ -1,6 +1,6 @@
-import type { HarnessSession, HarnessUi } from '../node_modules/@cmodjs/core/harness.js'
-import { heldLock } from '../node_modules/@cmodjs/core/runtime/held.js'
-import { messageOf } from '../node_modules/@cmodjs/core/utils/text.js'
+import type { HarnessSession, HarnessUi } from '../../node_modules/@cmodjs/core/harness.js'
+import { heldLock } from '../../node_modules/@cmodjs/core/runtime/held.js'
+import { messageOf } from '../../node_modules/@cmodjs/core/utils/text.js'
 
 const lockedRetryMs = [100, 300, 600] as const
 

@@ -3,9 +3,10 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore: ['.claude-plugin/marketplace.json']
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 concurrency:
@@ -15,29 +16,33 @@ env:
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1'
 
 jobs:
-  version:
+  release:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      package: ${{ steps.version.outputs.package }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: Find whether npm has this version
+      - name: Find what this version still needs
         id: version
         run: |
           version=$(node -p "require('./.claude-plugin/plugin.json').version")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if npm view "cmod-claude-code@$version" version > /dev/null 2>&1; then echo "package=done" >> "$GITHUB_OUTPUT"; fi
-
-  release:
-    needs: version
-    if: needs.version.outputs.package != 'done'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
+          package=$(node -p "require('./claude-code/package.json').version")
+          [ "$package" = "$version" ] || { echo "claude-code/package.json is $package but .claude-plugin/plugin.json is $version"; exit 1; }
+          if npm view "@cmodjs/claude-code@$version" version > /dev/null 2>&1; then echo "npm=done" >> "$GITHUB_OUTPUT"; fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then echo "release=done" >> "$GITHUB_OUTPUT"; fi
+          git fetch --quiet origin main
+          newest=$(git show FETCH_HEAD:.claude-plugin/plugin.json | jq -r .version)
+          if [ "$newest" != "$version" ]; then
+            echo "::notice::main is on version $newest, and npm tags the last version published as latest, so the run for main releases"
+            echo "later=true" >> "$GITHUB_OUTPUT"
+          elif ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- .github/workflows; then
+            echo "::notice::main's .github/workflows changed since $GITHUB_SHA, and GitHub refuses this run's token a tag whose workflows differ from main's, so the run for main releases"
+            echo "later=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -48,19 +53,29 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
 
-      - name: Install Claude Code, cmod, and TypeScript
+      - name: Install Claude Code and cmod, which check and publish the mod
         run: |
           curl -fsSL https://claude.ai/install.sh | bash -s latest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          npm install --global @cmodjs/cli@^24.3.0 typescript@7
+          npm install --global @cmodjs/cli@^24.3.0
+
+      - name: Check the mod
+        run: |
           bun install --frozen-lockfile
+          bun install --cwd cli --frozen-lockfile
+          bun install --cwd claude-code --frozen-lockfile
+          cmod check
 
-      - name: Check the mod before npm gets any of it
-        run: cmod check
+      - name: Release the mod and the cmod-claude-code program on GitHub
+        if: steps.version.outputs.release != 'done' && steps.version.outputs.later != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cmod publish
 
-      - name: Build the cmod-claude-code package
-        run: bun run package
-
-      - name: Publish cmod-claude-code ${{ needs.version.outputs.version }} to npm
-        working-directory: package
-        run: npm publish --provenance
+      - name: Publish @cmodjs/claude-code to npm
+        if: steps.version.outputs.npm != 'done' && steps.version.outputs.later != 'true'
+        working-directory: claude-code
+        run: |
+          bun run build
+          npm publish --provenance

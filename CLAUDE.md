@@ -1,8 +1,9 @@
 # Facts
 
 - `main` is the development branch. A builder lands its validated commits there itself with `git pull --rebase` and `git push`, unsquashed, with no pull request. No CI gates a push, so nothing lands through `land/<thread id>`.
-- `.github/workflows/release.yml` publishes the `cmod-claude-code` npm package, `package/` as `bun run package` builds it, on each push to `main` whose version npm lacks, through npm's trusted publishing, after `cmod check` passes on Linux.
-- `release` is the production branch: the files the published mod ships. Only `cmod publish` writes it, when it releases a version.
+- `.github/workflows/release.yml` releases each version on its first push to `main`, as rulebook's and cmod's do: `cmod check`, then `cmod publish` when no `v<version>` tag exists, then `npm publish --provenance` of `claude-code/` when npm lacks the version, through npm's trusted publishing. Raising the version in `.claude-plugin/plugin.json` and `claude-code/package.json` together releases both, and no one runs `cmod publish` or `npm publish` by hand.
+- `claude-code/` is the `@cmodjs/claude-code` package, the Claude Code binding every mod registers with, laid out as cmod's `core/`: sources in `claude-code/src/`, built beside them by `bun run --cwd claude-code build`, which rewrites each `node_modules/@cmodjs/core/` import to its path in a mod's `node_modules`.
+- `release` is the production branch: the files the published mod ships. Only `cmod publish` in the release workflow writes it.
 - @Module.md holds what this mod does and the precedent it follows.
 - @Capabilities.md lists what this mod lets a person do.
 - `.claude/CLAUDE.md` holds how to build, check, and link the mod.

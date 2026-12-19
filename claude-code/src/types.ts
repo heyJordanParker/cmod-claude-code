@@ -1,6 +1,6 @@
 import type { CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
-import type { BoardAttachment, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardEventsQuery, BoardInboxItem, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardThreadsQuery, BoardWrite, SessionWire } from '../node_modules/@cmodjs/core/mod.js'
-import type { Job as SessionJob, SessionStart, LaunchIntent, ReleasePolicy, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus } from '../node_modules/@cmodjs/core/session/session.js'
+import type { BoardAttachment, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardEventsQuery, BoardInboxItem, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardThreadsQuery, BoardWrite, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { Job as SessionJob, SessionStart, LaunchIntent, ReleasePolicy, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus } from '../../node_modules/@cmodjs/core/session/session.js'
 
 declare module 'claude-code' {
   interface CmodInterfaces {
@@ -158,7 +158,7 @@ declare module 'claude-code' {
   }
 }
 
-declare module '../node_modules/@cmodjs/core/harness.js' {
+declare module '../../node_modules/@cmodjs/core/harness.js' {
   interface CmodDependencies extends ClaudeDependencies {}
   interface CmodInterfaces extends ClaudeInterfaces {}
 }

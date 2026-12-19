@@ -1,4 +1,6 @@
 node_modules/
 .claude-plugin/types/
 cli/dist/
-package/
+claude-code/*.js
+claude-code/*.d.ts
+claude-code/testing/
