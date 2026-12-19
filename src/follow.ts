@@ -15,9 +15,9 @@ export function follow<Name extends InterfaceName>(mod: Mod<object>, name: Name,
   const changes = reader(mod, `cmod/Providers to follow ${name}`, async () => {
     const [watched] = await providers('cmod/Providers')
     watched?.onChange({ interface: name }, () => provider.refresh())
+    provider.refresh()
   })
   changes.refresh()
-  provider.refresh()
 }
 
 const retryMs = [1000, 2000, 4000, 8000, 16_000]

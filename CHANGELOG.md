@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.12]
+
+### Fixed
+- The recall badge, the role pill, and the pool line show when their mod starts providing while cmod-claude-code still looks it up, as 0.1.11 could miss that start.
+
 ## [0.1.11]
 
 ### Fixed
