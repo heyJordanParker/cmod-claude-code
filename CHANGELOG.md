@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.21]
+
+### Changed
+- A reference draws its title on the reply's first frame, even for a thread this session never heard of: the session reads every label the Board holds when it starts, and follows each label that changes.
+
 ## [0.1.20]
 
 ### Changed
