@@ -6,7 +6,9 @@ import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { ifMissing } from '../../node_modules/@cmodjs/core/utils/paths.js'
 import { agentBadge, agentLook, type AgentLook } from './agents.js'
 import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
+import { runsOf } from './emphasis.js'
 import { iconNamed } from './icons.js'
+import { referencesOf } from './references.js'
 import { configRootOf, storeOf } from '../store.js'
 
 export type ModLook = { readonly icon?: string; readonly color?: string }
@@ -32,6 +34,10 @@ function picturesOf(event: string): readonly BoardAttachment[] {
 }
 
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
+
+const asTyped = (text: string, look: object) => [{ text, look }]
+
+const snippetRuns = (snippet: string) => runsOf(referencesOf(` · ${snippet}`, { dimColor: true }, asTyped))
 
 function snippetOf(body: string): string {
   const line = body.split('\n').find((each) => each.trim() !== '') ?? ''
@@ -84,7 +90,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
     const look = modLookOf(name) ?? {}
     const glyph = iconNamed(look.icon)
     const badge = Badge({ ...(look.color === undefined ? {} : { color: look.color }), children: glyph === undefined ? name : `${glyph} ${name}` })
-    return Text({ wrap: 'truncate-end', children: [badge, ...(snippet === '' ? [] : [Text({ dimColor: true, children: ` · ${snippet}` })])] })
+    return Text({ wrap: 'truncate-end', children: [badge, ...(snippet === '' ? [] : snippetRuns(snippet))] })
   }
 
   sessions.current.beforeMail((mail) => {
@@ -100,7 +106,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
 
   const row = (name: string, snippet: string, isSender = true, channel?: string) => {
     const shown = isSender ? agentBadge(senderOf(name), name) : Text({ children: name })
-    return Text({ wrap: 'truncate-end', children: [shown, ...(channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })]), ...(snippet === '' ? [] : [Text({ dimColor: true, children: ` · ${snippet}` })])] })
+    return Text({ wrap: 'truncate-end', children: [shown, ...(channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })]), ...(snippet === '' ? [] : snippetRuns(snippet))] })
   }
 
   mod.styles.add({

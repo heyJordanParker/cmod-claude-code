@@ -1,6 +1,6 @@
 import type { CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
-import type { BoardAttachment, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardEventsQuery, BoardInboxItem, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardThreadsQuery, BoardWrite, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
-import type { Job as SessionJob, SessionStart, LaunchIntent, ReleasePolicy, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus } from '../../node_modules/@cmodjs/core/session/session.js'
+import type { BoardAttachment, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardEventsQuery, BoardInboxItem, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardThreadsQuery, BoardWrite, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { Job as SessionJob, SessionStart, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus } from '../../node_modules/@cmodjs/core/session/session.js'
 
 declare module 'claude-code' {
   interface CmodInterfaces {
@@ -11,6 +11,8 @@ declare module 'claude-code' {
         post(as: string | null, channel: string, input: BoardPost): BoardMessage
         reply(as: string | null, id: string, input: BoardReply): BoardMessage
         edit(as: string | null, id: string, text: string, options?: { revision?: number }): { ok: true }
+        delete(as: string | null, id: string): { ok: true }
+        move(as: string | null, id: string, channel: string): BoardMessage
         label(as: string | null, id: string, change: { set?: Record<string, string>; unset?: string[]; if?: Record<string, string | null> }): { ok: true }
         react(as: string | null, id: string, emoji: string, options?: { remove?: boolean }): { ok: true }
         schedule(as: string | null, target: string | { re: string }, input: BoardSchedule): BoardScheduleView
@@ -18,6 +20,7 @@ declare module 'claude-code' {
         cancelSchedule(as: string | null, id: string): { schedule: BoardScheduleView; canceled: boolean }
         pauseSchedule(as: string | null, id: string): BoardScheduleView
         resumeSchedule(as: string | null, id: string): BoardScheduleView
+        editSchedule(as: string | null, id: string, changes: BoardScheduleEdit): BoardScheduleView
         thread(as: string | null, id: string, range?: { after?: string; limit?: number }): BoardThread
         threads(as: string | null, query?: BoardThreadsQuery): BoardThreads
         channels(as: string | null, query?: BoardChannelsQuery): BoardChannels
@@ -30,17 +33,26 @@ declare module 'claude-code' {
         tasksList(as: string | null, query?: BoardTasksQuery): BoardTasks
         tasksClaim(as: string | null, target: BoardClaimTarget, options?: { lease?: number; token?: string }): BoardClaim | null
         tasksRenew(as: string | null, id: string, proof: { epoch: number; token: string }, lease?: number): BoardClaim | null
+        tasksRelease(as: string | null, id: string, proof: { epoch: number; token: string }): BoardMessage
         tasksComplete(as: string | null, id: string, proof: { epoch: number; token: string }, result?: string): BoardMessage
         tasksFail(as: string | null, id: string, proof: { epoch: number; token: string }, reason: string): BoardMessage
-        tasksBlock(as: string | null, id: string, reason: string, options?: { kind?: string; proof?: { epoch: number; token: string } }): BoardMessage
+        tasksBlock(as: string | null, id: string, reason: string, options?: { kind?: string; message?: string; proof?: { epoch: number; token: string } }): BoardMessage
         tasksUnblock(as: string | null, id: string): BoardMessage
         tasksCancel(as: string | null, id: string, reason: string): BoardMessage
+        tasksReopen(as: string | null, id: string, reason: string): BoardMessage
         tasksAssign(as: string | null, id: string, actor: string | null): BoardMessage
         poll(as: string | null, query?: BoardEventsQuery): BoardEvents
         inboxItems(as: string | null, query?: BoardInboxQuery): BoardInboxPage
         inboxMark(as: string | null, id: string, options?: { unread?: boolean }): BoardInboxItem
         inboxSnooze(as: string | null, id: string, until: string | null): BoardInboxItem
+        inboxDone(as: string | null, id: string): { ok: true }
+        inboxUnfollow(as: string | null, id: string): { ok: true }
         inboxFollow(as: string | null, target: string | { channel?: string; id?: string }): Record<string, JsonValue>
+        inboxRestoreFollows(as: string | null): { restored: number }
+        inboxMarkAll(as: string | null): { marked: number }
+        inboxCatchUp(as: string | null, options?: { keep?: boolean }): { item: BoardInboxItem | null; left: number }
+        inboxPause(as: string | null, until: string | null): { until: string | null }
+        inboxLevel(as: string | null, channel: string, level: string): { channel: string; level: string }
       }
       events: { Change: BoardChange; Event: BoardEvent; Post: BoardWrite }
     }
@@ -57,7 +69,7 @@ declare module 'claude-code' {
         end(session: string, input: { message?: string } | null, context?: { project?: string; caller?: string }): void
         startTask(session: string, task: TaskStartArgs, context?: { project?: string; caller?: string }): { id: string; title: string; openedBy: string; openedAt: string; agentType?: string; model?: string; forkedFrom?: string; isBackground?: true }
         start(task: SessionStart): ReturnType<CmodInterfaces['cmod/Sessions']['methods']['session']>
-        update(session: string, input: { title?: string; color?: string; metadata?: JsonValue | null; release?: Partial<ReleasePolicy> | null; repositoryUrl?: string | null; tools?: string[] | null; agentTypes?: string[] | null; skills?: string[] | null }, context?: { project?: string; caller?: string; task?: string }): void
+        update(session: string, input: { title?: string; color?: string; metadata?: JsonValue | null; repositoryUrl?: string | null; tools?: string[] | null; agentTypes?: string[] | null; skills?: string[] | null }, context?: { project?: string; caller?: string; task?: string }): void
         open(session: string, input?: null, context?: { project?: string; caller?: string }): { id: string; pid: number; startedAt: string; status: ProcessStatus; statusSince?: string; jobs: readonly SessionJob[]; hasBackgroundWork: boolean; runner: ProcessRunner; isOwned: boolean }
         release(session: string, input?: null, context?: { project?: string; caller?: string }): void
         callTool(session: string, call: { name: string; input: Record<string, unknown> }, context?: { project?: string; caller?: string }): unknown
@@ -128,6 +140,13 @@ declare module 'claude-code' {
         show(session: string, place: 'focus' | 'peek' | 'tab' | 'right' | 'down' | 'hide'): void
       }
       events: { Shown: { readonly session: string; readonly place: 'focus' | 'peek' | 'tab' | 'right' | 'down' | 'hide' }; Pressed: { readonly session: string } }
+    }
+    'cmod/Opener': {
+      methods: {
+        kinds(): string[]
+        open(reference: { kind: string; id: string }): { href: string } | { isOpened: true } | null
+      }
+      events: {}
     }
     'cmod/Providers': {
       methods: {}

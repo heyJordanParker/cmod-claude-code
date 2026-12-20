@@ -4,6 +4,7 @@ import { Progress } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, drawnIn, Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { fromMarkdown, gfm, gfmFromMarkdown } from '../../node_modules/@cmodjs/core/vendor-markdown.js'
 import { iconNamed } from './icons.js'
+import { codeReferenceOf, hasReference, referencesOf } from './references.js'
 
 export type Node = { readonly type: string; readonly value?: string; readonly url?: string; readonly ordered?: boolean | null; readonly start?: number | null; readonly checked?: boolean | null; readonly align?: readonly (string | null)[]; readonly children?: readonly Node[]; readonly position?: { readonly start: { readonly offset?: number; readonly column: number }; readonly end: { readonly offset?: number } } }
 
@@ -186,10 +187,10 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
     if (glyph !== undefined) {
       segments.push({ text: glyph, look })
       if (nodes[at + 1]?.type === 'html' && iconClose.test(nodes[at + 1]?.value ?? '')) at += 1
-    } else if (node.type === 'text' && inner.isPlain !== true) segments.push(...mentionsOf(node.value ?? '', look))
+    } else if (node.type === 'text' && inner.isPlain !== true) segments.push(...referencesOf(node.value ?? '', look, mentionsOf))
     else if (node.type === 'text' || node.type === 'html') segments.push({ text: node.value ?? '', look })
     else if (node.type === 'break') segments.push({ text: '\n', look })
-    else if (node.type === 'inlineCode') segments.push({ text: chip(node.value ?? ''), look: { ...look, ...codeChip } })
+    else if (node.type === 'inlineCode') segments.push(codeReferenceOf(node.value ?? '', look) ?? { text: chip(node.value ?? ''), look: { ...look, ...codeChip } })
     else if (node.type === 'strong') segments.push(...segmentsOf(node.children ?? [], { ...look, bold: true }, inner))
     else if (node.type === 'emphasis') segments.push(...segmentsOf(node.children ?? [], { ...look, italic: true }, inner))
     else if (node.type === 'delete') segments.push(...segmentsOf(node.children ?? [], { ...look, strikethrough: true }, inner))
@@ -225,7 +226,7 @@ export function parsed(source: string): readonly Node[] {
 }
 
 function mayStyle(source: string): boolean {
-  return hasTag(source) || source.includes('`') || source.includes('/')
+  return hasTag(source) || source.includes('`') || source.includes('/') || hasReference(source)
 }
 
 export function hasTag(source: string): boolean {
@@ -283,15 +284,15 @@ export function emphasis<State extends object>(mod: Mod<State>): void {
       if (!mayStyle(source)) return Default({})
       const [paragraph] = parsed(source)
       if (paragraph === undefined) return Default({})
-      return hasTag(source) || holds(paragraph, 'inlineCode') || mentionsSkill(paragraph) ? paragraphOf(paragraph) : Default({})
+      return hasTag(source) || holds(paragraph, 'inlineCode') || mentionsSkill(paragraph) || hasReference(source) ? paragraphOf(paragraph) : Default({})
     },
   })
   mod.styles.add({
     kind: Table,
     render: (_current, { source, columns, Default }) => {
-      if (!(hasTag(source) || source.includes('/'))) return Default({})
+      if (!(hasTag(source) || source.includes('/') || hasReference(source))) return Default({})
       const [table] = parsed(source)
-      if (table === undefined || !(hasTag(source) || mentionsSkill(table))) return Default({})
+      if (table === undefined || !(hasTag(source) || mentionsSkill(table) || hasReference(source))) return Default({})
       return tableOf(table, columns) ?? Default({ source: asMarkdown(source) })
     },
   })

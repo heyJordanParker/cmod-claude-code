@@ -4,6 +4,15 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.18]
+
+### Added
+- A reply that names a Board thread, written as #<thread id> or in backticks, draws the thread's title as a chip, and pressing it opens the thread in the browser app when cmod-web-ui runs.
+- A reply or a Board post's one line that mentions an agent as @[person+<session id>] draws the session's title as a chip.
+
+### Changed
+- Needs cmod 27.12.9.
+
 ## [0.1.17]
 
 ### Added
