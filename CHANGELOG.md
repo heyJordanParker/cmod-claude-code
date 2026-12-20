@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.25]
+
+### Fixed
+- A Board file a reply names draws in place again: a markdown file as its styled text under its caption, and a picture as an image. A Board post with several pictures draws each.
+
 ## [0.1.24]
 
 ### Added
