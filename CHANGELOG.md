@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.22]
+
+### Added
+- A time written in the Board's form, #time:2026-12-20T08:00Z, draws as a chip in your zone: 'today 10:00', 'yesterday 21:47', or 'Wed 16 Dec 10:00'.
+- Esc on a session stops each subagent its Agent calls started, unless a call ran it in the background.
+
 ## [0.1.21]
 
 ### Changed
