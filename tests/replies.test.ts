@@ -324,6 +324,42 @@ test('a file a reply names alone on its line draws there: an image as the pictur
   ])
 })
 
+test('a markdown file a reply names draws its styled text, beside a second file in the same reply', async () => {
+  const files: Readonly<Record<string, { name: string; type: string; text: string }>> = {
+    '6649fe37-f05': { name: 'reply.md', type: 'text/markdown', text: 'The parser <mark>Passed</mark>.\n\n```ts\nconst a = 1\n```\n' },
+    '6649fe37-f06': { name: 'run.log', type: 'text/plain', text: 'ran 12 tests\n' },
+  }
+  const download = (_as: string | null, id: string) => {
+    const file = files[id]
+    if (file === undefined) throw new Error(`attachment not found: ${id}`)
+    return { id, name: file.name, type: file.type, size: file.text.length, data: btoa(file.text) }
+  }
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
+  const text = 'Before.\n\n[reply.md](attachment:6649fe37-f05)\n\n[run.log](attachment:6649fe37-f06)'
+
+  await tested.lines(Reply, { text } as never)
+  await tested.settle()
+
+  expect(await tested.lines(Reply, { text } as never)).toEqual([
+    'AssistantMessage',
+    '  text: "Before."',
+    '',
+    'reply.md · text/markdown · 55 B',
+    'The parser  Passed .',
+    '',
+    `${' '.repeat(72)}ts Copy`,
+    '',
+    ' const a = 1',
+    '',
+    '',
+    'run.log · text/plain · 13 B',
+    `${' '.repeat(70)}text Copy`,
+    '',
+    ' ran 12 tests',
+    '',
+  ])
+})
+
 test("a callout draws its type's icon and title in a box of its color, and a type cmod does not know draws as a note with its own name", async () => {
   const tested = testMod(cmodClaudeCode)
 
@@ -676,6 +712,7 @@ test("a Board post's pictures draw under its row, and its other files draw as no
   const attachments = [
     { id: '6649fe37-fa1', name: 'pasted.png', type: 'image/png', size: 73 },
     { id: '6649fe37-fa2', name: 'run.log', type: 'text/plain', size: 13 },
+    { id: '6649fe37-fa3', name: 'pasted.png', type: 'image/png', size: 73 },
   ]
   const event = { type: 'message.posted', message: { id: '6649fe37-d0c', channel: 'cmod', text: 'The login page breaks here.', attachments, author: { kind: 'person', handle: 'jordan', name: 'jordan', avatar: null } } }
   const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
@@ -684,7 +721,13 @@ test("a Board post's pictures draw under its row, and its other files draw as no
   await tested.settle()
   const prompt = { text: 'Message 48525 from jordan in #cmod: The login page breaks here.', origin: { kind: 'plugin', name: 'cmod' }, isExpanded: false } as const
 
-  expect(await tested.lines(Prompt, prompt as never)).toEqual(['jordan in #cmod · The login page breaks here.', 'pasted.png', 'pasted.png · image/png · 73 B'])
+  expect(await tested.lines(Prompt, prompt as never)).toEqual([
+    'jordan in #cmod · The login page breaks here.',
+    'pasted.png',
+    'pasted.png · image/png · 73 B',
+    'pasted.png',
+    'pasted.png · image/png · 73 B',
+  ])
 })
 
 test('a Board event that reaches the session as cmod mail draws as its one-line row, not its JSON', async () => {

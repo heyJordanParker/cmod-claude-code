@@ -66,12 +66,12 @@ function drawn(id: string, label: string, loaded: Loaded | undefined, columns: n
   if (loaded.png !== undefined) {
     const width = Math.max(1, Math.min(imageColumnsMax, columns, loaded.png.width))
     const rows = Math.max(1, Math.min(imageRowsMax, Math.round((width * loaded.png.height) / loaded.png.width / 2)))
-    return Box({ flexDirection: 'column', children: [Image({ key: 'image', source: { png: loaded.png.data }, columns: width, rows, label: label === '' ? loaded.name : label }), caption(label, loaded)] })
+    return Box({ flexDirection: 'column', children: [Image({ key: id, source: { png: loaded.png.data }, columns: width, rows, label: label === '' ? loaded.name : label }), caption(label, loaded)] })
   }
   if (loaded.text === undefined) return Text({ wrap: 'wrap', children: `▤ ${captionText(label, loaded)} · cmod board download ${id}` })
   const language = languageOf(loaded.name, loaded.type)
   const body = loaded.type === 'text/markdown' ? loaded.text : `\`\`\`${language}\n${loaded.text.replace(/\n$/, '')}\n\`\`\``
-  return Box({ flexDirection: 'column', children: [caption(label, loaded), Markdown({ key: 'file', text: body })] })
+  return Box({ flexDirection: 'column', children: [caption(label, loaded), Markdown({ text: body })] })
 }
 
 function kept(files: Readonly<Record<string, Loaded>>, id: string, file: Loaded): Readonly<Record<string, Loaded>> {
