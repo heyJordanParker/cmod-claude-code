@@ -9,6 +9,7 @@ import { messageRows } from './replies/messages.js'
 import { referencesIn } from './replies/references.js'
 import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
+import { subagentsOf } from './subagents.js'
 import { rolesSection } from './roles/roles.js'
 import { poolSection } from './oneclaude/pool.js'
 import { recallSection } from './totalrecall/recall.js'
@@ -34,6 +35,7 @@ export const cmodClaudeCode = defineMod({
     blocks(mod)
     attachments(mod)
     code(mod)
+    subagentsOf(mod)
     const readCommands = () =>
       void commands.list().then(
         (found) => setCommands(found.map(({ name }) => name)),
