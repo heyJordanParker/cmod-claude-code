@@ -12,7 +12,7 @@ function startedBy(tested: ReturnType<typeof testMod>): Readonly<Record<string, 
 
 const agent = { description: 'Map the auth code', prompt: 'Map every file the auth code reads.' }
 
-test('every Agent call starts a cmod subagent of this session, and answers at once with its id', async () => {
+test('every Agent call starts a cmod subagent of this session, in the foreground unless it runs in the background, and answers at once with its id', async () => {
   const tested = testMod(cmodClaudeCode)
   await claudeCodeOf(tested).fire('SessionStart', { source: 'startup' })
 
@@ -20,6 +20,7 @@ test('every Agent call starts a cmod subagent of this session, and answers at on
     { ...agent, subagent_type: 'Explore', model: 'haiku' },
     { ...agent, run_in_background: false },
     { ...agent, name: 'mapper' },
+    { ...agent, run_in_background: true },
   ]
   const answers = []
   for (const input of calls) answers.push(await tested.raise.beforeToolCall({ name: 'Agent', input }))
@@ -27,13 +28,14 @@ test('every Agent call starts a cmod subagent of this session, and answers at on
   const started = startedBy(tested)
 
   expect(started).toEqual([
-    { id: expect.any(String), title: 'Map the auth code', prompt: 'Map every file the auth code reads.', parent: 'test-session', agentType: 'Explore', model: 'haiku' },
+    { id: expect.any(String), title: 'Map the auth code', prompt: 'Map every file the auth code reads.', parent: 'test-session', isForeground: true, agentType: 'Explore', model: 'haiku' },
+    { id: expect.any(String), title: 'Map the auth code', prompt: 'Map every file the auth code reads.', parent: 'test-session', isForeground: true },
+    { id: expect.any(String), title: 'mapper', prompt: 'Map every file the auth code reads.', parent: 'test-session', isForeground: true },
     { id: expect.any(String), title: 'Map the auth code', prompt: 'Map every file the auth code reads.', parent: 'test-session' },
-    { id: expect.any(String), title: 'mapper', prompt: 'Map every file the auth code reads.', parent: 'test-session' },
   ])
   expect(answers.map((answer) => (answer as { readonly result: { readonly agentId: string } }).result.agentId)).toEqual(started.map(({ id }) => String(id)))
   expect(answers[0]).toMatchObject({ result: { status: 'async_launched', description: 'Map the auth code' } })
-  expect((answers[2] as { readonly note: string }).note).toContain(`waits on 3 subagents: ${started.map(({ id }) => String(id).slice(0, 8)).join(', ')}`)
+  expect((answers[2] as { readonly note: string }).note).toContain(`waits on 3 subagents: ${started.slice(0, 3).map(({ id }) => String(id).slice(0, 8)).join(', ')}`)
 })
 
 test('a fork starts a cmod subagent forked from this session', async () => {
@@ -44,7 +46,7 @@ test('a fork starts a cmod subagent forked from this session', async () => {
   await tested.settle()
   const started = startedBy(tested)
 
-  expect(started).toEqual([{ id: expect.any(String), title: 'Map the auth code', prompt: 'Map every file the auth code reads.', parent: 'test-session', fork: { source: 'test-session' } }])
+  expect(started).toEqual([{ id: expect.any(String), title: 'Map the auth code', prompt: 'Map every file the auth code reads.', parent: 'test-session', isForeground: true, fork: { source: 'test-session' } }])
 })
 
 test('a headless session leaves its Agent call to Claude Code, since its process ends with its turn', async () => {
