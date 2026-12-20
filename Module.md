@@ -12,5 +12,6 @@ It copies Lens and k9s, clients of the Kubernetes API: each mod serves its data 
 
 # Depends on
 
-- cmod, for the session and `cmod serve`.
+- cmod, for the session, `cmod serve`, and the Board's `references`, `describe`, and `open`.
+- Whichever mod provides `cmod/Opener` for a thread, a channel, or a project, as cmod-web-ui does, to open a reference a person presses.
 - roles (`roles/Roles`), totalrecall (`totalrecall/Recall`), and oneclaude (`oneclaude/Pool`), each only while it provides its interface.

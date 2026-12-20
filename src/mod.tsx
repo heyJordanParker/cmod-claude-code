@@ -6,6 +6,7 @@ import { blocks } from './replies/blocks.js'
 import { code } from './replies/code.js'
 import { emphasis, setCommands } from './replies/emphasis.js'
 import { messageRows } from './replies/messages.js'
+import { referencesIn } from './replies/references.js'
 import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
 import { rolesSection } from './roles/roles.js'
@@ -28,6 +29,7 @@ export const cmodClaudeCode = defineMod({
     const recall = recallSection(mod)
     const roles = rolesSection(mod, mod.hotkeys.nextRole)
     messageRows(mod)
+    referencesIn(mod)
     emphasis(mod)
     blocks(mod)
     attachments(mod)

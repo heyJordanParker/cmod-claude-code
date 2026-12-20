@@ -696,3 +696,36 @@ test('a Board event that reaches the session as cmod mail draws as its one-line 
 
   expect(await tested.lines(Prompt, prompt as never)).toEqual([' cmod-orchestrator  in #cmod · Accepted, so it builds.'])
 })
+
+test('a reply that names a thread draws its title as a chip that opens the thread in the browser app, written bare or in backticks', async () => {
+  const thread = { message: { id: '6649fe37-7f8', channel: 'cmod-claude-code', text: 'Draw references as tags\n\nSource: Jordan' }, replies: [] }
+  const opened: unknown[] = []
+  const tested = testMod(cmodClaudeCode, {
+    providers: [
+      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async () => thread as never } },
+      { name: 'cmod/Opener', mod: 'cmod-web-ui', program: 'cmod-web-ui', methods: { kinds: async () => ['thread', 'channel', 'project'], open: async (reference: { id: string }) => (opened.push(reference), { href: `http://127.0.0.1:4000/board?thread=${reference.id}` }) } },
+    ],
+  })
+  const reply = { text: 'Building #6649fe37-7f8 now, and `#6649fe37-7f8` too.' }
+  await tested.lines(Reply, reply as never)
+  await tested.settle()
+
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'Building  Draw references as tags  now, and  Draw references as tags  too.'])
+  const { paragraphOf, parsed } = await import('../src/replies/emphasis.js')
+  const [paragraph] = parsed(reply.text)
+  expect(Bun.inspect(paragraphOf(paragraph as never), { depth: 12 })).toContain('href: "http://127.0.0.1:4000/board?thread=6649fe37-7f8"')
+  expect(opened).toEqual([{ kind: 'thread', id: '6649fe37-7f8' }])
+})
+
+test("a Board post's one line draws an agent it mentions by its session's title, and a thread it names by the thread's title", async () => {
+  const { agentType: _agentType, ...plain } = auditor
+  const thread = { message: { id: '6649fe37-7f8', channel: 'cmod-claude-code', text: 'Tags' }, replies: [] }
+  const planner = { ...plain, id: SessionId.parse('8e6bec5f-5eb4-4398-a2f7-f0c19ab73f84'), title: 'planner' }
+  const tested = testMod(cmodClaudeCode, { sessions: [plain, planner], providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async () => thread as never } }] })
+  const event = { type: 'message.posted', message: { id: 'thread-2', channel: 'loops', text: `@[person+${planner.id}] start #6649fe37-7f8 now.`, author: { kind: 'agent', handle: 'a1b2c3d4', name: auditor.title, avatar: null } } }
+  const message = { text: `<board-event>${JSON.stringify(event)}</board-event>`, origin: { kind: 'peer' }, from: { name: auditor.title }, isExpanded: false } as const
+  await tested.lines(Prompt, message as never)
+  await tested.settle()
+
+  expect(await tested.lines(Prompt, message as never)).toEqual([' Independent orchestration audit  in #loops ·  planner  start  Tags  now.'])
+})
