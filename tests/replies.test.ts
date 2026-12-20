@@ -697,7 +697,7 @@ test('a Board event that reaches the session as cmod mail draws as its one-line 
   expect(await tested.lines(Prompt, prompt as never)).toEqual([' cmod-orchestrator  in #cmod · Accepted, so it builds.'])
 })
 
-test('a reply that names a thread draws its title as a chip that opens the thread in the browser app, written bare or in backticks', async () => {
+test("a reply that names a thread in the Board's form draws its title as a chip that opens the thread in the browser app, and an id in backticks stays code", async () => {
   const thread = { message: { id: '6649fe37-7f8', channel: 'cmod-claude-code', text: 'Draw references as tags\n\nSource: Jordan' }, replies: [] }
   const opened: unknown[] = []
   const tested = testMod(cmodClaudeCode, {
@@ -707,10 +707,11 @@ test('a reply that names a thread draws its title as a chip that opens the threa
     ],
   })
   const reply = { text: 'Building #6649fe37-7f8 now, and `#6649fe37-7f8` too.' }
-  await tested.lines(Reply, reply as never)
+  const first = await tested.lines(Reply, reply as never)
   await tested.settle()
 
-  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'Building  Draw references as tags  now, and  Draw references as tags  too.'])
+  expect(first).toEqual(['', 'Building  6649fe37-7f8  now, and  #6649fe37-7f8  too.'])
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'Building  Draw references as tags  now, and  #6649fe37-7f8  too.'])
   const { paragraphOf, parsed } = await import('../src/replies/emphasis.js')
   const [paragraph] = parsed(reply.text)
   expect(Bun.inspect(paragraphOf(paragraph as never), { depth: 12 })).toContain('href: "http://127.0.0.1:4000/board?thread=6649fe37-7f8"')
@@ -728,4 +729,15 @@ test("a Board post's one line draws an agent it mentions by its session's title,
   await tested.settle()
 
   expect(await tested.lines(Prompt, message as never)).toEqual([' Independent orchestration audit  in #loops ·  planner  start  Tags  now.'])
+})
+
+test('a reply draws a thread a Board post named, and a thread a Board post started, by their titles on its first frame', async () => {
+  const tested = testMod(cmodClaudeCode)
+  const named = { type: 'message.posted', message: { id: 'th_zkdfze5wg45w-gxq', re: 'th_zkdfze5wg45w', channel: 'cmod', text: 'See #th_u433li6gtpsc.', references: [{ kind: 'thread', id: 'th_u433li6gtpsc', start: 4, end: 20, label: 'Draw Board references in replies as tags' }] } }
+  const started = { type: 'message.posted', message: { id: 'th_xvv7korbmyhl', re: null, channel: 'cmod', text: 'Esc stops subagents\n\nSource: Jordan', references: [] } }
+  const posts = [named, started].map((event) => `<cmod-message><board-event>${JSON.stringify(event)}</board-event></cmod-message>`).join('\n')
+  await tested.add({ type: Prompt, text: posts })
+  await tested.settle()
+
+  expect(await tested.lines(Reply, { text: 'Next #th_u433li6gtpsc, then #th_xvv7korbmyhl.' } as never)).toEqual(['', 'Next  Draw Board references in replies as tags , then  Esc stops subagents .'])
 })

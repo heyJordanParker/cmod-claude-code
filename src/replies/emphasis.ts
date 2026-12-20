@@ -4,7 +4,7 @@ import { Progress } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, drawnIn, Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { fromMarkdown, gfm, gfmFromMarkdown } from '../../node_modules/@cmodjs/core/vendor-markdown.js'
 import { iconNamed } from './icons.js'
-import { codeReferenceOf, hasReference, referencesOf } from './references.js'
+import { hasReference, referencesOf } from './references.js'
 
 export type Node = { readonly type: string; readonly value?: string; readonly url?: string; readonly ordered?: boolean | null; readonly start?: number | null; readonly checked?: boolean | null; readonly align?: readonly (string | null)[]; readonly children?: readonly Node[]; readonly position?: { readonly start: { readonly offset?: number; readonly column: number }; readonly end: { readonly offset?: number } } }
 
@@ -190,7 +190,7 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
     } else if (node.type === 'text' && inner.isPlain !== true) segments.push(...referencesOf(node.value ?? '', look, mentionsOf))
     else if (node.type === 'text' || node.type === 'html') segments.push({ text: node.value ?? '', look })
     else if (node.type === 'break') segments.push({ text: '\n', look })
-    else if (node.type === 'inlineCode') segments.push(codeReferenceOf(node.value ?? '', look) ?? { text: chip(node.value ?? ''), look: { ...look, ...codeChip } })
+    else if (node.type === 'inlineCode') segments.push({ text: chip(node.value ?? ''), look: { ...look, ...codeChip } })
     else if (node.type === 'strong') segments.push(...segmentsOf(node.children ?? [], { ...look, bold: true }, inner))
     else if (node.type === 'emphasis') segments.push(...segmentsOf(node.children ?? [], { ...look, italic: true }, inner))
     else if (node.type === 'delete') segments.push(...segmentsOf(node.children ?? [], { ...look, strikethrough: true }, inner))
