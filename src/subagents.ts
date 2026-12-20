@@ -14,8 +14,10 @@ const commandStart = /(?:^|&&|\|\||[;&|(]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\
 
 const runsNoAgent = new Set(['--version', '-v', '--help', '-h', 'agents', 'auth', 'auto-mode', 'doctor', 'gateway', 'import', 'install', 'logs', 'mcp', 'plugin', 'plugins', 'purge', 'rm', 'setup-token', 'stop', 'kill', 'update', 'upgrade', 'accept-program'])
 
+const quoted = /'[^']*'|"(?:[^"\\]|\\.)*"/g
+
 export function startsClaude(command: string): boolean {
-  return [...command.matchAll(commandStart)].some((match) => !runsNoAgent.has((match[1] ?? '').trim()))
+  return [...command.replace(quoted, "''").matchAll(commandStart)].some((match) => !runsNoAgent.has((match[1] ?? '').trim()))
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')

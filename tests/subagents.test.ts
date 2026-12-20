@@ -58,7 +58,7 @@ test('a headless session leaves its Agent call to Claude Code, since its process
   expect(startedBy(tested)).toEqual([])
 })
 
-test('running claude from Bash is refused, naming the Agent tool, and a command that only names claude runs', async () => {
+test('running claude from Bash is refused, naming the Agent tool, and a command that only names claude, or quotes it, runs', async () => {
   const tested = testMod(cmodClaudeCode)
   await claudeCodeOf(tested).fire('SessionStart', { source: 'startup' })
   const refusal = { refuse: 'Start an agent with the Agent tool, which starts a cmod subagent, or with cmod sessions start.' }
@@ -67,6 +67,7 @@ test('running claude from Bash is refused, naming the Agent tool, and a command 
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: 'cd /work && CLAUDE_X=1 claude --bg' } })).toEqual(refusal)
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: 'tuistory launch "claude" -s probe' } })).toBeUndefined()
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: 'claude --version && claude plugin list' } })).toBeUndefined()
+  expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: `cmod board reply th_1 "Refused: a Workflow's agent(); claude -p from Bash."` } })).toBeUndefined()
 })
 
 test("a Workflow's agent() is refused, naming the Agent tool, and a fork a person's command starts runs", async () => {
