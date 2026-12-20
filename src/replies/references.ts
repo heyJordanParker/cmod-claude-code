@@ -1,61 +1,68 @@
-import { describe, messageOf, open, references, sessions, type Mod, type Reference } from '../../node_modules/@cmodjs/core/mod.js'
+import { board, describe, messageOf, open, references, type BoardLabels, type Mod, type Reference } from '../../node_modules/@cmodjs/core/mod.js'
 import { Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { Look, Segment } from './emphasis.js'
 
-type Shown = { readonly label?: string; readonly href?: string; readonly isAsked?: true }
+export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>>; labels: Readonly<BoardLabels> } }
 
-export type ReferencesState = { readonly memory: { references: Readonly<Record<string, Shown>> } }
-
-export const referencesMemory: ReferencesState['memory'] = { references: {} }
-
-const keptReferences = 2000
+export const referencesMemory: ReferencesState['memory'] = { hrefs: {}, labels: { threads: {}, messages: {}, agents: {}, channels: {}, projects: {} } }
 
 export const referenceChip: Look = { color: 'suggestion', backgroundColor: 'userMessageBackground' }
+
+const kindLabels = { thread: 'threads', message: 'messages', agent: 'agents', channel: 'channels', project: 'projects' } as const
 
 let shownIn: Mod<ReferencesState> | undefined
 
 const keyOf = (reference: Pick<Reference, 'kind' | 'id'>) => `${reference.kind}:${reference.id}`
 
-function keep(mod: Mod<ReferencesState>, key: string, shown: Shown): void {
-  const kept = Object.entries(mod.state.memory.references).filter(([each]) => each !== key).slice(-(keptReferences - 1))
-  mod.state.memory.references = Object.fromEntries([...kept, [key, shown]])
+function threadOf(labels: BoardLabels, id: string): string {
+  const own = id.startsWith('th_') ? id.split('-')[0] ?? id : id
+  return labels.threads[id] === undefined ? (labels.messages[id] ?? own) : id
 }
 
-async function shownOf(reference: Pick<Reference, 'kind' | 'id'>, known: Shown | undefined): Promise<Shown> {
-  const label = known?.label ?? (await describe([reference]))[0] ?? reference.id
-  if (reference.kind === 'agent') return { label, isAsked: true }
-  const opened = await open(reference)
-  return opened !== undefined && 'href' in opened ? { label, href: opened.href, isAsked: true } : { label, isAsked: true }
+function relabel(mod: Mod<ReferencesState>, kind: keyof typeof kindLabels, id: string, label: string | null): void {
+  const { labels } = mod.state.memory
+  const rest = Object.fromEntries(Object.entries(labels[kindLabels[kind]]).filter(([each]) => each !== id))
+  mod.state.memory.labels = { ...labels, [kindLabels[kind]]: label === null ? rest : { ...rest, [id]: label } }
 }
 
-function shown(reference: Pick<Reference, 'kind' | 'id'>): Shown | undefined {
+const described = new Set<string>()
+
+function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefined {
   const mod = shownIn
   if (mod === undefined) return undefined
-  const key = keyOf(reference)
-  const known = mod.state.memory.references[key]
-  if (known?.isAsked === true) return known
-  keep(mod, key, { ...known, isAsked: true })
-  void shownOf(reference, known).then((each) => keep(mod, key, each), (error: unknown) => {
-    mod.log(`cmod-claude-code draws ${reference.id} by its id, because it could not name the ${reference.kind}: ${messageOf(error)}`, { level: 'warning' })
-    keep(mod, key, { label: known?.label ?? reference.id, isAsked: true })
-  })
-  return known
+  const { labels } = mod.state.memory
+  const listed = kind === 'thread' ? labels.threads[threadOf(labels, id)] : labels[kindLabels[kind]][id]
+  if (listed !== undefined || described.has(keyOf({ kind, id }))) return listed
+  described.add(keyOf({ kind, id }))
+  void describe([{ kind, id }]).then(
+    ([label]) => {
+      if (label !== undefined && label !== id) relabel(mod, kind, id, label)
+    },
+    (error: unknown) => mod.log(`cmod-claude-code draws ${id} by its id, because the Board's labels lack it and cmod could not name the ${kind}: ${messageOf(error)}`, { level: 'warning' }),
+  )
+  return undefined
 }
 
-export function keepLabels(found: readonly { readonly kind: Reference['kind']; readonly id: string; readonly label?: string }[]): void {
+function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | undefined {
   const mod = shownIn
-  if (mod === undefined) return
-  for (const { kind, id, label } of found) {
-    if (label === undefined || label === '' || label === id) continue
-    const key = keyOf({ kind, id })
-    keep(mod, key, { ...mod.state.memory.references[key], label })
-  }
+  if (mod === undefined || reference.kind === 'agent') return undefined
+  const key = keyOf(reference)
+  const known = mod.state.memory.hrefs[key]
+  if (known !== undefined) return known ?? undefined
+  mod.state.memory.hrefs = { ...mod.state.memory.hrefs, [key]: null }
+  void open(reference).then(
+    (opened) => {
+      if (opened !== undefined && 'href' in opened) mod.state.memory.hrefs = { ...mod.state.memory.hrefs, [key]: opened.href }
+    },
+    (error: unknown) => mod.log(`cmod-claude-code draws ${reference.id} with no link, because it could not open the ${reference.kind}: ${messageOf(error)}`, { level: 'warning' }),
+  )
+  return undefined
 }
 
-function chipOf({ kind, id }: Reference, look: Look): Segment {
-  const named = shown({ kind, id })
-  const chip = { text: ` ${named?.label ?? id} `, look: { ...look, ...referenceChip } }
-  return named?.href === undefined ? chip : { ...chip, element: Link({ href: named.href, children: Text({ ...chip.look, children: chip.text }) }) }
+function chipOf(reference: Reference, look: Look): Segment {
+  const chip = { text: ` ${labelOf(reference) ?? reference.id} `, look: { ...look, ...referenceChip } }
+  const href = hrefOf({ kind: reference.kind, id: reference.id })
+  return href === undefined ? chip : { ...chip, element: Link({ href, children: Text({ ...chip.look, children: chip.text }) }) }
 }
 
 export function hasReference(text: string): boolean {
@@ -75,18 +82,15 @@ export function referencesOf(text: string, look: Look, rest: (text: string, look
   return from < text.length ? [...segments, ...rest(text.slice(from), look)] : segments
 }
 
-type Posted = { readonly id?: string; readonly re?: string | null; readonly text?: string; readonly references?: readonly { readonly kind: Reference['kind']; readonly id: string; readonly label?: string }[] }
-
-export function labelsIn(text: string): { readonly kind: Reference['kind']; readonly id: string; readonly label?: string }[] {
-  return [...text.matchAll(/<board-event>([\s\S]*?)<\/board-event>/g)].flatMap(([, json = '']) => {
-    const { message } = JSON.parse(json) as { readonly message?: Posted }
-    if (message === undefined) return []
-    const root = message.id !== undefined && (message.re ?? null) === null ? [{ kind: 'thread' as const, id: message.id, label: (message.text ?? '').split('\n')[0]?.trim() }] : []
-    return [...root, ...(message.references ?? [])]
-  })
-}
-
 export function referencesIn<State extends ReferencesState>(mod: Mod<State>): void {
-  shownIn = mod as unknown as Mod<ReferencesState>
-  sessions.current.onPrompt(({ text }) => keepLabels(labelsIn(text)))
+  const held = mod as unknown as Mod<ReferencesState>
+  shownIn = held
+  board.onEvent({ type: 'label.changed' }, ({ payload }) => {
+    const { kind, id, label } = payload as { readonly kind: keyof typeof kindLabels; readonly id: string; readonly label: string | null }
+    relabel(held, kind, id, label)
+  })
+  void board.labels().then(
+    (listed) => void (held.state.memory.labels = listed),
+    (error: unknown) => mod.log(`cmod-claude-code could not list the Board's labels, so a reference draws its id until its label changes: ${messageOf(error)}`, { level: 'warning' }),
+  )
 }

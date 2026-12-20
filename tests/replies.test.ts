@@ -697,47 +697,58 @@ test('a Board event that reaches the session as cmod mail draws as its one-line 
   expect(await tested.lines(Prompt, prompt as never)).toEqual([' cmod-orchestrator  in #cmod · Accepted, so it builds.'])
 })
 
+const noLabels = { threads: {}, messages: {}, agents: {}, channels: {}, projects: {} }
+
 test("a reply that names a thread in the Board's form draws its title as a chip that opens the thread in the browser app, and an id in backticks stays code", async () => {
-  const thread = { message: { id: '6649fe37-7f8', channel: 'cmod-claude-code', text: 'Draw references as tags\n\nSource: Jordan' }, replies: [] }
   const opened: unknown[] = []
   const tested = testMod(cmodClaudeCode, {
     providers: [
-      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async () => thread as never } },
+      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { labels: async () => ({ ...noLabels, threads: { '6649fe37-7f8': 'Draw references as tags' } }) } },
       { name: 'cmod/Opener', mod: 'cmod-web-ui', program: 'cmod-web-ui', methods: { kinds: async () => ['thread', 'channel', 'project'], open: async (reference: { id: string }) => (opened.push(reference), { href: `http://127.0.0.1:4000/board?thread=${reference.id}` }) } },
     ],
   })
-  const reply = { text: 'Building #6649fe37-7f8 now, and `#6649fe37-7f8` too.' }
-  const first = await tested.lines(Reply, reply as never)
   await tested.settle()
+  const reply = { text: 'Building #6649fe37-7f8 now, and `#6649fe37-7f8` too.' }
 
-  expect(first).toEqual(['', 'Building  6649fe37-7f8  now, and  #6649fe37-7f8  too.'])
   expect(await tested.lines(Reply, reply as never)).toEqual(['', 'Building  Draw references as tags  now, and  #6649fe37-7f8  too.'])
+  await tested.settle()
   const { paragraphOf, parsed } = await import('../src/replies/emphasis.js')
   const [paragraph] = parsed(reply.text)
   expect(Bun.inspect(paragraphOf(paragraph as never), { depth: 12 })).toContain('href: "http://127.0.0.1:4000/board?thread=6649fe37-7f8"')
   expect(opened).toEqual([{ kind: 'thread', id: '6649fe37-7f8' }])
 })
 
-test("a Board post's one line draws an agent it mentions by its session's title, and a thread it names by the thread's title", async () => {
+test("a Board post's one line draws an agent it mentions by its name, and a thread it names by the thread's title", async () => {
   const { agentType: _agentType, ...plain } = auditor
-  const thread = { message: { id: '6649fe37-7f8', channel: 'cmod-claude-code', text: 'Tags' }, replies: [] }
   const planner = { ...plain, id: SessionId.parse('8e6bec5f-5eb4-4398-a2f7-f0c19ab73f84'), title: 'planner' }
-  const tested = testMod(cmodClaudeCode, { sessions: [plain, planner], providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async () => thread as never } }] })
+  const labels = { ...noLabels, threads: { '6649fe37-7f8': 'Tags' }, agents: { [planner.id]: 'planner' } }
+  const tested = testMod(cmodClaudeCode, { sessions: [plain, planner], providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { labels: async () => labels } }] })
+  await tested.settle()
   const event = { type: 'message.posted', message: { id: 'thread-2', channel: 'loops', text: `@[person+${planner.id}] start #6649fe37-7f8 now.`, author: { kind: 'agent', handle: 'a1b2c3d4', name: auditor.title, avatar: null } } }
   const message = { text: `<board-event>${JSON.stringify(event)}</board-event>`, origin: { kind: 'peer' }, from: { name: auditor.title }, isExpanded: false } as const
-  await tested.lines(Prompt, message as never)
-  await tested.settle()
 
   expect(await tested.lines(Prompt, message as never)).toEqual([' Independent orchestration audit  in #loops ·  planner  start  Tags  now.'])
 })
 
-test('a reply draws a thread a Board post named, and a thread a Board post started, by their titles on its first frame', async () => {
-  const tested = testMod(cmodClaudeCode)
-  const named = { type: 'message.posted', message: { id: 'th_zkdfze5wg45w-gxq', re: 'th_zkdfze5wg45w', channel: 'cmod', text: 'See #th_u433li6gtpsc.', references: [{ kind: 'thread', id: 'th_u433li6gtpsc', start: 4, end: 20, label: 'Draw Board references in replies as tags' }] } }
-  const started = { type: 'message.posted', message: { id: 'th_xvv7korbmyhl', re: null, channel: 'cmod', text: 'Esc stops subagents\n\nSource: Jordan', references: [] } }
-  const posts = [named, started].map((event) => `<cmod-message><board-event>${JSON.stringify(event)}</board-event></cmod-message>`).join('\n')
-  await tested.add({ type: Prompt, text: posts })
+test("a reply draws a thread and a reply by their thread's title from the Board's labels, an id that names nothing by its id, and a renamed thread by its new title", async () => {
+  const labels = { ...noLabels, threads: { th_u433li6gtpsc: 'Tags', '6649fe37-7f8': 'Subagents' }, messages: { '6649fe37-gur': '6649fe37-7f8' } }
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { labels: async () => labels } }] })
   await tested.settle()
+  const reply = { text: 'See #th_u433li6gtpsc-gxq, #6649fe37-gur and #th_zzzzzzzzzzzz.' }
 
-  expect(await tested.lines(Reply, { text: 'Next #th_u433li6gtpsc, then #th_xvv7korbmyhl.' } as never)).toEqual(['', 'Next  Draw Board references in replies as tags , then  Esc stops subagents .'])
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  Tags ,  Subagents  and  th_zzzzzzzzzzzz .'])
+  await tested.providers[0].tell('Event', { cursor: '', type: 'label.changed', createdAt: '', payload: { kind: 'thread', id: 'th_u433li6gtpsc', label: 'Chips' }, actor: { id: 'person', kind: 'person', handle: 'jordan', name: 'jordan', avatar: null } } as never)
+  await tested.settle()
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  Chips ,  Subagents  and  th_zzzzzzzzzzzz .'])
+})
+
+test("a reply draws a thread the Board's labels lack by the title cmod describes", async () => {
+  const thread = { message: { id: '6649fe37-7f8', channel: 'cmod-claude-code', text: 'Tags' }, replies: [] }
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { labels: async () => noLabels, thread: async () => thread as never } }] })
+  await tested.settle()
+  const reply = { text: 'See #6649fe37-7f8.' }
+
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  6649fe37-7f8 .'])
+  await tested.settle()
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  Tags .'])
 })
