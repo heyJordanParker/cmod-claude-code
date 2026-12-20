@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.19]
+
+### Added
+- Every Agent call starts a cmod subagent of its session, which cmod's plugin did only for a background call and only with its setting on. A call that waited for its answer gets it as a message from its subagent, and Claude reads which subagents its turn still waits on.
+- Running claude from Bash, and a Workflow's agent(), are refused, naming the Agent tool.
+
 ## [0.1.18]
 
 ### Added
