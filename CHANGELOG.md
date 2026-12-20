@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.23]
+
+### Fixed
+- A shell command that only quotes the word claude, such as a Board post about it, runs again; only a command that starts Claude Code is refused.
+
 ## [0.1.22]
 
 ### Added
