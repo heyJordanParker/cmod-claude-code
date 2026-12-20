@@ -10,8 +10,8 @@
       "description": "cmod's Claude Code adapter and UI: draws reply styling, the role pill and Roles view, the recall badge, and the pool line and Accounts view from each mod's interface.",
       "source": {
         "source": "archive",
-        "url": "https://github.com/heyJordanParker/cmod-claude-code/releases/download/v0.1.22/cmod-claude-code-0.1.22.zip",
-        "sha256": "ac1c3b9f30b6241fbd39b0b0a997b2425cb27aeb9569cdd413ed8c196b58f1bd"
+        "url": "https://github.com/heyJordanParker/cmod-claude-code/releases/download/v0.1.23/cmod-claude-code-0.1.23.zip",
+        "sha256": "1c72e8dbb85c9cba1baf824a77c9580f16fb07b32f339447a16b36d7b5f72e69"
       }
     },
     {
