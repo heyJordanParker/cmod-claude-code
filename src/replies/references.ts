@@ -76,8 +76,8 @@ function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | undefined {
   return undefined
 }
 
-function chipOf(reference: Reference, look: Look): Segment {
-  const chip = { text: ` ${labelOf(reference) ?? reference.id} `, look: { ...look, ...referenceChip } }
+function chipOf(reference: Reference, look: Look, chipLook: Look): Segment {
+  const chip = { text: ` ${labelOf(reference) ?? reference.id} `, look: { ...look, ...chipLook } }
   const href = hrefOf({ kind: reference.kind, id: reference.id })
   return href === undefined ? chip : { ...chip, element: Link({ href, children: Text({ ...chip.look, children: chip.text }) }) }
 }
@@ -86,14 +86,14 @@ export function hasReference(text: string): boolean {
   return references(text).length > 0
 }
 
-export function referencesOf(text: string, look: Look, rest: (text: string, look: Look) => Segment[]): Segment[] {
+export function referencesOf(text: string, look: Look, rest: (text: string, look: Look) => Segment[], chipLook: Look = referenceChip): Segment[] {
   const found = references(text)
   if (found.length === 0) return rest(text, look)
   const segments: Segment[] = []
   let from = 0
   for (const reference of found) {
     if (reference.start > from) segments.push(...rest(text.slice(from, reference.start), look))
-    segments.push(chipOf(reference, look))
+    segments.push(chipOf(reference, look, chipLook))
     from = reference.end
   }
   return from < text.length ? [...segments, ...rest(text.slice(from), look)] : segments
