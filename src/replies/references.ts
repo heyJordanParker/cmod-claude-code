@@ -27,7 +27,24 @@ function relabel(mod: Mod<ReferencesState>, kind: keyof typeof kindLabels, id: s
 
 const described = new Set<string>()
 
+const dayMs = 86_400_000
+
+const dayOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
+
+export function timeLabel(iso: string, now: Date): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return iso
+  const clock = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  const days = Math.round((dayOf(at) - dayOf(now)) / dayMs)
+  if (days === 0) return `today ${clock}`
+  if (days === -1) return `yesterday ${clock}`
+  if (days === 1) return `tomorrow ${clock}`
+  const day = at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }).replace(',', '')
+  return `${day} ${clock}`
+}
+
 function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefined {
+  if (kind === 'time') return timeLabel(id, new Date())
   const mod = shownIn
   if (mod === undefined) return undefined
   const { labels } = mod.state.memory
@@ -45,7 +62,7 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
 
 function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | undefined {
   const mod = shownIn
-  if (mod === undefined || reference.kind === 'agent') return undefined
+  if (mod === undefined || reference.kind === 'agent' || reference.kind === 'time') return undefined
   const key = keyOf(reference)
   const known = mod.state.memory.hrefs[key]
   if (known !== undefined) return known ?? undefined
