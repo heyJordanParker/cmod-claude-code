@@ -8,7 +8,7 @@ import { agentBadge, agentLook, type AgentLook } from './agents.js'
 import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
 import { runsOf } from './emphasis.js'
 import { iconNamed } from './icons.js'
-import { referencesOf } from './references.js'
+import { hasReference, referencesOf } from './references.js'
 import { configRootOf, storeOf } from '../store.js'
 
 export type ModLook = { readonly icon?: string; readonly color?: string }
@@ -36,6 +36,8 @@ function picturesOf(event: string): readonly BoardAttachment[] {
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
 
 const asTyped = (text: string, look: object) => [{ text, look }]
+
+const typedChip = { color: 'suggestion' } as const
 
 const snippetRuns = (snippet: string) => runsOf(referencesOf(` · ${snippet}`, { dimColor: true }, asTyped))
 
@@ -109,6 +111,9 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
     return Text({ wrap: 'truncate-end', children: [shown, ...(channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })]), ...(snippet === '' ? [] : snippetRuns(snippet))] })
   }
 
+  const typed = (text: string) =>
+    Box({ flexDirection: 'row', marginTop: 1, marginBottom: 1, backgroundColor: 'userMessageBackground', children: [Text({ color: 'subtle', children: '\u276F ' }), Text({ color: 'text', children: runsOf(referencesOf(text, { color: 'text' }, asTyped, typedChip)) })] })
+
   mod.styles.add({
     kind: Prompt,
     render: (_current, { text, origin, from, isExpanded, Default }) => {
@@ -124,6 +129,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
         return withPictures(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), pictures)
       }
       if (origin.kind === 'plugin' && origin.name !== cmodPluginName) return modRow(origin.name, snippetOf(text))
+      if (origin.kind === 'composer' && hasReference(text)) return typed(text)
       if (from === undefined) return Default({})
       const posted = boardPostOf(text)
       return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf(posted.text), true, posted.channel), picturesOf(text))

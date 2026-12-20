@@ -752,3 +752,10 @@ test("a reply draws a thread the Board's labels lack by the title cmod describes
   await tested.settle()
   expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  Tags .'])
 })
+
+test('a prompt the person typed draws a thread it names as a chip with its title', async () => {
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { labels: async () => ({ ...noLabels, threads: { th_u433li6gtpsc: 'Tags' } }) } }] })
+  await tested.settle()
+
+  expect(await tested.lines(Prompt, { text: 'Ship #th_u433li6gtpsc now', origin: { kind: 'composer' }, isExpanded: false } as never)).toEqual(['', '\u276F Ship  Tags  now', ''])
+})

@@ -4,7 +4,7 @@
 - A person sees headings, banners, rules, quotes with their source, callouts, nested and task lists, and tables drawn in their style, and opens and closes a `<details>` block (`src/replies/blocks.ts`).
 - A person sees a code block with its title, language, and diff marks, and opens its file or copies it (`src/replies/code.ts`).
 - A person sees a Board file a reply names drawn in place (`src/replies/attachments.ts`).
-- A person sees a thread, an agent, a channel, a project, or a time a reply or a Board post names in the Board's form drawn as a chip with its title, or its day and time in the person's zone, and opens a thread, channel, or project in the browser app by pressing it (`src/replies/references.ts`).
+- A person sees a thread, an agent, a channel, a project, or a time a reply, a Board post, or the person's own prompt names in the Board's form drawn as a chip with its title, or its day and time in the person's zone, and opens a thread, channel, or project in the browser app by pressing it (`src/replies/references.ts`).
 - A person sees another session's message, cmod mail, a Board post, and another mod's prompt as one line with the sender's badge (`src/replies/messages.ts`).
 - A person sees how full the session's context is, toward its next compaction, as a bar below the prompt (`src/widgets/context.tsx`).
 - A person sees the agent the session runs as below the prompt (`src/replies/agents.ts`).
