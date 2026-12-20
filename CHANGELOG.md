@@ -4,6 +4,13 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.20]
+
+### Changed
+- A reference written in the Board's form, such as #th_u433li6gtpsc, draws as a chip with its title, and a thread id written as th_ is found now too.
+- A chip shows on the reply's first frame: a title already seen in a Board post draws at once, and any other reference draws its id in a chip until its title arrives, never as raw text.
+- An id in backticks stays code and no longer draws as a chip.
+
 ## [0.1.19]
 
 ### Added
