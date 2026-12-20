@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.24]
+
+### Added
+- A prompt you type that names a thread, an agent, a channel, a project, or a time draws each as a chip, as a reply does.
+
 ## [0.1.23]
 
 ### Fixed
