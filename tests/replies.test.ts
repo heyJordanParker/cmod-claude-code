@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from 'bun:test'
 import { BelowPrompt, MailId, Prompt, Reply, SessionId } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
-import { elements, findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
+import { elements, findElement, rowsOf } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { claudeCodeHarness } from '../node_modules/@cmodjs/core/records.js'
 import { cmodClaudeCode } from '../src/mod.js'
@@ -801,4 +801,36 @@ test('a prompt the person typed draws a thread it names as a chip with its title
   await tested.settle()
 
   expect(await tested.lines(Prompt, { text: 'Ship #th_u433li6gtpsc now', origin: { kind: 'composer' }, isExpanded: false } as never)).toEqual(['', '\u276F Ship  Tags  now', ''])
+})
+
+test("a reply's button draws as a button, a press sends its label as the person's prompt, and the next prompt closes it with the pressed one marked", async () => {
+  const tested = testMod(cmodClaudeCode)
+  const submitted: unknown[] = []
+  tested.fakes.prompt.submit = async (args) => (submitted.push(args), { text: args.text })
+  const drawn = (requestId: string) => tested.fire('ui.render', { surface: 'terminal', component: 'AssistantMessage', requestId, props: { text: 'Ship it? <button>Approve</button> <button>Hold</button>' }, viewport: { columns: 80, rows: 24 } } as never, { type: 'Text', children: ['x'] } as never)
+  const approve = findElement(await drawn('msg_1'), 'Button', (key) => key.endsWith('button:Approve'))
+
+  expect(approve).toMatchObject({ label: 'Approve' })
+  expect(findElement(await drawn('msg_1'), 'Button', (key) => key.endsWith('button:Hold'))).toMatchObject({ label: 'Hold' })
+  expect(await tested.lines(Reply, { text: 'Ship it? <button>Approve</button> <button>Hold</button>' } as never)).not.toContainEqual(expect.stringContaining('<button>'))
+  await (approve as { onPress: (press: { surface: string }) => unknown }).onPress({ surface: 'terminal' })
+  await (approve as { onPress: (press: { surface: string }) => unknown }).onPress({ surface: 'terminal' })
+  await tested.settle()
+
+  expect(submitted).toEqual([{ text: 'Approve', asUser: true, consent: 'Pressed Approve' }])
+  const answered = await drawn('msg_1')
+  expect(findElement(answered, 'Button', (key) => key.includes('button:'))).toBeUndefined()
+  expect(rowsOf(answered, 80).join('\n')).toContain('✓ Approve Hold')
+})
+
+test("a reply's buttons close unpressed once the session gets its next prompt", async () => {
+  const tested = testMod(cmodClaudeCode)
+  const drawn = () => tested.fire('ui.render', { surface: 'terminal', component: 'AssistantMessage', requestId: 'msg_2', props: { text: '<button>Approve</button>' }, viewport: { columns: 80, rows: 24 } } as never, { type: 'Text', children: ['x'] } as never)
+  expect(findElement(await drawn(), 'Button', (key) => key.endsWith('button:Approve'))).toMatchObject({ label: 'Approve' })
+
+  await tested.add({ type: Prompt, text: 'Go on' })
+  await tested.settle()
+
+  expect(findElement(await drawn(), 'Button', (key) => key.endsWith('button:Approve'))).toBeUndefined()
+  expect(tested.state.session.buttons).toEqual({ msg_2: null })
 })

@@ -1,6 +1,6 @@
 # Capabilities
 
-- A person sees `<mark>`, `<kbd>`, `<ins>`, `<del>`, `<small>`, `<progress>`, and `<icon>` in a reply drawn as pills, keys, text, bars, and glyphs (`src/replies/emphasis.ts`).
+- A person sees `<mark>`, `<kbd>`, `<ins>`, `<del>`, `<small>`, `<progress>`, and `<icon>` in a reply drawn as pills, keys, text, bars, and glyphs, and presses a `<button>` to send its label as the next prompt (`src/replies/emphasis.ts`).
 - A person sees headings, banners, rules, quotes with their source, callouts, nested and task lists, and tables drawn in their style, and opens and closes a `<details>` block (`src/replies/blocks.ts`).
 - A person sees a code block with its title, language, and diff marks, and opens its file or copies it (`src/replies/code.ts`).
 - A person sees a Board file a reply names drawn in place (`src/replies/attachments.ts`).
