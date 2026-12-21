@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.27]
+
+### Added
+- A `<button>` in a session's reply draws as a button. Pressing it sends its label to that session as your own prompt, leaves a draft in the prompt box as it is, and waits for the session to be idle. Once the session gets its next prompt, the reply's buttons close and the one you pressed shows a check.
+
 ## [0.1.26]
 
 ### Added

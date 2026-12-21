@@ -1,7 +1,8 @@
-import type { Mod } from '../../node_modules/@cmodjs/core/mod.js'
+import { messageOf, sessions, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
+import { engineOf } from '../../node_modules/@cmodjs/core/runtime/engine.js'
 import { Paragraph, Table } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Progress } from '../../node_modules/@cmodjs/core/ui/components.js'
-import { Box, drawnIn, Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
+import { Box, Button, drawnIn, Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { fromMarkdown, gfm, gfmFromMarkdown } from '../../node_modules/@cmodjs/core/vendor-markdown.js'
 import { iconNamed } from './icons.js'
 import { hasReference, referencesOf } from './references.js'
@@ -14,9 +15,19 @@ export type Segment = { readonly text: string; readonly look: Look; readonly ele
 
 type Tag = 'ins' | 'del' | 'small'
 
-type Inside = { readonly isBare?: true; readonly isPlain?: true }
+type Inside = { readonly isBare?: true; readonly isPlain?: true; readonly reply?: string }
 
-const tagged = /<(mark|kbd|ins|del|small|progress|icon)\b[^>]*>/i
+export type ButtonsState = { readonly session: { buttons: Readonly<Record<string, string | null>> } }
+
+export const buttonsSession: ButtonsState['session'] = { buttons: {} }
+
+type Buttons = { readonly answerOf: (reply: string) => string | null | undefined; readonly press: (reply: string, label: string) => void }
+
+let buttons: Buttons | undefined
+
+const drawnButtons = new Set<string>()
+
+const tagged = /<(mark|kbd|ins|del|small|progress|icon|button)\b[^>]*>/i
 
 const iconTag = /^<icon\b([^>]*?)\/?>$/i
 
@@ -44,9 +55,9 @@ export const progressCells = 24
 
 const progressTones = { success: 'success', warning: 'warning', danger: 'critical', info: 'info' } as const
 
-const openTag = /^<(mark|kbd|ins|del|small)\b([^>]*)>$/i
+const openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i
 
-const closeTag = /^<\/(mark|kbd|ins|del|small)\s*>$/i
+const closeTag = /^<\/(mark|kbd|ins|del|small|button)\s*>$/i
 
 const toneColors = { success: 'success', warning: 'warning', danger: 'error', info: 'suggestion' } as const
 
@@ -140,6 +151,15 @@ function keyOf(inside: readonly Node[], look: Look): Segment[] {
   return [{ text: ' ', look: { ...look, ...frame } }, ...framed(inside, look, frame), { text: ' ', look: { ...look, ...frame } }]
 }
 
+function buttonOf(label: string, reply: string | undefined, look: Look): Segment {
+  const answer = reply === undefined ? null : buttons?.answerOf(reply)
+  if (answer === label) return { text: `✓ ${label}`, look: { ...look, color: 'success' } }
+  if (reply === undefined || buttons === undefined || answer !== undefined) return { text: label, look: { ...look, dimColor: true } }
+  drawnButtons.add(reply)
+  const press = buttons.press
+  return { text: label, look, element: Button({ key: `button:${label}`, label, onPress: () => press(reply, label) }) }
+}
+
 function mentionsOf(text: string, look: Look): Segment[] {
   const segments: Segment[] = []
   let from = 0
@@ -171,12 +191,13 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
     }
     const open = node.type === 'html' ? openTag.exec(node.value ?? '') : null
     if (open !== null) {
-      const tag = (open[1] ?? '').toLowerCase() as Tag | 'mark' | 'kbd'
+      const tag = (open[1] ?? '').toLowerCase() as Tag | 'mark' | 'kbd' | 'button'
       const end = nodes.findIndex((each, index) => index > at && each.type === 'html' && closeTag.exec(each.value ?? '')?.[1]?.toLowerCase() === tag)
       if (end !== -1) {
         const inside = nodes.slice(at + 1, end)
         if (tag === 'mark') segments.push(...badgeOf(inside, open[2] ?? '', look))
         else if (tag === 'kbd') segments.push(...keyOf(inside, look))
+        else if (tag === 'button') segments.push(buttonOf(inside.map(plainOf).join('').trim(), inner.reply, look))
         else segments.push(...segmentsOf(inside, { ...look, ...looksOf(tag) }, inner))
         at = end
         continue
@@ -240,14 +261,14 @@ export function asMarkdown(source: string): string {
     .replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, '**$1**')
     .replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, '`$1`')
     .replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, '~~$1~~')
-    .replace(/<(ins|small)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
+    .replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
     .replace(/<progress\b([^>]*?)\/?>(?:\s*<\/progress\s*>)?/gi, (_tag, attributes: string) => `${numberOf(attributes, 'value') ?? 0}/${numberOf(attributes, 'max') ?? 1}`)
     .replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes: string) => iconNamed(iconName.exec(attributes)?.[1]) ?? tag)
     .replace(/\uE000(\d+)\uE000/g, (_placeholder, index: string) => spans[Number(index)] ?? '')
 }
 
-export function paragraphOf(node: Node, look: Look = {}): JSX.Element {
-  return Text({ wrap: 'wrap', children: runsOf(segmentsOf(node.children ?? [], look)) })
+export function paragraphOf(node: Node, look: Look = {}, inner: Inside = {}): JSX.Element {
+  return Text({ wrap: 'wrap', children: runsOf(segmentsOf(node.children ?? [], look, inner)) })
 }
 
 const holds = (node: Node, type: string): boolean => node.type === type || (node.children ?? []).some((child) => holds(child, type))
@@ -277,14 +298,27 @@ function tableOf(table: Node, columns: number): JSX.Element | undefined {
   return Box({ flexDirection: 'column', children: [border('\u250C', '\u252C', '\u2510'), line(header, true), ...body.flatMap((row) => [border('\u251C', '\u253C', '\u2524'), line(row, false)]), border('\u2514', '\u2534', '\u2518')] })
 }
 
-export function emphasis<State extends object>(mod: Mod<State>): void {
+export function emphasis<State extends ButtonsState>(mod: Mod<State>): void {
+  buttons = {
+    answerOf: (reply) => mod.state.session.buttons[reply],
+    press: (reply, label) => {
+      if (mod.state.session.buttons[reply] !== undefined) return
+      mod.state.session.buttons = { ...mod.state.session.buttons, [reply]: label }
+      void engineOf(mod).claude.prompt.submit({ text: label, asUser: true, consent: `Pressed ${label}` }).catch((error: unknown) => mod.log(`cmod-claude-code could not send the ${label} button's prompt: ${messageOf(error)}`, { level: 'warning' }))
+    },
+  }
+  sessions.current.onPrompt(() => {
+    const open = [...drawnButtons].filter((reply) => mod.state.session.buttons[reply] === undefined)
+    drawnButtons.clear()
+    if (open.length > 0) mod.state.session.buttons = { ...mod.state.session.buttons, ...Object.fromEntries(open.map((reply) => [reply, null])) }
+  })
   mod.styles.add({
     kind: Paragraph,
-    render: (_current, { source, Default }) => {
+    render: (_current, { source, Default, id }) => {
       if (!mayStyle(source)) return Default({})
       const [paragraph] = parsed(source)
       if (paragraph === undefined) return Default({})
-      return hasTag(source) || holds(paragraph, 'inlineCode') || mentionsSkill(paragraph) || hasReference(source) ? paragraphOf(paragraph) : Default({})
+      return hasTag(source) || holds(paragraph, 'inlineCode') || mentionsSkill(paragraph) || hasReference(source) ? paragraphOf(paragraph, {}, id === undefined ? {} : { reply: id }) : Default({})
     },
   })
   mod.styles.add({
