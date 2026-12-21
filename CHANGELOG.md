@@ -4,6 +4,14 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.26]
+
+### Added
+- Each Claude Code session cmod starts or resumes exports its OpenTelemetry events to cmod serve, so `cmod telemetry query` lists its model requests and what they cost. A session running now exports from its next start or resume.
+
+### Changed
+- cmod-claude-code needs cmod 31.0.0 or later.
+
 ## [0.1.25]
 
 ### Fixed
