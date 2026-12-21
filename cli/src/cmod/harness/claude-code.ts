@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs'
-import { open, readdir, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
-import { claudeCodeHarness, dataFolder, isObject, storeFolder, type JsonValue } from '@cmodjs/core/records.js'
-import { bunYaml } from '@cmodjs/core/runtime/bun.js'
-import { readMetadata } from '@cmodjs/core/utils/metadata.js'
+import { claudeCodeHarness, dataFolder, isObject, storeFolder } from '@cmodjs/core/records.js'
 import { NativeId, SessionId, sessionOfNative } from '@cmodjs/core/ids.js'
 import { claudeCodeProcess, type ClaudeCodeStatus } from '@cmodjs/core/runtime/claude-code-process.js'
 import type { TaskData } from '@cmodjs/core/session/conversation.js'
@@ -14,7 +12,7 @@ import { backgroundAgents, claudeCode, pluginDirArguments } from '../claude.js'
 import { count, folderOf, indexPaths, leadingJson, openHistory, projectsFolder, readContexts, readGoal, readMessages, readState, readTasks, readTurns, readUsage, refreshSession, sessionTranscripts, taskOf, text, transcriptPaths, transcriptText } from '../history.js'
 import { exportFormat, exportVersion } from '../export.js'
 import { observe, quietAfterMs, quietScanMs } from '../observer.js'
-import { ifMissing, readText, writeAtomically } from '../files.js'
+import { writeAtomically } from '../files.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
 import { configRoot } from '../settings.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
@@ -194,7 +192,14 @@ function settingsOf(intent: LaunchIntent, compactAt: string | undefined, permiss
     ...(intent.isBackground === undefined ? {} : { isBackground: intent.isBackground }),
   }
   const plugins = intent.disablesInstalledPlugins === true ? { enabledPlugins: installedPluginsOff(intent.pluginDirs ?? []) } : {}
-  if (intent.parent === undefined && intent.metadata === undefined && intent.color === undefined && Object.keys(settings).length === 0) return Object.keys(plugins).length === 0 ? [] : ['--settings', JSON.stringify(plugins)]
+  const telemetry = intent.telemetry === undefined ? {} : { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json', OTEL_EXPORTER_OTLP_ENDPOINT: intent.telemetry.endpoint }
+  const env = { ...taskEnvOf(intent, settings, compactAt, now), ...telemetry }
+  if (Object.keys(plugins).length === 0 && Object.keys(env).length === 0) return []
+  return ['--settings', JSON.stringify({ ...plugins, ...(Object.keys(env).length === 0 ? {} : { env }) })]
+}
+
+function taskEnvOf(intent: LaunchIntent, settings: Readonly<Record<string, unknown>>, compactAt: string | undefined, now: Date): Readonly<Record<string, string>> {
+  if (intent.parent === undefined && intent.metadata === undefined && intent.color === undefined && Object.keys(settings).length === 0) return {}
   const task: Omit<TaskData, 'id'> & { readonly session: string } = {
     session: intent.parent ?? '',
     title: intent.title ?? '',
@@ -206,7 +211,7 @@ function settingsOf(intent: LaunchIntent, compactAt: string | undefined, permiss
     isBackground: true,
   }
   const told = { ...task, ...(intent.metadata === undefined ? {} : { metadata: intent.metadata }), ...(intent.color === undefined ? {} : { color: intent.color }), ...(Object.keys(settings).length === 0 ? {} : { settings }) }
-  return ['--settings', JSON.stringify({ ...plugins, env: { CMOD_TASK: JSON.stringify(told), ...(compactAt === undefined ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactAt }) } })]
+  return { CMOD_TASK: JSON.stringify(told), ...(compactAt === undefined ? {} : { CLAUDE_CODE_AUTO_COMPACT_WINDOW: compactAt }) }
 }
 
 function installedPluginsOff(pluginDirs: readonly string[]): Readonly<Record<string, false>> {
@@ -918,24 +923,4 @@ function watchedFolder(folder: string, onChange: (name: string | null) => void, 
     report(new Error(`cmod cannot watch ${folder}, so a new session reaches a list or search within 30 seconds instead of 5: ${(error as Error).message}`))
     return undefined
   }
-}
-
-const agentFiles = async (folder: string): Promise<string[]> => (await readdir(folder, { withFileTypes: true }).catch(ifMissing([]))).flatMap((entry) => (entry.name.endsWith('.md') ? [join(folder, entry.name)] : entry.isDirectory() ? [join(folder, entry.name, 'AGENT.md')] : []))
-
-export async function agentType(name: string, cwd: string): Promise<Readonly<Record<string, JsonValue>> | null> {
-  const folders: string[] = []
-  for (let folder = cwd; ; folder = dirname(folder)) {
-    folders.push(join(folder, '.claude', 'agents'))
-    if (dirname(folder) === folder) break
-  }
-  folders.push(join(configRoot(), 'agents'))
-  for (const folder of folders) {
-    for (const path of await agentFiles(folder)) {
-      const text = await readText(path)
-      if (text === undefined) continue
-      const { data } = readMetadata(text, { type: 'frontmatter' }, bunYaml)
-      if (data['name'] === name) return data
-    }
-  }
-  return null
 }
