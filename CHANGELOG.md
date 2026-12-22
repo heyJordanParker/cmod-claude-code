@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.32]
+
+### Fixed
+- cmod-claude-code's program keeps its line a minute in `~/.cache/cmod/cmod-claude-code/serve.log`, whoever starts it. Before, a program a session started wrote it where nothing kept it.
+
 ## [0.1.31]
 
 ### Fixed
