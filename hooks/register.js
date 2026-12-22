@@ -106,6 +106,7 @@ function formatExit(code, reason) {
 }
 
 // node_modules/@cmodjs/core/records.js
+var settingTypes = ["string", "number", "boolean", "array", "object"];
 var listPermissions = ["network", "run", "files", "config"];
 var flagPermissions = ["conversation", "prompt", "model", "tasks", "tools", "approve"];
 var permissionNames = [...listPermissions, ...flagPermissions];
@@ -132,6 +133,7 @@ function xdgFolder(env, variable, underHome) {
 function storeFolder(env) {
   return xdgFolder(env, "XDG_DATA_HOME", ".local/share");
 }
+var agentKeys = new Set(["name", "description", "roles", "model", "effort", "color", "tools", "metadata"]);
 function recordPath(store, name) {
   return `${store}/records/${checkedName(name)}.json`;
 }
@@ -265,6 +267,7 @@ function readSteps(pkg) {
     ...readCommand(steps, "uninstall"),
     ...program === undefined ? {} : { program },
     ...readHotkeys(steps["hotkeys"]),
+    ...readAgentSettings(steps["agentSettings"]),
     ...approve === true || permissions.includes("approve") ? { approve: true } : {},
     ...permissions.length === 0 ? {} : { permissions }
   };
@@ -362,7 +365,21 @@ function readHotkeys(hotkeys) {
     throw new Error(`package.json "cmod.hotkeys" is not a map of hotkeys to their title and optional default combo. ${fix}`);
   return { hotkeys: checkHotkeys('package.json "cmod"', hotkeys) };
 }
-var coreVersion = "28.1.0";
+function readAgentSettings(declared) {
+  if (declared === undefined)
+    return {};
+  const example = 'such as "agentSettings": { "history": { "type": "string", "enum": ["linear", "branched"] } }';
+  if (!isObject(declared))
+    throw new Error(`package.json "cmod.agentSettings" must be an object of settings, ${example}.`);
+  for (const [key, setting] of Object.entries(declared)) {
+    if (agentKeys.has(key))
+      throw new Error(`package.json "cmod.agentSettings" declares ${key}, which every agent already has. Rename it.`);
+    if (!isObject(setting) || !settingTypes.includes(setting["type"]))
+      throw new Error(`package.json "cmod.agentSettings.${key}" needs a type, one of ${settingTypes.join(", ")}, ${example}.`);
+  }
+  return { agentSettings: declared };
+}
+var coreVersion = "32.0.0";
 var oldestCmodVersion = "20.13.0";
 function hotkeyCommand(mod, hotkey) {
   return `${mod}--${hotkey}`;
@@ -515,6 +532,46 @@ function withMetadataEntry(metadata, name, value) {
 }
 function isTextList(value) {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+function mailLineOf(text) {
+  const opening = new RegExp(`^<${mailTag} ([^>]*)>`).exec(text)?.[1];
+  if (opening === undefined)
+    return;
+  const attribute = (name) => {
+    const value = new RegExp(`(?:^| )${name}="([^"]*)"`).exec(opening)?.[1];
+    return value?.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+  };
+  const from = attribute("from");
+  const id = attribute("id") ?? /--reply-to (\d+)$/.exec(attribute("reply") ?? "")?.[1];
+  if (id === undefined)
+    return;
+  const body = text.slice(text.indexOf(">") + 1).replace(new RegExp(`</${mailTag}>\\s*$`), "");
+  const posted = boardPostOf(body);
+  const subject = subjectOf(posted?.text ?? body);
+  const title = attribute("title");
+  const sender = posted !== undefined ? ` from ${posted.sender} in #${posted.channel}` : from === undefined ? "" : ` from ${title === undefined ? from.slice(0, 8) : `${title} (${from.slice(0, 8)})`}`;
+  return `Message ${id}${sender}${subject === "" ? "" : `: ${subject}`}`;
+}
+function boardPostOf(body) {
+  const opening = /^\s*<board-event>/.exec(body)?.[0];
+  const end = body.lastIndexOf("</board-event>");
+  if (opening === undefined || end < opening.length)
+    return;
+  const event = body.slice(opening.length, end);
+  const parsed = JSON.parse(event);
+  if (!isObject(parsed) || parsed["type"] !== "message.posted" || !isObject(parsed["message"]))
+    return;
+  const { channel, text, author } = parsed["message"];
+  if (typeof channel !== "string" || typeof text !== "string" || !isObject(author) || typeof author["name"] !== "string")
+    return;
+  const handle = author["kind"] === "agent" && typeof author["handle"] === "string" ? ` (${author["handle"]})` : "";
+  return { sender: `${author["name"]}${handle}`, channel, text };
+}
+var mailSubjectMax = 120;
+function subjectOf(body) {
+  const first = body.split(`
+`).find((line) => line.trim() !== "")?.replace(/^\s*(#+|[-*+>]|\d+\.)\s+/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim() ?? "";
+  return first.length > mailSubjectMax ? `${first.slice(0, mailSubjectMax - 1)}…` : first;
 }
 
 // node_modules/@cmodjs/core/runtime/deadline.js
@@ -682,6 +739,28 @@ function bound() {
 var times = new Map;
 function hookTimes() {
   return Object.fromEntries([...times].map(([event, time]) => [event, { ...time }]));
+}
+async function recordHook(event, now, run) {
+  const time = times.get(event) ?? { calls: 0, ownMs: 0, chainMs: 0 };
+  times.set(event, time);
+  const started = now();
+  let chained = 0;
+  try {
+    return await run((chain) => new Proxy(chain, {
+      async apply(target, _this, args) {
+        const begun = now();
+        try {
+          return await target(...args);
+        } finally {
+          chained += now() - begun;
+        }
+      }
+    }));
+  } finally {
+    time.calls += 1;
+    time.chainMs += chained;
+    time.ownMs += now() - started - chained;
+  }
 }
 
 // node_modules/@cmodjs/core/runtime/dependencies.js
@@ -2139,54 +2218,50 @@ function locatingPrograms(claude) {
   };
 }
 
+// node_modules/@cmodjs/core/runtime/agents.js
+function catalogPatterns(home, root) {
+  return [...agentsFilesOf(home, root), ...basesOf(home, root).flatMap((base) => [`${base}/.agents/roles/*.md`, ...["*.md", "*/AGENT.md", "*/INSTRUCTIONS.md", "*/instructions/*.md"].map((pattern) => `${base}/.agents/agents/${pattern}`)])];
+}
+function agentsFilesOf(home, root) {
+  const folders = [];
+  for (let at = root ?? "";at !== ""; at = at.slice(0, at.lastIndexOf("/")))
+    folders.unshift(at);
+  return [...home === undefined || home === "" ? [] : [`${home}/.agents/AGENTS.md`], ...folders.map((folder) => `${folder}/AGENTS.md`)];
+}
+var basesOf = (home, root) => [...new Set([root, home].filter((base) => base !== undefined && base !== ""))];
+
 // node_modules/@cmodjs/core/runtime/listing.js
-var watchedKinds = ["agents"];
-var globOf = { agents: "**/*.md", skills: "*/SKILL.md" };
-var nameOf = (kind, { path, name }) => {
-  if (name !== undefined)
-    return name;
-  const parts = path.split("/");
-  return kind === "agents" ? (parts.at(-1) ?? "").replace(/\.md$/, "") : parts.at(-2) ?? "";
-};
-function createListing({ claude, files, places, watches, run, report }) {
-  const listeners = { tools: new Set, agents: new Set, skills: new Set };
+var catalogKinds = ["agents", "roles", "skills", "hooks", "instructions"];
+function createListing({ claude, agents, files, places, watches, run, report }) {
+  const listeners = { tools: new Set, agents: new Set, roles: new Set, skills: new Set, hooks: new Set, instructions: new Set };
   const watching = {};
   const watchQueue = {};
   const pending = new Set;
-  const developedRoots = async () => {
-    const listed = await claude.fs.read(developmentPath(await cmodStore(claude), await claude.session.id())).catch(ifMissing(undefined));
-    const { pluginDirs } = listed === undefined ? {} : JSON.parse(listed);
-    const folders = Array.isArray(pluginDirs) ? pluginDirs.filter((folder) => typeof folder === "string") : [];
-    return Promise.all(folders.map(async (folder) => [JSON.parse(await claude.fs.read(`${folder}/.claude-plugin/plugin.json`)).name, folder]));
+  const catalog = async (project = places.projectRoot()) => {
+    const read = await agents().list(project);
+    for (const error of read.errors)
+      report({ id: `agents:${error}`, message: "An agent or role file was skipped", error: new Error(error) });
+    return read;
   };
-  const pluginRoots = async () => {
-    const roots = new Map([[claude.plugin.name, claude.plugin.root], ...await developedRoots()]);
-    if (places.configRoot === undefined)
-      return roots;
-    const text = await claude.fs.read(`${places.configRoot}/plugins/installed_plugins.json`).catch(ifMissing(""));
-    const installed = text === "" ? {} : JSON.parse(text);
-    for (const [id, copies] of Object.entries(installed.plugins ?? {})) {
-      const name = id.replace(/@[^@]*$/, "");
-      const copy = copies[0];
-      if (!roots.has(name) && copy !== undefined)
-        roots.set(name, copy.installPath);
-    }
-    return roots;
-  };
-  const foldersOf = async (kind) => [
-    ...places.configRoot === undefined ? [] : [{ source: "userSettings", folder: `${places.configRoot}/${kind}` }],
-    { source: "projectSettings", folder: `${places.projectRoot()}/.claude/${kind}` },
-    ...[...await pluginRoots()].map(([plugin, root]) => ({ source: "plugin", plugin, folder: `${root}/${kind}` }))
-  ];
-  const defined = async (kind) => {
-    const folders = await foldersOf(kind);
-    const found = await files.find(folders.map(({ folder }) => `${folder}/${globOf[kind]}`));
-    return (source, plugin, name) => {
-      const scope = folders.find((each) => each.source === source && each.plugin === plugin);
-      return scope === undefined ? undefined : found.find((match) => match.path.startsWith(`${scope.folder}/`) && nameOf(kind, match) === name);
+  const agentOf = ({ instructions, ...record }) => {
+    const written = typeof instructions === "string" ? [] : instructions;
+    const paths = written.map(({ path }) => path);
+    return {
+      ...record,
+      instructions: {
+        files: written,
+        async read() {
+          if (typeof instructions === "string")
+            return instructions.trim();
+          const found = await files.find(paths);
+          return paths.map((path) => (found.find((file) => file.path === path)?.body ?? "").trim()).filter((text) => text !== "").join(`
+
+`);
+        },
+        onChange: (listener) => paths.length === 0 ? subscribe("agents", listener) : watches.add(paths, () => run(listener))
+      }
     };
   };
-  const usage = async () => (await claude.session.usage({ breakdown: "summary" })).context.breakdown;
   const notify = (kind) => {
     if (pending.has(kind))
       return;
@@ -2204,19 +2279,26 @@ function createListing({ claude, files, places, watches, run, report }) {
       watching[kind] = undefined;
       if (listeners[kind].size === 0)
         return;
-      const folders = await foldersOf(kind);
-      if (listeners[kind].size > 0)
-        watching[kind] = watches.add(folders.map(({ folder }) => `${folder}/${globOf[kind]}`), () => notify(kind));
+      const root = places.projectRoot();
+      const files = watches.add(catalogPatterns(places.home, root), () => notify(kind));
+      const registered = agents().onChange(() => notify(kind));
+      watching[kind] = {
+        remove() {
+          files.remove();
+          registered.remove();
+        }
+      };
     }).catch((error) => report({ id: `${kind}:onChange`, message: `Could not watch the ${kind} files`, error }));
   };
+  const isWatched = (kind) => catalogKinds.includes(kind);
   const subscribe = (kind, listener) => {
     listeners[kind].add(listener);
-    if (kind === "agents" && listeners[kind].size === 1)
+    if (isWatched(kind) && listeners[kind].size === 1)
       watchFolders(kind);
     return {
       remove() {
         listeners[kind].delete(listener);
-        if (kind === "agents" && listeners[kind].size === 0)
+        if (isWatched(kind) && listeners[kind].size === 0)
           watchFolders(kind);
       }
     };
@@ -2227,36 +2309,43 @@ function createListing({ claude, files, places, watches, run, report }) {
       onChange: (listener) => subscribe("tools", listener)
     },
     agents: {
-      async list() {
-        const [breakdown, find] = await Promise.all([usage(), defined("agents")]);
-        return (breakdown?.agents ?? []).map(({ agentType, source }) => {
-          const colon = source === "plugin" ? agentType.indexOf(":") : -1;
-          const match = find(source, colon === -1 ? undefined : agentType.slice(0, colon), colon === -1 ? agentType : agentType.slice(colon + 1));
-          return {
-            name: agentType,
-            description: match?.description ?? "",
-            ...match === undefined ? {} : { path: match.path },
-            metadata: match?.metadata ?? {},
-            ...match?.error === undefined ? {} : { error: match.error }
-          };
-        });
+      list: async () => (await catalog()).agents.map(agentOf),
+      async get(name, project) {
+        const found = (await catalog(project?.path ?? "")).agents.find((agent) => agent.name === name);
+        return found === undefined ? null : agentOf(found);
+      },
+      async register(definitions) {
+        await agents().register(claude.plugin.name, [...definitions]);
       },
       onChange: (listener) => subscribe("agents", listener)
     },
+    roles: {
+      list: async () => (await catalog()).roles,
+      onChange: (listener) => subscribe("roles", listener)
+    },
     skills: {
-      async list() {
-        const [breakdown, find] = await Promise.all([usage(), defined("skills")]);
-        return (breakdown?.skills?.skillFrontmatter ?? []).flatMap(({ name, source, pluginName }) => {
-          const match = find(source, pluginName, pluginName !== undefined && name.startsWith(`${pluginName}:`) ? name.slice(pluginName.length + 1) : name);
-          if (match === undefined)
-            return [];
-          return [{ name, description: match.description ?? "", path: match.path, metadata: match.metadata, ...match.error === undefined ? {} : { error: match.error } }];
-        });
+      list: async () => (await catalog()).skills,
+      async register(skills) {
+        await agents().registerSkills(claude.plugin.name, [...skills]);
       },
       onChange: (listener) => subscribe("skills", listener)
     },
+    hooks: {
+      list: async () => (await catalog()).hooks,
+      async register(hooks) {
+        await agents().registerHooks(claude.plugin.name, [...hooks]);
+      },
+      onChange: (listener) => subscribe("hooks", listener)
+    },
+    instructions: {
+      list: async () => (await catalog()).instructions,
+      async register(written) {
+        await agents().registerInstructions(claude.plugin.name, [...written]);
+      },
+      onChange: (listener) => subscribe("instructions", listener)
+    },
     changed() {
-      for (const kind of watchedKinds)
+      for (const kind of catalogKinds)
         if (listeners[kind].size > 0)
           watchFolders(kind);
       for (const kind of Object.keys(listeners))
@@ -2280,6 +2369,7 @@ function createModBoard({ served, session, isPersonActing }) {
     reply: async (id, input) => served().reply(await writer(), id, input),
     edit: async (id, text, options) => served().edit(await writer(), id, text, options),
     delete: async (id) => served().delete(await writer(), id),
+    versions: async (id) => served().versions(id),
     move: async (id, channel) => served().move(await writer(), id, channel),
     label: async (id, change) => served().label(await writer(), id, change),
     react: async (id, emoji, options) => served().react(await writer(), id, emoji, options),
@@ -2306,8 +2396,12 @@ function createModBoard({ served, session, isPersonActing }) {
       release: async (claim) => served().tasksRelease(await session(), claim.task.id, proof(claim)),
       complete: async (claim, result) => served().tasksComplete(await session(), claim.task.id, proof(claim), result),
       fail: async (claim, reason) => served().tasksFail(await session(), claim.task.id, proof(claim), reason),
-      block: async (target, reason, options) => typeof target === "string" ? served().tasksBlock(await session(), target, reason, options) : served().tasksBlock(await session(), target.task.id, reason, { ...options, proof: proof(target) }),
-      unblock: async (id) => served().tasksUnblock(await session(), id),
+      block: async (target, given, options) => {
+        const id = typeof target === "string" ? target : target.task.id;
+        const held = typeof target === "string" ? {} : { proof: proof(target) };
+        return typeof given === "string" ? served().tasksBlock(await session(), id, given, { ...options, ...held }) : served().tasksBlockedBy(await session(), id, { by: given.by, ...held });
+      },
+      unblock: async (id, options) => served().tasksUnblock(await session(), id, options),
       cancel: async (id, reason) => served().tasksCancel(await session(), id, reason),
       reopen: async (id, reason) => served().tasksReopen(await session(), id, reason),
       assign: async (id, actor) => served().tasksAssign(await session(), id, actor)
@@ -2737,7 +2831,7 @@ var modComponents = ["AbovePrompt", "Pane", ...new Set(Object.values(components)
 function componentOf(kind) {
   return typeof kind === "string" && Object.hasOwn(components, kind) ? components[kind] : undefined;
 }
-function nameOf2(kind) {
+function nameOf(kind) {
   return typeof kind === "string" ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)}` : kind.name;
 }
 
@@ -3014,6 +3108,7 @@ function processOf(data) {
 var defaultReleasePolicy = { idleAfterMs: 86400000, holdWhileShownMs: 90000, maxBackgroundHoldMs: 14400000, restingAfterMs: 300000 };
 
 // node_modules/@cmodjs/core/runtime/sessions.js
+var sessionMark = Symbol.for("cmod.session");
 var conversationMethods = {
   sessions: "cmod:sessions",
   session: "cmod:session",
@@ -3042,6 +3137,9 @@ var conversationMethods = {
   start: "cmod:start"
 };
 var sessionFields = { id: true, agent: true, branches: true, instance: true, title: true, color: true, project: true, cwd: true, model: true, parent: true, startedBy: true, isHeadless: true, metadata: true, startedAt: true, lastAt: true, forkedFrom: true, isRunning: true, pinned: true, resting: true, activity: true, agentType: true, repository: true, repositoryUrl: true, root: true, effort: true, contextPercent: true, visitedAt: true, device: true, waitingFor: true, lastTurn: true, openCall: true, restore: true, task: true };
+async function commandsOf(claude) {
+  return (await claude.command.list()).map(({ name, description, source, plugin }) => ({ name, description, source, ...plugin === undefined ? {} : { plugin } }));
+}
 async function usageOf(claude) {
   const [model, usage] = await Promise.all([claude.session.model(), claude.session.usage()]);
   const { tokens, window, percent } = usage.context;
@@ -3427,10 +3525,13 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
       ...Object.fromEntries(Object.keys(sessionFields).map((key) => [key, field(() => read()[key])])),
       native: field(() => nativeOf(read().harness, read().id)),
       process: field(() => processOf(read())),
-      releasePolicy: field(() => read().release ?? defaultReleasePolicy)
+      releasePolicy: field(() => read().release ?? defaultReleasePolicy),
+      roles: field(() => read().roles ?? [])
     });
+    Object.defineProperty(data, sessionMark, { value: true });
     const session = Object.assign(data, {
       search: (text, matcher) => recordPart(scope()).search(text, matcher),
+      settings: (system) => read().roleSettings?.[system] ?? {},
       ...hears ? eventMethods(scope, true) : {},
       context: async () => {
         const all = await contextsOf();
@@ -3471,6 +3572,7 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
       },
       usage: async () => isHere() ? usageOf(claude) : act(id(), "usage", null, owned),
       surfaces: async () => isHere() ? surfacesHere() : act(id(), "surfaces", null, owned),
+      commands: async () => isHere() ? commandsOf(claude) : act(id(), "commands", null, owned),
       async send(message) {
         if (message.text.trim() === "")
           throw new Error(`${name}: send needs text.`);
@@ -3540,8 +3642,7 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
         await act(id(), "release", null, owned);
       },
       async move(options) {
-        const moved = await act(id(), "move", options, owned);
-        return { session: SessionId.parse(moved.session) };
+        await act(id(), "move", { to: { id: options.to.id, name: options.to.name } }, owned);
       },
       async visit(at) {
         await act(id(), "visit", at ?? new Date().toISOString(), owned);
@@ -3558,8 +3659,7 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
         await act(id(), "compact", options);
         return { runs: isTurning ? "afterTurn" : "now" };
       },
-      reloadPlugins: () => act(id(), "reloadPlugins", null),
-      reloadSkills: () => act(id(), "reloadSkills", null),
+      reload: () => act(id(), "reload", null),
       restart: () => act(id(), "restart", null),
       callTool: async (toolCall) => await withFiles(await act(id(), "callTool", toolCall))
     });
@@ -3726,7 +3826,7 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
       known.set(data.id, data);
       return sessionOf(() => known.get(data.id) ?? data, undefined, false, false);
     }
-    current = { ...current, title: current.title || data.title, device: data.device, ...data.agent === undefined ? {} : { agent: data.agent }, ...data.parent === undefined ? {} : { parent: data.parent }, ...data.forkedFrom === undefined ? {} : { forkedFrom: data.forkedFrom }, ...data.effort === undefined ? {} : { effort: data.effort }, ...data.release === undefined ? {} : { release: data.release }, ...data.process === undefined ? {} : { process: data.process } };
+    current = { ...current, title: current.title || data.title, device: data.device, ...data.agent === undefined ? {} : { agent: data.agent }, ...data.parent === undefined ? {} : { parent: data.parent }, ...data.forkedFrom === undefined ? {} : { forkedFrom: data.forkedFrom }, ...data.effort === undefined ? {} : { effort: data.effort }, ...data.release === undefined ? {} : { release: data.release }, ...data.process === undefined ? {} : { process: data.process }, ...data.roles === undefined ? {} : { roles: data.roles }, ...data.roleSettings === undefined ? {} : { roleSettings: data.roleSettings } };
     return currentSession;
   };
   return {
@@ -3737,7 +3837,7 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
       },
       list: async (options = {}) => (await call(conversationMethods.sessions, options)).map(listed),
       harnesses: () => call(conversationMethods.harnesses, {}),
-      start: async (start) => listed(await call(conversationMethods.start, start.metadata === undefined ? start : { ...start, metadata: withMetadataEntry({}, name, start.metadata) }).catch((error) => Promise.reject(new Error(`${name}: ${messageOf(error)}`)))),
+      start: async (start) => listed(await call(conversationMethods.start, { ...startWireOf(start), ...start.metadata === undefined ? {} : { metadata: withMetadataEntry({}, name, start.metadata) } }).catch((error) => Promise.reject(new Error(`${name}: ${messageOf(error)}`)))),
       get: async (id) => listed(await call(conversationMethods.session, { session: id })),
       search: (text, matcher, options = {}) => searched({ text, ...searchOptionsOf(options) }, matcher)
     },
@@ -3857,6 +3957,11 @@ var processFields = {
   TodoComplete: todoOf,
   ReplyDisplay: (input) => ({ replyId: input["message_id"], index: input["index"], isLast: input["final"], text: input["delta"] })
 };
+function startWireOf({ agent, ...start }) {
+  if (agent === undefined)
+    return start;
+  return { ...start, agentType: agent.name, ..."definedBy" in agent ? {} : { definition: agent } };
+}
 function processPayloadOf(named, input) {
   const fields = recordOf(input);
   return { ...placementOf(fields), ...defined(processFields[named](fields)) };
@@ -3935,9 +4040,26 @@ function createRouter() {
   };
 }
 
+// node_modules/@cmodjs/core/runtime/rpc.js
+var rpcCodes = {
+  parse: -32700,
+  methodNotFound: -32601,
+  invalidParams: -32602,
+  internal: -32603,
+  closed: -32099,
+  notHeld: -32098,
+  notProvided: -32097,
+  unreached: -32096,
+  conflict: -32095,
+  cancelled: -32800
+};
+
 // node_modules/@cmodjs/core/runtime/interfaces.js
 var sessionsInterface = "cmod/Sessions";
+var devicesInterface = "cmod/Devices";
 var styleInterface = "cmod/Style";
+var telemetryInterface = "cmod/Telemetry";
+var agentsInterface = "cmod/Agents";
 var programsInterface = "cmod/Programs";
 var filesInterface = "cmod/Files";
 var boardInterface = "cmod/Board";
@@ -3970,50 +4092,31 @@ function providerClient(name, identity, call, listen) {
   });
 }
 var acceptMs = callDeadline.ms;
-var mailTtlMs = longestMs;
-var sweepMs = mailTtlMs / 10;
-var loggedActions = ["reloadPlugins", "reloadSkills", "restart"];
+var sweepMs = longestMs / 10;
+var deviceGone = [rpcCodes.unreached, rpcCodes.notProvided];
+var loggedActions = ["reload", "restart"];
 var pidActions = ["open", "send", ...loggedActions];
-function mailLineOf(text) {
-  const opening = new RegExp(`^<${mailTag} ([^>]*)>`).exec(text)?.[1];
-  if (opening === undefined)
-    return;
-  const attribute = (name) => {
-    const value = new RegExp(`(?:^| )${name}="([^"]*)"`).exec(opening)?.[1];
-    return value?.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
-  };
-  const from = attribute("from");
-  const id = attribute("id") ?? /--reply-to (\d+)$/.exec(attribute("reply") ?? "")?.[1];
-  if (id === undefined)
-    return;
-  const body = text.slice(text.indexOf(">") + 1).replace(new RegExp(`</${mailTag}>\\s*$`), "");
-  const posted = boardPostOf(body);
-  const subject = subjectOf(posted?.text ?? body);
-  const title = attribute("title");
-  const sender = posted !== undefined ? ` from ${posted.sender} in #${posted.channel}` : from === undefined ? "" : ` from ${title === undefined ? from.slice(0, 8) : `${title} (${from.slice(0, 8)})`}`;
-  return `Message ${id}${sender}${subject === "" ? "" : `: ${subject}`}`;
+var isSessionReference = (value) => isObject(value) && value["$mid"] === "Session" && typeof value["id"] === "string";
+function marshalled(value) {
+  if (Array.isArray(value))
+    return value.map(marshalled);
+  if (typeof value !== "object" || value === null)
+    return value;
+  if (value[sessionMark] === true)
+    return { $mid: "Session", id: value.id };
+  if (Object.getPrototypeOf(value) !== Object.prototype)
+    return value;
+  return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, marshalled(item)]));
 }
-function subjectOf(body) {
-  const first = body.split(`
-`).find((line) => line.trim() !== "")?.replace(/^\s*(#+|[-*+>]|\d+\.)\s+/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim() ?? "";
-  return first.length > mailSubjectMax ? `${first.slice(0, mailSubjectMax - 1)}…` : first;
+async function revived(value, sessionOf) {
+  if (isSessionReference(value))
+    return sessionOf(SessionId.parse(value.id));
+  if (Array.isArray(value))
+    return Promise.all(value.map((item) => revived(item, sessionOf)));
+  if (!isObject(value))
+    return value;
+  return Object.fromEntries(await Promise.all(Object.entries(value).map(async ([field, item]) => [field, await revived(item, sessionOf)])));
 }
-function boardPostOf(body) {
-  const opening = /^\s*<board-event>/.exec(body)?.[0];
-  const end = body.lastIndexOf("</board-event>");
-  if (opening === undefined || end < opening.length)
-    return;
-  const event = body.slice(opening.length, end);
-  const parsed = JSON.parse(event);
-  if (!isObject(parsed) || parsed["type"] !== "message.posted" || !isObject(parsed["message"]))
-    return;
-  const { channel, text, author } = parsed["message"];
-  if (typeof channel !== "string" || typeof text !== "string" || !isObject(author) || typeof author["name"] !== "string")
-    return;
-  const handle = author["kind"] === "agent" && typeof author["handle"] === "string" ? ` (${author["handle"]})` : "";
-  return { sender: `${author["name"]}${handle}`, channel, text };
-}
-var mailSubjectMax = 120;
 function passable(method, value, path) {
   if (typeof value === "function" || typeof value === "symbol")
     throw new Error(`${method} returned a value Claude Code cannot pass between plugins: ${path === "" ? "the answer" : path} is a ${typeof value}.`);
@@ -4023,7 +4126,7 @@ function passable(method, value, path) {
     return value;
   return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, passable(method, item, path === "" ? field : `${path}.${field}`)]));
 }
-function createProviders({ name, call, changed, after, report, held }) {
+function createProviders({ name, call, changed, after, report, held, sessionOf }) {
   const provided = new Map;
   const heard = new Map;
   let nextListener = 0;
@@ -4032,7 +4135,8 @@ function createProviders({ name, call, changed, after, report, held }) {
     const runs = provided.get(named)?.[method];
     if (runs === undefined)
       throw new Error(`${name} provides no ${named}.${method}.`);
-    return passable(`${named}.${method}`, await held(`its ${named} provider's ${method}`, () => runs(...args)) ?? null, "");
+    const given = await revived(args, sessionOf);
+    return passable(`${named}.${method}`, marshalled(await held(`its ${named} provider's ${method}`, () => runs(...given)) ?? null), "");
   };
   const replyingTo = new Map;
   const replying = async (replyTo, run) => {
@@ -4045,21 +4149,22 @@ function createProviders({ name, call, changed, after, report, held }) {
       await toCmod(conversationMethods.reply, reply).catch(report);
   };
   const answer = (method, asked, caller, signal) => {
-    if (method === interfaceMethods.heard && caller === cmodPluginName) {
-      const run = async (within) => await held(`a listener of ${asked.id.split("#")[0] ?? ""}`, () => heard.get(asked.id)?.(asked.payload, within)) ?? null;
-      if (asked.replyTo === undefined)
+    const answering = (run) => {
+      if (asked.replyTo === undefined || caller !== cmodPluginName)
         return run(signal);
       replying(asked.replyTo, run);
       return Promise.resolve({ isReplying: true });
-    }
-    return method === interfaceMethods.provided && asked.program === undefined ? run(asked) : undefined;
+    };
+    if (method === interfaceMethods.heard && caller === cmodPluginName)
+      return answering(async (within) => await held(`a listener of ${asked.id.split("#")[0] ?? ""}`, () => heard.get(asked.id)?.(asked.payload, within)) ?? null);
+    return method === interfaceMethods.provided && asked.program === undefined ? answering(() => run(asked)) : undefined;
   };
   const listening = new Map;
   const client = (named, identity) => providerClient(named, identity, (method, args) => {
-    const asked = { interface: named, method, args, ...identity };
+    const asked = { interface: named, method, args: marshalled(args), ...identity };
     return beforeDeadline({ after }, callDeadline, methodName(named, method), async () => {
       await Promise.all(listening.get(named) ?? []);
-      return identity.mod === name && identity.program === undefined ? run(asked) : call(identity.program === undefined ? identity.mod : cmodPluginName, interfaceMethods.provided, asked);
+      return revived(await (identity.mod === name && identity.program === undefined ? run(asked) : call(identity.program === undefined ? identity.mod : cmodPluginName, interfaceMethods.provided, asked)), sessionOf);
     });
   }, (kind, event, matcher, listener, options) => {
     const id = `${named}#${nextListener += 1}`;
@@ -4965,7 +5070,7 @@ function createUi({ name, claude, router, report, announce, mod, borrowed, nextD
     const component = componentOf(kind);
     if (markdown === undefined && component === undefined)
       throw new Error(`${name}: ${String(kind)} is not a kind styles.add draws, such as ToolCall or CodeBlock.`);
-    const feature = `the style of ${nameOf2(kind)}`;
+    const feature = `the style of ${nameOf(kind)}`;
     if (styles.has(feature))
       throw new Error(`${name}: ${feature} is already added. Add one style per kind.`);
     styles.add(feature);
@@ -4986,12 +5091,12 @@ function createUi({ name, claude, router, report, announce, mod, borrowed, nextD
       claude.ui.invalidate("ui.render");
     };
     if (markdown !== undefined) {
-      markdownRenders.set(markdown.markdown, { Component, log: logOnce(`${nameOf2(kind)} style`) });
+      markdownRenders.set(markdown.markdown, { Component, log: logOnce(`${nameOf(kind)} style`) });
       routeMarkdown(markdown.createReader);
       send({ parts: partList() });
       return { kind, remove: stop() };
     }
-    const log = logOnce(`${nameOf2(kind)} style`);
+    const log = logOnce(`${nameOf(kind)} style`);
     if (typeof kind === "string" && drawnRows.includes(kind)) {
       rowRenders.set(kind, Component);
       send({ parts: partList() });
@@ -7114,13 +7219,20 @@ async function createMod(definition, runtime) {
       return drawn ?? undefined;
     return parts?.emptyReason(styler, cached).kind === "waiting" ? Box({}) : undefined;
   };
+  const linker = async () => {
+    const [found] = await provided.providers(devicesInterface);
+    if (found === undefined)
+      throw new Error(`No mod provides ${devicesInterface}, so cmod reaches no other device. anyhost links your devices.`);
+    return found;
+  };
   const provided = createProviders({
     name: definition.name,
     call: (to, method, input) => new Promise((resolve) => claude.clock.after(0, () => resolve(claude.cmod.call({ to, method, input })))),
     changed: () => area.relisted(),
     after: (ms, run) => claude.clock.after(ms, run),
     report: (error) => report({ id: "interfaces", message: "A provider listener failed", error }),
-    held: (label, run) => heldFor(claude.ui, definition.name, label, run)
+    held: (label, run) => heldFor(claude.ui, definition.name, label, run),
+    sessionOf: (id) => client.sessions.get(id)
   });
   const area = createUi({ name: definition.name, claude, router, report, announce, mod: () => mod, borrowed, nextDraw: runtime.nextDraw, provided: () => provided.provided(), drawnIn: runtime.drawnIn });
   leavePress = area.leavePress;
@@ -7174,6 +7286,7 @@ async function createMod(definition, runtime) {
   const watches = createWatches(() => provided.serveProvider(filesInterface), report);
   const listing = createListing({
     claude,
+    agents: () => provided.serveProvider(agentsInterface),
     files,
     places,
     watches,
@@ -7212,8 +7325,6 @@ async function createMod(definition, runtime) {
   };
   router.add("classic.ConfigChange", async (e, next) => {
     const below = await next(e);
-    if (below.block === undefined && e.source === "skills")
-      listing.changed();
     if (below.block === undefined && settingsListeners.size > 0) {
       loadingSettings.push(settingsChangeOf(e));
       claude.clock.after(settingsLoadMs, () => void settingsLoaded());
@@ -7223,7 +7334,7 @@ async function createMod(definition, runtime) {
   const imports = {
     sessions: client.sessions,
     commands: {
-      list: async () => (await claude.command.list()).map(({ name, description, source, plugin }) => ({ name, description, source, ...plugin === undefined ? {} : { plugin } })),
+      list: () => commandsOf(claude),
       run: async (command, args) => {
         const { text, context } = await claude.command.run({ command, ...args === undefined ? {} : { args } });
         return { ...text === undefined ? {} : { text }, ...context === undefined || context.length === 0 ? {} : { note: context.join(`
@@ -7234,7 +7345,10 @@ async function createMod(definition, runtime) {
     },
     tools: listing.tools,
     agents: listing.agents,
+    roles: listing.roles,
     skills: listing.skills,
+    hooks: listing.hooks,
+    instructions: listing.instructions,
     config: {
       list: async () => (await claude.config.list()).map(({ key, label, description, kind, value, options, provider, isLocked }) => ({
         key,
@@ -7293,11 +7407,25 @@ async function createMod(definition, runtime) {
       read: () => device ??= claude.device.read().catch((error) => {
         device = undefined;
         throw error;
-      })
+      }),
+      list: async () => (await (await linker()).devices()).map(({ isReachable, address: _address, ...each }) => ({ device: { ...each, id: DeviceId.parse(each.id) }, isReachable })),
+      add: async (target) => {
+        const added = await (await linker()).add({ ...target });
+        return { ...added, id: DeviceId.parse(added.id) };
+      },
+      remove: async (each) => {
+        await (await linker()).remove({ id: each.id, name: each.name });
+      }
     },
     clipboard: {
       async write(text) {
         await toaster.copy(text);
+      }
+    },
+    telemetry: {
+      query: async (filter, options) => {
+        const page = await provided.serveProvider(telemetryInterface).query({ ...filter.since === undefined ? {} : { since: filter.since }, ...filter.name === undefined ? {} : { name: filter.name }, ...filter.limit === undefined ? {} : { limit: filter.limit }, ...filter.sessions === undefined ? {} : { sessions: [...filter.sessions] }, ...filter.roles === undefined ? {} : { roles: [...filter.roles] }, ...filter.attributes === undefined ? {} : { attributes: { ...filter.attributes } } }, options);
+        return { spans: page.spans.map((span) => ({ ...span, session: span.session === null ? null : SessionId.parse(span.session), device: { id: DeviceId.parse(span.device.id), name: span.device.name } })), unreached: page.unreached.map((device) => ({ id: DeviceId.parse(device.id), name: device.name })) };
       }
     },
     board: createModBoard({ served: () => provided.serveProvider(boardInterface), session: () => claude.session.id(), isPersonActing: () => area.isPersonActing() }),
@@ -7611,7 +7739,8 @@ async function createMod(definition, runtime) {
     onServeUnreached: (listener) => conversations?.onUnreached(listener),
     onStoreChange: (listener) => conversations?.onStoreChange(listener),
     storeChanged: (part) => conversations?.tellStore(part),
-    onReloadPlugins: (reload) => conversations?.onReloadPlugins(reload),
+    reloadSession: async () => conversations?.reloadSession(),
+    onReload: (reload) => conversations?.onReload(reload),
     holdMailUntil: (started) => conversations?.holdMailUntil(started),
     ...servedParts === undefined ? {} : { parts: servedParts }
   });
@@ -7704,6 +7833,7 @@ var harnessEvents = {
   promptAttachment: ["prompt.attachment"],
   promptExpansion: ["classic.UserPromptExpansion", "skill.prompt"],
   turnStart: ["turn.start"],
+  turnStep: ["turn.step"],
   turnEnd: ["turn.complete", "classic.Stop", "classic.StopFailure"],
   toolOffer: ["tool.list", "tool.offer"],
   toolCall: ["tool.call"],
@@ -7844,7 +7974,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -7890,7 +8020,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -7990,7 +8120,7 @@ function startMod($, eventInput, passOn) {
   return handlerOf("session.start")("session.start", eventInput, passOn);
 }
 function routeToMod(_$, eventInput, passOn) {
-  return handlerOf(passOn.event)(passOn.event, eventInput, passOn);
+  return recordHook(passOn.event, () => performance.now(), (timed) => handlerOf(passOn.event)(passOn.event, eventInput, timed(passOn)));
 }
 function routeFailure(_$, eventInput, passOn) {
   return handlerOf(passOn.event).failed(passOn.event, eventInput, passOn);
@@ -8154,6 +8284,23 @@ var fs = {
   stat: (path, options) => bound().fs.stat(path, options),
   onChange: (matcher, listener) => bound().fs.onChange(matcher, listener)
 };
+function boundInbox(inbox) {
+  return {
+    items: (query) => inbox().items(query),
+    mark: (id, options) => inbox().mark(id, options),
+    markAll: () => inbox().markAll(),
+    catchUp: (options) => inbox().catchUp(options),
+    pause: (until) => inbox().pause(until),
+    level: (channel, level) => inbox().level(channel, level),
+    snooze: (id, until) => inbox().snooze(id, until),
+    done: (id) => inbox().done(id),
+    save: (id) => inbox().save(id),
+    unsave: (id) => inbox().unsave(id),
+    settings: () => inbox().settings(),
+    follow: (target) => inbox().follow(target),
+    unfollow: (id) => inbox().unfollow(id)
+  };
+}
 var board = {
   upload: (file) => bound().board.upload(file),
   download: (id) => bound().board.download(id),
@@ -8161,6 +8308,7 @@ var board = {
   reply: (id, input) => bound().board.reply(id, input),
   edit: (id, text, options) => bound().board.edit(id, text, options),
   delete: (id) => bound().board.delete(id),
+  versions: (id) => bound().board.versions(id),
   move: (id, channel) => bound().board.move(id, channel),
   label: (id, change) => bound().board.label(id, change),
   react: (id, emoji, options) => bound().board.react(id, emoji, options),
@@ -8187,26 +8335,14 @@ var board = {
     release: (claim) => bound().board.tasks.release(claim),
     complete: (claim, result) => bound().board.tasks.complete(claim, result),
     fail: (claim, reason) => bound().board.tasks.fail(claim, reason),
-    block: (target, reason, options) => bound().board.tasks.block(target, reason, options),
-    unblock: (id) => bound().board.tasks.unblock(id),
+    block: (target, given, options) => typeof given === "string" ? bound().board.tasks.block(target, given, options) : bound().board.tasks.block(target, given),
+    unblock: (id, options) => bound().board.tasks.unblock(id, options),
     cancel: (id, reason) => bound().board.tasks.cancel(id, reason),
     reopen: (id, reason) => bound().board.tasks.reopen(id, reason),
     assign: (id, actor) => bound().board.tasks.assign(id, actor)
   },
-  inbox: {
-    items: (query) => bound().board.inbox.items(query),
-    mark: (id, options) => bound().board.inbox.mark(id, options),
-    markAll: () => bound().board.inbox.markAll(),
-    catchUp: (options) => bound().board.inbox.catchUp(options),
-    pause: (until) => bound().board.inbox.pause(until),
-    level: (channel, level) => bound().board.inbox.level(channel, level),
-    snooze: (id, until) => bound().board.inbox.snooze(id, until),
-    done: (id) => bound().board.inbox.done(id),
-    save: (id) => bound().board.inbox.save(id),
-    unsave: (id) => bound().board.inbox.unsave(id),
-    settings: () => bound().board.inbox.settings(),
-    follow: (target) => bound().board.inbox.follow(target),
-    unfollow: (id) => bound().board.inbox.unfollow(id)
+  get inbox() {
+    return boundInbox(() => bound().board.inbox);
   },
   labels: () => bound().board.labels(),
   poll: (query) => bound().board.poll(query),
@@ -8218,8 +8354,12 @@ var process = {
   spawn: (argv, options) => bound().process.spawn(argv, options)
 };
 var device = {
-  read: () => bound().device.read()
+  read: () => bound().device.read(),
+  list: () => bound().device.list(),
+  add: (target) => bound().device.add(target),
+  remove: (each) => bound().device.remove(each)
 };
+var provide = (name, methods) => bound().provide(name, methods);
 var providers = (name) => bound().providers(name);
 function defineMod(definition) {
   if (definition.name.trim() === "")
@@ -8233,7 +8373,45 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/harness.ts
+var turns = new Map;
+function followTurns(addHook) {
+  addHook("turn.start", (_claude, e, next) => {
+    turns.set(e.agentId ?? "", e.turnId);
+    return next(e);
+  });
+  addHook("turn.complete", (_claude, e, next) => {
+    if (turns.get(e.agentId ?? "") === e.turnId)
+      turns.delete(e.agentId ?? "");
+    return next(e);
+  });
+}
+function harnessSession(mod) {
+  const { claude } = engineOf(mod);
+  provide("cmod/HarnessSession", {
+    async abort({ task } = {}) {
+      const turnId = turns.get(task ?? "");
+      if (turnId === undefined)
+        throw new Error(task === undefined ? "No turn is running in this session." : `No turn is running in subagent ${task}.`);
+      await claude.turn.abort({ turnId });
+    },
+    async compact({ keep } = {}) {
+      await claude.command.run({ command: "compact", ...keep === undefined ? {} : { args: keep } });
+    },
+    async reload() {
+      await claude.command.run({ command: "reload-skills" });
+      claude.clock.after(1, () => void claude.command.run({ command: "reload-plugins" }).catch((error) => mod.log(`cmod-claude-code could not reload this session's plugins: ${String(error)}`, { level: "error" })));
+    },
+    async callTool({ name }, input) {
+      const answered = await claude.agent.call({ tool: name, input });
+      if (answered.deny !== undefined || answered.isError === true)
+        throw new Error(String(answered.deny ?? answered.result ?? answered.text));
+      return answered.result ?? answered.text ?? null;
+    }
+  });
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8291,7 +8469,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -8305,7 +8483,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -8389,7 +8567,7 @@ function agentWidget(mod) {
   readAgent();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -8648,7 +8826,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/attachments.ts
 var attachmentsMemory = { attachments: {} };
 var shownTextMax = 200000;
 var keptFiles = 16;
@@ -8729,10 +8907,10 @@ function attachments(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/references.ts
 var referencesMemory = { hrefs: {}, labels: { threads: {}, messages: {}, agents: {}, channels: {}, projects: {} } };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var kindLabels = { thread: "threads", message: "messages", agent: "agents", channel: "channels", project: "projects" };
@@ -8829,7 +9007,7 @@ function referencesIn(mod) {
   board.labels().then((listed) => void (held.state.memory.labels = listed), (error) => mod.log(`cmod-claude-code could not list the Board's labels, so a reference draws its id until its label changes: ${messageOf(error)}`, { level: "warning" }));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -9177,7 +9355,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -9330,7 +9508,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -9455,7 +9633,29 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/mail.ts
+var subjectMax = 120;
+function boardPostOf2(body) {
+  const opening = /^\s*<board-event>/.exec(body)?.[0];
+  const end = body.lastIndexOf("</board-event>");
+  if (opening === undefined || end < opening.length)
+    return;
+  const parsed = JSON.parse(body.slice(opening.length, end));
+  if (!isObject(parsed) || parsed["type"] !== "message.posted" || !isObject(parsed["message"]))
+    return;
+  const { channel, text, author } = parsed["message"];
+  if (typeof channel !== "string" || typeof text !== "string" || !isObject(author) || typeof author["name"] !== "string")
+    return;
+  const handle = author["kind"] === "agent" && typeof author["handle"] === "string" ? ` (${author["handle"]})` : "";
+  return { sender: `${author["name"]}${handle}`, channel, text };
+}
+function subjectOf2(body) {
+  const first = body.split(`
+`).find((line) => line.trim() !== "")?.replace(/^\s*(#+|[-*+>]|\d+\.)\s+/, "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim() ?? "";
+  return first.length > subjectMax ? `${first.slice(0, subjectMax - 1)}…` : first;
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/messages.ts
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, pictures: {} };
 var keptPosts = 64;
@@ -9561,13 +9761,13 @@ function messageRows(mod) {
         return typed(text);
       if (from === undefined)
         return Default({});
-      const posted = boardPostOf(text);
-      return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf(posted.text), true, posted.channel), picturesOf(text));
+      const posted = boardPostOf2(text);
+      return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf2(posted.text), true, posted.channel), picturesOf(text));
     }
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/replies/posts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/replies/posts.ts
 var postsMemory = { posts: {} };
 var postsSession = { newestWrites: {} };
 var writeCommand = /\bcmod\s+board\s+(?:post|reply|edit)\b/;
@@ -9938,7 +10138,7 @@ function addressOf(line) {
   return;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -9991,7 +10191,7 @@ function reader(mod, what, read) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -10220,7 +10420,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, roleSession: null, rolesFailure: "" };
 var rolesSession = { rolesTab: "settings" };
 function roleWidget(cycle) {
@@ -10413,7 +10613,7 @@ function rolesSection(mod, nextRole) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "pool unreachable",
   "plugin-off": "plugin off",
@@ -10551,7 +10751,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -10577,7 +10777,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -10676,7 +10876,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -10764,7 +10964,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -10840,7 +11040,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -11342,7 +11542,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/pool.tsx
 var MINUTE_MS = 60000;
 function poolSection(mod) {
   let actions;
@@ -11455,7 +11655,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -11491,7 +11691,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -11504,14 +11704,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/state.ts
 var initialState = {
   session: { ...rolesSession, ...buttonsSession, ...postsSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...postsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -11520,6 +11720,7 @@ var cmodClaudeCode = defineMod({
   },
   setup(mod) {
     mod.use(program({ command: ["cmod-claude-code", "serve"], singleInstance: true }));
+    harnessSession(mod);
     const pool = poolSection(mod);
     contextWidget(mod);
     agentWidget(mod);
@@ -11542,8 +11743,9 @@ var cmodClaudeCode = defineMod({
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-3JPhAZ/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-sQoHZA/release/hooks/register.ts
 function register(addHook, options) {
+  followTurns(addHook);
   registerMod(addHook, cmodClaudeCode, options);
 }
 export {

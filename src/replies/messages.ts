@@ -1,6 +1,7 @@
 import { fs, Prompt, sessions, type BoardAttachment, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { cmodPluginName } from '../../node_modules/@cmodjs/core/runtime/dependencies.js'
-import { boardPostOf, mailLineOf, subjectOf } from '../../node_modules/@cmodjs/core/runtime/interfaces.js'
+import { mailLineOf } from '../../node_modules/@cmodjs/core/records.js'
+import { boardPostOf, subjectOf } from './mail.js'
 import { Badge } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { ifMissing } from '../../node_modules/@cmodjs/core/utils/paths.js'

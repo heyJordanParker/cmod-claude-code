@@ -1,10 +1,11 @@
-import type { Args, Caught, EngineInterface, EventResult, Frozen, Next, On, PluginOptions, ToolCallArgs } from 'claude-code'
+import type { Args, Caught, Chunk, EngineInterface, EventResult, Frozen, Next, On, PluginOptions, StreamNext, ToolCallArgs } from 'claude-code'
 import { hotkeyCommand } from '../../node_modules/@cmodjs/core/records.js'
 import { createModRuntime, harnessEventOf, type HarnessSession, type HarnessUi, type ModRuntime } from '../../node_modules/@cmodjs/core/harness.js'
 import type { ModDefinition } from '../../node_modules/@cmodjs/core/mod.js'
 import type { Options } from '../../node_modules/@cmodjs/core/options.js'
 import type { RoutedEvent } from '../../node_modules/@cmodjs/core/harness.js'
 import { permissionRoutes, type PermissionRoutes } from '../../node_modules/@cmodjs/core/runtime/permission-check.js'
+import { recordHook } from '../../node_modules/@cmodjs/core/runtime/hook-times.js'
 import { serveCmodPlugin } from '../../node_modules/@cmodjs/core/runtime/serve-cmod-plugin.js'
 import type { ServeCmodPlugin } from '../../node_modules/@cmodjs/core/runtime/lifecycle.js'
 import type { PartsRedrawn } from '../../node_modules/@cmodjs/core/runtime/widgets.js'
@@ -130,7 +131,7 @@ function startMod($: EngineInterface, eventInput: Frozen<Args<'session.start'>>,
 }
 
 function routeToMod<N extends RoutedEvent>(_$: EngineInterface, eventInput: Frozen<Args<N>>, passOn: PassOn<N>): Promise<EventResult<N>> {
-  return handlerOf(passOn.event)(passOn.event, eventInput, passOn) as Promise<EventResult<N>>
+  return recordHook(passOn.event, () => performance.now(), (timed) => handlerOf(passOn.event)(passOn.event, eventInput, timed(passOn))) as Promise<EventResult<N>>
 }
 
 function routeFailure<N extends RoutedEvent>(_$: EngineInterface, eventInput: Frozen<Args<N>>, passOn: PassOn<N> & Caught): Promise<EventResult<N>> {
@@ -143,6 +144,15 @@ function routeCallToMod(_$: EngineInterface, eventInput: Frozen<Args<'cmod.call'
 
 function routeCallFailure(_$: EngineInterface, eventInput: Frozen<Args<'cmod.call'>>, passOn: PassOn<'cmod.call'> & Caught): Promise<EventResult<'cmod.call'>> {
   return handlerOf(passOn.event).failed(passOn.event, eventInput, passOn) as Promise<EventResult<'cmod.call'>>
+}
+
+async function* hearStep(_$: EngineInterface, eventInput: Frozen<Args<'turn.step'>>, passOn: StreamNext<'turn.step'>): AsyncGenerator<Chunk<'turn.step'>, EventResult<'turn.step'>> {
+  const response = passOn(eventInput)
+  const first = await response.next()
+  void handlerOf('turn.step')('turn.step', eventInput, async () => undefined)
+  if (first.done === true) return first.value
+  yield first.value
+  return yield* response
 }
 
 function hideHotkey(_$: EngineInterface, eventInput: Frozen<Args<'command.describe'>>, passOn: Next<'command.describe'>): Promise<EventResult<'command.describe'>> {
@@ -171,6 +181,7 @@ export function registerCmodPlugin<State extends object, Declared extends Option
   addHook('agent.offer', routeToMod).catch(routeFailure)
   addHook('prompt.attachment', routeToMod).catch(routeFailure)
   addHook('turn.start', routeToMod).catch(routeFailure)
+  addHook('turn.step', hearStep)
   addHook('turn.complete', routeToMod).catch(routeFailure)
 }
 

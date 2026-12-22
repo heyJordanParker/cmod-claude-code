@@ -1,9 +1,25 @@
-import type { CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
-import type { BoardAttachment, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardThreadsQuery, BoardWrite, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
-import type { Job as SessionJob, SessionStart, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus } from '../../node_modules/@cmodjs/core/session/session.js'
+import type { AgentSettings as ClaudeAgentSettings, CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
+import type { AgentDefinition, AgentRecord, File, Hook as HarnessHook, Listed, Project, SkillDefinition, Tool } from '../../node_modules/@cmodjs/core/agent.js'
+import type { BoardAttachment, BoardBlockedBy, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { Change, DatabaseInfo, Document, DocumentWrite, Revision, RevisionsMissing, RevisionsOffered } from '../../node_modules/@cmodjs/core/store.js'
+import type { Device } from '../../node_modules/@cmodjs/core/session/context/turn/device.js'
+import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus } from '../../node_modules/@cmodjs/core/session/session.js'
+import type { Attributes, Request } from '../../node_modules/@cmodjs/core/telemetry.js'
 
 declare module 'claude-code' {
+  interface AgentSettings {}
   interface CmodInterfaces {
+    'cmod/Agents': {
+      methods: {
+        list(project: string): { agents: AgentRecord[]; roles: Role[]; skills: Listed<SkillDefinition>[]; hooks: Listed<HarnessHook>[]; instructions: File[]; errors: string[] }
+        register(mod: string, agents: AgentDefinition[]): null
+        registerSkills(mod: string, skills: SkillDefinition[]): null
+        registerHooks(mod: string, hooks: HarnessHook[]): null
+        registerInstructions(mod: string, files: File[]): null
+        changed(mod: string): null
+      }
+      events: { Change: Record<never, never>; List: { readonly project: Project } }
+    }
     'cmod/Board': {
       methods: {
         upload(as: string | null, file: { data: string; name: string; type?: string }): BoardAttachment
@@ -12,6 +28,7 @@ declare module 'claude-code' {
         reply(as: string | null, id: string, input: BoardReply): BoardMessage
         edit(as: string | null, id: string, text: string, options?: { revision?: number }): { ok: true }
         delete(as: string | null, id: string): { ok: true }
+        versions(id: string): BoardVersion[]
         move(as: string | null, id: string, channel: string): BoardMessage
         label(as: string | null, id: string, change: { set?: Record<string, string>; unset?: string[]; if?: Record<string, string | null> }): { ok: true }
         react(as: string | null, id: string, emoji: string, options?: { remove?: boolean }): { ok: true }
@@ -38,7 +55,8 @@ declare module 'claude-code' {
         tasksComplete(as: string | null, id: string, proof: { epoch: number; token: string }, result?: string): BoardMessage
         tasksFail(as: string | null, id: string, proof: { epoch: number; token: string }, reason: string): BoardMessage
         tasksBlock(as: string | null, id: string, reason: string, options?: { kind?: string; message?: string; proof?: { epoch: number; token: string } }): BoardMessage
-        tasksUnblock(as: string | null, id: string): BoardMessage
+        tasksBlockedBy(as: string | null, id: string, options: { by: BoardBlockedBy; proof?: { epoch: number; token: string } }): BoardMessage
+        tasksUnblock(as: string | null, id: string, options?: { by?: BoardBlockedBy }): BoardMessage
         tasksCancel(as: string | null, id: string, reason: string): BoardMessage
         tasksReopen(as: string | null, id: string, reason: string): BoardMessage
         tasksAssign(as: string | null, id: string, actor: string | null): BoardMessage
@@ -67,42 +85,80 @@ declare module 'claude-code' {
         session(session: string): SessionWire
         search(text: string, options?: { project?: string; everyProject?: boolean; running?: boolean; since?: string; metadata?: Record<string, JsonValue>; limit?: number; before?: { session: string; id: string }; record?: { session?: string; task?: string; turn?: string; context?: number; isAgent?: true } }): unknown[]
         read(session: string, part: 'messages' | 'turns' | 'contexts' | 'tasks' | 'goal' | 'usage' | 'state' | 'mail', options?: { project?: string; task?: string; turn?: string; context?: number; after?: string; last?: number; all?: true; exports?: string[] }): unknown
-        export(session: string, to: { path: string; since?: string }, context?: { project?: string; caller?: string }): { cursor: string }
+        export(session: string, options: { to: string; after?: { session: string; path: string; at: string; cursor: string }; isAll?: boolean }, context?: { project?: string; caller?: string }): { session: string; path: string; at: string; cursor: string }
         import: (from: { paths: string[]; cwd?: string; id?: string; title?: string }, context?: { project?: string; caller?: string }) => { session: string }
         send(session: string, message: { type: 'prompt' | 'note'; text: string; as?: 'person'; from?: { session: string; title: string }; replyTo?: number }, context?: { project?: string; caller?: string; task?: string }): { id?: number; state: 'queued' | 'delivered' }
         abort(session: string, input: { turn?: string } | null, context?: { project?: string; caller?: string; task?: string }): void
         end(session: string, input: { message?: string } | null, context?: { project?: string; caller?: string }): void
         startTask(session: string, task: TaskStartArgs, context?: { project?: string; caller?: string }): { id: string; title: string; openedBy: string; openedAt: string; agentType?: string; model?: string; forkedFrom?: string; isBackground?: true }
-        start(task: SessionStart): ReturnType<CmodInterfaces['cmod/Sessions']['methods']['session']>
+        start(task: SessionStartWire): ReturnType<CmodInterfaces['cmod/Sessions']['methods']['session']>
         update(session: string, input: { title?: string; color?: string; metadata?: JsonValue | null; repositoryUrl?: string | null; tools?: string[] | null; agentTypes?: string[] | null; skills?: string[] | null }, context?: { project?: string; caller?: string; task?: string }): void
         open(session: string, input?: null, context?: { project?: string; caller?: string }): { id: string; pid: number; startedAt: string; status: ProcessStatus; statusSince?: string; jobs: readonly SessionJob[]; hasBackgroundWork: boolean; runner: ProcessRunner; isOwned: boolean }
         release(session: string, input?: null, context?: { project?: string; caller?: string }): void
         callTool(session: string, call: { name: string; input: Record<string, unknown> }, context?: { project?: string; caller?: string }): unknown
         usage(session: string, input: null, context?: { project?: string; caller?: string; task?: string }): { model: string; contextWindow: { tokenCount?: number; size?: number; percent?: number } }
         surfaces(session: string, input: null, context?: { project?: string; caller?: string; task?: string }): ('terminal' | 'desktop' | 'mobile' | 'vscode')[]
+        commands(session: string, input: null, context?: { project?: string; caller?: string }): { name: string; description: string; source: 'builtin' | 'plugin' | 'user' | 'mcp'; plugin?: string }[]
         visit(session: string, at?: string): void
         repository(folder: string): { repository?: string; repositoryUrl?: string; root?: string; isGuarded?: true } | null
         delete(session: string, input?: null, context?: { project?: string; caller?: string }): void
       }
-      events: { Change: { readonly session: string; readonly part: 'visit' | 'running' | 'tasks' | 'goal' | 'status' | 'title' | 'metadata' | 'deleted' | 'messages' | 'indexed' | 'mail' | 'release'; readonly data?: SessionWire; readonly status?: Pick<SessionWire, 'process' | 'waitingFor' | 'contextPercent' | 'lastTurn' | 'openCall'> } }
+      events: { Change: { readonly session: string; readonly part: 'visit' | 'running' | 'tasks' | 'goal' | 'status' | 'title' | 'metadata' | 'deleted' | 'messages' | 'indexed' | 'mail' | 'release'; readonly data?: SessionWire; readonly status?: Pick<SessionWire, 'process' | 'waitingFor' | 'contextPercent' | 'lastTurn' | 'openCall' | 'activity'> } }
     }
     'cmod/Harness': {
       methods: {
         capabilities(): { harness: string; canFork: boolean; canResume: boolean }
-        stop(native: string): { isStopped: boolean }
+        end(session: SessionWire): { isEnded: boolean }
+        translate(record: Attributes): Request | null
         list(): HarnessRunning[]
         launch(intent: LaunchIntent): { program: string; args: string[]; env: Record<string, string>; cwd: string; isDetached?: boolean }
         fork(source: string, options?: { at?: string; native?: string }): string
-        agentType(name: string, cwd: string): Record<string, JsonValue> | null
-        exportSession(native: string, to: { path: string; since?: string }): { cursor: string }
+        exportSession(native: string, to: { path: string; since?: string; isAll?: boolean }): { cursor: string }
         importSession(from: { paths: string[]; cwd?: string; native?: string; title?: string }): { native: string }
         readExports(exports: string[], part: 'messages' | 'turns' | 'contexts' | 'tasks' | 'goal' | 'usage' | 'state', options?: { project?: string; task?: string; turn?: string; context?: number; after?: string; last?: number; around?: string; surrounding?: number; all?: true }): unknown
       }
       events: { Change: { readonly native: string; readonly part: 'discovered' | 'messages' | 'status' | 'ended' | 'running' } }
     }
+    'cmod/HarnessSession': {
+      methods: {
+        abort(options?: { task?: string }): void
+        compact(options?: { keep?: string }): void
+        reload(): void
+        callTool(tool: Pick<Tool, 'name'>, input: JsonValue): JsonValue
+      }
+    }
     'cmod/Store': {
       methods: { changed(part: 'plugins' | 'widgets' | 'buildFailures' | 'preferences' | 'links' | 'pluginsOff'): void }
       events: { Change: { readonly part: 'plugins' | 'widgets' | 'buildFailures' | 'preferences' | 'links' | 'pluginsOff' } }
+    }
+    'cmod/Telemetry': {
+      methods: {
+        query(filter: { since?: string; sessions?: string[]; name?: string; attributes?: Record<string, JsonValue>; limit?: number }, options?: { on?: 'every' }): { spans: { trace: string; id: string; parent: string | null; name: string; session: string | null; device: { id: string; name: string }; start: string; end: string; attributes: Record<string, JsonValue> }[]; unreached: { id: string; name: string }[] }
+      }
+    }
+    'cmod/Move': {
+      methods: {
+        move(session: string, to: { id: string; name: string }): null
+      }
+    }
+    'cmod/Database': {
+      methods: {
+        databases(): DatabaseInfo[]
+        create(options: { name: string; isReplicated: boolean }): DatabaseInfo
+        info(database: string): DatabaseInfo
+        get(database: string, id: string): Document | null
+        all(database: string, options?: { prefix?: string }): Document[]
+        put(database: string, write: DocumentWrite): Document
+        changes(database: string, options?: { since?: number; limit?: number; to?: Device; prefix?: string; style?: 'main_only' | 'all_docs' }): Change[]
+        revsDiff(database: string, offered: RevisionsOffered[]): RevisionsMissing[]
+        bulkGet(database: string, wanted: { id: string; revision: Revision }[]): Document[]
+        bulkDocs(database: string, documents: Document[]): null
+        conflicts(database: string, id: string): Document[]
+        getLocal(database: string, name: string): JsonValue | null
+        putLocal(database: string, name: string, body: JsonValue): null
+        setRevisionLimit(database: string, limit: number): null
+      }
+      events: { Change: { readonly database: string; readonly sequence: number } }
     }
     'cmod/Programs': {
       methods: {
@@ -124,8 +180,10 @@ declare module 'claude-code' {
     }
     'cmod/Devices': {
       methods: {
-        devices(): { id: string; name: string; address?: string }[]
+        devices(): { id: string; name: string; os: 'darwin' | 'linux'; arch: 'arm64' | 'x64'; isReachable: boolean; address?: string }[]
         send(device: string, message: unknown): void
+        add(target: { host: string; user?: string; port?: number }): { id: string; name: string; os: 'darwin' | 'linux'; arch: 'arm64' | 'x64' }
+        remove(device: { id: string; name: string }): null
       }
       events: { Change: { readonly device: string }; Message: { readonly device: string; readonly message: unknown } }
     }
@@ -185,4 +243,5 @@ declare module 'claude-code' {
 declare module '../../node_modules/@cmodjs/core/harness.js' {
   interface CmodDependencies extends ClaudeDependencies {}
   interface CmodInterfaces extends ClaudeInterfaces {}
+  interface AgentSettings extends ClaudeAgentSettings {}
 }
