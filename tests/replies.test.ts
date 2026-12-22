@@ -853,6 +853,15 @@ test("a reply draws an agent by its session's title, a reply of a thread by the 
   expect((await tested.lines(Reply, reply as never))[1]).toContain(' Chips ')
 })
 
+test('a reply names a thread that starts with a tag and bold text by its words', async () => {
+  const tested = testMod(cmodClaudeCode, { providers: [boardOf({ th_x6dtactxgmcd: '@[person+ag_b6jsagi5gben] **A prototype goes through build review before Jordan sees it**' })] })
+  const reply = { text: 'Read #th_x6dtactxgmcd first.' }
+  await tested.lines(Reply, reply as never)
+  await tested.settle()
+
+  expect(await tested.lines(Reply, reply as never)).toEqual(['', 'Read  A prototype goes through build review before Jordan sees it  first.'])
+})
+
 test('a thread renamed while cmod is asked for its title keeps the new title when the older answer arrives', async () => {
   let answer: (thread: unknown) => void = () => undefined
   const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: () => new Promise((resolve) => (answer = resolve)) as never } }] })
