@@ -39,7 +39,7 @@ Source: cmod's request for each client's own Plan, #th_o5rqkjbfjl2x-31vhpj. Jord
 
 Claude's artifacts, which cmod's Plan copies whole. A terminal draws no HTML, so a page shows as its card does in a claude.ai conversation: its title, which opens it.
 
-- Ours that does the same: the Board files of `src/replies/attachments.ts`, whose loading and failure lines this copies.
+- Ours that does the same: Herdr's artifacts, approved in #th_2roeywfyxxxm, whose spinner, error line, and Retry button this copies.
 
 ### API changes
 
@@ -67,7 +67,10 @@ None. cmod owns an artifact and its versions, and this mod draws them.
 +   the content redraws in place, with no toast and no unread mark
 ```
 
-While it loads it reads `◌ <title>`, and a failed read says `⚠ <title>: <cmod's error>`, as a Board file does today. A new version that fails to load says so above the old content, so nobody takes it for the newest. A failure stays until the artifact is published again or the session reloads or resumes, as it does for a Board file.
+While it loads and when it fails, it looks as Jordan ordered for the same artifact in Herdr, in #th_2roeywfyxxxm: "make sure that inline error messages are not 20 lines", "don't use f*cking sentences as loading state; just show a modern loading indicator", and "the error should replace the artifact render & have a retry button".
+
+- Loading shows the title and a turning spinner, with no words.
+- A failed read replaces the content with one line, cut to the width: cmod's error, and a Retry button that reads again. That holds for a first read and for a new version.
 
 A page's `artifact.reply` button works only in the browser app, because Claude Code runs no page.
 
@@ -75,28 +78,30 @@ A page's `artifact.reply` button works only in the browser app, because Claude C
 
 1. `src/replies/artifacts.ts` is new. `mod.state.memory.artifacts` holds each artifact this session has drawn: its title, type, version, and the text of a Markdown one. It keeps every artifact the session drew, so none on screen stops updating. The 13 pages agents attached so far average 9 KB.
 2. The `Paragraph` style in `src/replies/blocks.ts` hands a paragraph that is only an `artifact:` image to it. That one style draws every reply, post card, and callout, so an artifact draws in each.
-3. The first draw starts the read and returns the loading line at once, so no draw waits. The answer redraws it.
+3. The first draw starts the read and returns the title with the spinner at once, so no draw waits. The answer redraws it.
 4. `artifact.published` reads again only an artifact this session has drawn, and returns for any other. The old content stays until the new one is read.
 5. A session never lists artifacts, and holds none it did not draw.
+6. The spinner turns on one `mod.every` timer, which runs only while a read is out and stops with the last one.
 
 `src/replies/artifacts.ts` is the one writer of that state. It lives in the mod's memory, and each entry moves so:
 
 | What happens | The entry | On screen |
 | --- | --- | --- |
-| First draw | loading, and one read starts | `◌ <title>` |
+| First draw | loading, and one read starts | the title and the spinner |
 | The read answers | that version's title, type, and text | the content, or the page's title |
-| The read fails | the failure | `⚠ <title>: <cmod's error>` |
+| The read fails | the failure | one line: cmod's error and Retry |
+| Retry is pressed | loading, and one read starts | the title and the spinner |
 | `artifact.published`, drawn here | kept until the new version is read | the old content, then the new |
-| That read fails | the old version, and the failure | `⚠ <title>: version <n> could not be read, <cmod's error>` above the old content |
+| That read fails | the failure | one line: cmod's error and Retry, in place of the old content |
 | `artifact.published`, not drawn here | none | nothing changes |
-| /reload, or a resume | gone, so the next draw is a first draw | `◌ <title>`, then the newest version |
+| /reload, or a resume | gone, so the next draw is a first draw | the title and the spinner, then the newest version |
 | `cmod serve` restarts, and an event is lost | kept, and read again at the next prompt | the old content until then, then the new version |
 
 The last row rests on the Board's own cursor. A mod's `board.onEvent` listener is not told of events `cmod serve` dropped when it restarted. Each Board event carries a `cursor`, and `board.poll({ after })` answers every event after it from the Board's stored log. So at each prompt, a session that drew an artifact asks once for the events after its last one, and reads again each artifact they publish. `cmod serve` also takes each publish made on this computer, so while it is down only another device can publish.
 
 ## Verification
 
-1. `bun test tests/artifacts.test.ts`: a Markdown artifact draws its content, a page draws its title with a link, a second version replaces the first, a published artifact nobody drew writes no state, a failed read says why, and the first of 20 drawn artifacts still redraws when it is published again. A new version that fails to load shows its failure above the old content. A publish the listener never heard redraws at the next prompt.
+1. `bun test tests/artifacts.test.ts`: a Markdown artifact draws its content, a page draws its title with a link, a second version replaces the first, a published artifact nobody drew writes no state, a failed read draws one line with cmod's error and Retry, Retry reads again and draws the content, no timer runs once every read is answered, and the first of 20 drawn artifacts still redraws when it is published again. A new version that fails to load draws that line in place of the old content. A publish the listener never heard redraws at the next prompt.
 2. In a hidden session on the release: a reply places a Markdown artifact and a page, each published by `cmod artifacts publish`. The Markdown one is published again while the session shows it.
 
 ## Done when
