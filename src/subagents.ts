@@ -10,7 +10,7 @@ const builtInType = 'general-purpose'
 
 const startRefusal = 'Start an agent with the Agent tool, which starts a cmod subagent, or with cmod sessions start.'
 
-const commandStart = /(?:^|&&|\|\||[;&|(]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*claude(?=\s|$|[;&|)])(\s+\S+)?/g
+const commandStart = /(?:^|&&|\|\||[;&|(]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*claude(?=\s|$|[;&|)])(\s+[^\s;&|)]+)?/g
 
 const runsNoAgent = new Set(['--version', '-v', '--help', '-h', 'agents', 'auth', 'auto-mode', 'doctor', 'gateway', 'import', 'install', 'logs', 'mcp', 'plugin', 'plugins', 'purge', 'rm', 'setup-token', 'stop', 'kill', 'update', 'upgrade', 'accept-program'])
 

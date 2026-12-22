@@ -67,6 +67,8 @@ test('running claude from Bash is refused, naming the Agent tool, and a command 
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: 'cd /work && CLAUDE_X=1 claude --bg' } })).toEqual(refusal)
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: 'tuistory launch "claude" -s probe' } })).toBeUndefined()
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: 'claude --version && claude plugin list' } })).toBeUndefined()
+  for (const command of ['claude --version; ls', '(claude --version)', 'claude --help| head']) expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command } })).toBeUndefined()
+  for (const command of ['claude; ls', 'claude -p hi; ls']) expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command } })).toEqual(refusal)
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: `cmod board reply th_1 "Refused: a Workflow's agent(); claude -p from Bash."` } })).toBeUndefined()
 })
 
