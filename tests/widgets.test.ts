@@ -6,7 +6,7 @@ import { cmodClaudeCode } from '../src/mod.js'
 test('the row below the prompt reads pool, agent, recall, then role, the order the originals draw in, whichever mod answers first', async () => {
   const tested = testMod(cmodClaudeCode, {
     sessions: [{ id: 'test-session', roles: [{ name: 'locked', description: '', color: '', instructions: '', permissions: { deny: [], ask: [] }, metadata: {} }] }],
-    files: { '/test/home/.claude/agents/lead.md': '---\nname: cto\n---\nYou lead.' },
+    files: { '/test/home/.agents/agents/cto.md': '---\nname: cto\ndescription: Leads.\n---\nYou lead.' },
     providers: [
       {
         name: 'totalrecall/Recall',

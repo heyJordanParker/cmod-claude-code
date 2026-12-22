@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from 'bun:test'
-import { BelowPrompt, MailId, Prompt, Reply, SessionId } from '../node_modules/@cmodjs/core/mod.js'
+import { agents, BelowPrompt, MailId, Prompt, Reply, SessionId, type AgentDefinition } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { elements, findElement, rowsOf } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
@@ -80,28 +80,69 @@ test("a sender cmod finds no agent for draws with no badge, and the person's own
 
 
 const agentFiles = {
-  '/test/home/.claude/agents/team/lead.md': '---\nname: cto\ndescription: Leads.\ncolor: orange\nicon: crown\n---\nYou lead.',
-  '/work/app/.claude/agents/builder.md': '---\nname: php-builder\ncolor: "cyan" # the lane color\n---\nYou build.',
-  '/test/home/.claude/agents/plain.md': '---\nname: plain\nicon: ⚗\n---\nNo color.',
-  '/test/home/.claude/plugins/installed_plugins.json': JSON.stringify({ plugins: { 'pstack@pstack-claude': [{ installPath: '/cache/pstack/1.0.0' }] } }),
-  '/cache/pstack/1.0.0/agents/poteto-agent.md': '---\nname: poteto-agent\ncolor: purple\nicon: unknown-shape\n---\nYou work.',
+  '/test/home/.agents/agents/cto.md': '---\nname: cto\ndescription: Leads.\ncolor: orange\nicon: crown\n---\nYou lead.',
+  '/work/app/.agents/agents/php-builder/AGENT.md': '---\nname: php-builder\ndescription: Builds.\ncolor: cyan\nicon: wrench\n---\nYou build.',
+  '/test/home/.agents/agents/debugger.md': '---\nname: debugger\ndescription: Debugs.\ncolor: magenta\n---\nYou debug.',
+  '/test/home/.agents/agents/plain.md': '---\nname: plain\ndescription: Works.\nicon: ⚗\n---\nNo color.',
 }
 
-test("an agent's badge takes the color Claude Code draws it in, the session's /color, else its definition's color, else none, and the icon its definition names", async () => {
+const poteto: AgentDefinition = { name: 'pstack:poteto-agent', description: '', roles: [], instructions: '', model: null, effort: null, color: { name: 'purple' }, tools: null, settings: { icon: 'unknown-shape' } }
+
+test("an agent's badge takes the session's /color, else the color cmod's agent list gives it, else none, and the icon that list gives it", async () => {
   const { agentLook } = await import('../src/replies/agents.js')
   const tested = testMod(cmodClaudeCode, { files: agentFiles })
   await tested.start()
-  const lookOf = (session: { readonly agentType?: string; readonly color?: string }) => agentLook('/test/home/.claude', { project: '/work/app', ...session })
+  await agents.register([poteto])
+  const lookOf = (session: { readonly agentType?: string; readonly color?: string }) => agentLook({ project: '/work/app', ...session })
 
-  expect(await Promise.all([lookOf({ agentType: 'cto' }), lookOf({ agentType: 'cto', color: 'green' }), lookOf({ agentType: 'php-builder' }), lookOf({ agentType: 'pstack:poteto-agent' }), lookOf({ agentType: 'plain' }), lookOf({ agentType: 'general-purpose' }), lookOf({})])).toEqual([
+  expect(await Promise.all([lookOf({ agentType: 'cto' }), lookOf({ agentType: 'cto', color: 'green' }), lookOf({ agentType: 'php-builder' }), lookOf({ agentType: 'debugger' }), lookOf({ agentType: 'pstack:poteto-agent' }), lookOf({ agentType: 'plain' }), lookOf({ agentType: 'general-purpose' }), lookOf({})])).toEqual([
     { name: 'cto', color: 'orange_FOR_SUBAGENTS_ONLY', icon: 'crown' },
     { name: 'cto', color: 'green_FOR_SUBAGENTS_ONLY', icon: 'crown' },
-    { name: 'php-builder', color: 'cyan_FOR_SUBAGENTS_ONLY' },
+    { name: 'php-builder', color: 'cyan_FOR_SUBAGENTS_ONLY', icon: 'wrench' },
+    { name: 'debugger', color: 'magenta' },
     { name: 'pstack:poteto-agent', color: 'purple_FOR_SUBAGENTS_ONLY', icon: 'unknown-shape' },
     { name: 'plain', color: 'inactive', icon: '⚗' },
     { name: 'general-purpose', color: 'inactive' },
     undefined,
   ])
+})
+
+const startedAsCto = async (options: Parameters<typeof testMod>[1] = {}) => {
+  const tested = testMod(cmodClaudeCode, { files: agentFiles, ...options })
+  tested.fakes.session.info = async () => ({ transcriptPath: '/test/transcripts/test-session.jsonl', agentType: 'cto' })
+  await tested.start()
+  await tested.settle()
+  return tested
+}
+
+test("the agent below the prompt shows its name while cmod does not answer, and its icon once an ask is answered", async () => {
+  const get = spyOn(agents, 'get').mockRejectedValue(new Error('cmod serve is not running'))
+  const tested = await startedAsCto()
+  const down = (await tested.lines(BelowPrompt)).join('\n')
+  get.mockRestore()
+  await tested.add({ type: Prompt, text: 'Hello' })
+  await tested.settle()
+
+  expect(down).toContain('agent  cto')
+  expect((await tested.lines(BelowPrompt)).join('\n')).toContain('agent  ♛ cto')
+})
+
+test("the agent below the prompt keeps its badge while cmod does not answer, and takes a change cmod never told at the next prompt", async () => {
+  const tested = await startedAsCto()
+  const get = spyOn(agents, 'get').mockRejectedValue(new Error('cmod serve is not running'))
+  await tested.add({ type: Prompt, text: 'Hello' })
+  await tested.settle()
+  const down = (await tested.lines(BelowPrompt)).join('\n')
+  get.mockRestore()
+  const changed = spyOn(agents, 'get').mockResolvedValue({ ...(await agents.get('cto', null)), settings: { icon: 'bug' } } as never)
+  await tested.add({ type: Prompt, text: 'Hello again' })
+  await tested.settle()
+  const after = (await tested.lines(BelowPrompt)).join('\n')
+  changed.mockRestore()
+
+  expect(down).toContain('agent  ♛ cto')
+  expect(after).toContain('cto')
+  expect(after).not.toContain('♛')
 })
 
 test("the agent a session runs as shows as a widget, the label agent then its badge, as recall and role label theirs, and a session that runs as none shows no widget", async () => {
@@ -122,6 +163,8 @@ test("the agent a session runs as shows as a widget, the label agent then its ba
 
 test("a message's badge carries its agent's icon, and an icon name cmod does not know draws no icon", async () => {
   const tested = testMod(cmodClaudeCode, { files: agentFiles, sessions: [auditor, { ...auditor, id: SessionId.parse('8e6bec5f-5eb4-4398-a2f7-f0c19ab73f83'), title: 'Worker', agentType: 'pstack:poteto-agent' }] })
+  await tested.start()
+  await agents.register([poteto])
   const from = (name: string) => ({ text: 'Ready.', origin: { kind: 'peer' }, from: { name }, isExpanded: false }) as const
   await tested.lines(Prompt, from(auditor.title) as never)
   await tested.settle()
