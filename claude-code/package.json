@@ -21,7 +21,7 @@
     "build": "bun build.ts"
   },
   "peerDependencies": {
-    "@cmodjs/core": "^28.1.0"
+    "@cmodjs/core": "^32.0.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
