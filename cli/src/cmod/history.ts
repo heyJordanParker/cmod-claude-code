@@ -636,14 +636,14 @@ export function piecesOf(path: string): Piece[] {
   const start = isLanded ? first.offset : pending === undefined ? 0 : offsetOf(path, pending)
   if (settled.length === 0 || start === undefined) return whole
   const folder = summarizedFolder(path)
-  const pieces = settled.map((segment): Piece | undefined => {
+  const pieces = settled.flatMap((segment): Piece[] => {
     const file = join(folder, segment.file)
     const held = statSync(file, { throwIfNoEntry: false })?.size
     const from = segment.from === undefined ? 0 : offsetOf(file, segment.from)
     const to = segment.to === undefined ? held : offsetOf(file, segment.to)
-    return held === undefined || from === undefined || to === undefined ? undefined : { path: file, from, to }
+    return held === undefined || from === undefined || to === undefined ? [] : [{ path: file, from, to }]
   })
-  return pieces.every((piece) => piece !== undefined) ? [...pieces, { path, from: start, to: Math.max(size, start) }] : []
+  return [...pieces, { path, from: start, to: Math.max(size, start) }]
 }
 
 type Rebuild = { readonly indexed_by: number; readonly is_rebuilding: number }

@@ -2,6 +2,7 @@ import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFi
 import { dirname, join } from 'node:path'
 import { isObject, storeFolder } from '@cmodjs/core/records.js'
 import { writeAtomically } from '../files.js'
+import { takeLock } from '../store.js'
 import { tally } from '../../work.js'
 import { leadingJson, readFileLines, readSummarized, segmentsOf, summarizedFolder, type Summarized, type SummarizedBoundary, type SummarizedSegment } from '../history.js'
 
@@ -152,7 +153,15 @@ function namesAny(bytes: Buffer, uuids: ReadonlySet<string>): boolean {
   return false
 }
 
+// moveSummarized holds the lock beside the transcript, so one program moves it
+// at a time, whichever data folder each one has.
 export async function moveSummarized(session: string, transcript: string, isRunning: () => boolean): Promise<void> {
+  if (!existsSync(transcript)) return
+  await using _ = await takeLock(join(summarizedFolder(transcript), 'summarized.lock'))
+  await moveLocked(session, transcript, isRunning)
+}
+
+async function moveLocked(session: string, transcript: string, isRunning: () => boolean): Promise<void> {
   const position = await followTranscript(session, transcript)
   const last = position?.last
   const summarized = readSummarized(transcript)
@@ -160,9 +169,10 @@ export async function moveSummarized(session: string, transcript: string, isRunn
   const isOpenedAtLast = [...last.kept, ...Object.values(last.metadata)].reduce((total, range) => total + range.length + 1, 0) === last.offset
   if (isOpenedAtLast && (summarized === undefined || last.uuid === summarized.boundary)) return
   const read = statSync(transcript)
+  if (read.ino !== position.ino) return
   const folder = summarizedFolder(transcript)
   const { settled, from } = splitOf(summarized, last.uuid === summarized?.boundary ? undefined : position.first)
-  const file = join('summarized', `${settled.length + 1}.jsonl`)
+  const file = archiveFor(folder, settled.length + 1, read.ino)
   const prefix = [...last.kept, ...Object.entries(last.metadata).flatMap(([type, range]) => (position.after.includes(type) ? [] : [range]))].sort((one, other) => one.offset - other.offset)
   const next = `${transcript}.${process.pid}.tmp`
   const ranges = [...prefix.map(({ offset, length }) => ({ offset, length: length + 1 })), { offset: last.offset, length: read.size - last.offset }]
@@ -170,8 +180,7 @@ export async function moveSummarized(session: string, transcript: string, isRunn
   copyRanges(transcript, next, ranges)
   tally('moveSummarized', { ms: performance.now() - started, bytes: ranges.reduce((total, range) => total + range.length, 0) })
   mkdirSync(join(folder, 'summarized'), { recursive: true })
-  rmSync(join(folder, file), { force: true })
-  linkSync(transcript, join(folder, file))
+  if (!existsSync(join(folder, file))) linkSync(transcript, join(folder, file))
   const segment: SummarizedSegment = { file, ...(from === undefined ? {} : { from }), to: { uuid: last.uuid, offset: last.offset } }
   await writeAtomically(join(folder, 'summarized.json'), `${JSON.stringify({ boundary: last.uuid, segments: [...settled, segment] } satisfies Summarized)}\n`)
   const now = statSync(transcript, { throwIfNoEntry: false })
@@ -180,6 +189,15 @@ export async function moveSummarized(session: string, transcript: string, isRunn
     return
   }
   renameSync(next, transcript)
+}
+
+// archiveFor is the first name from number on that is free, or that already
+// holds this transcript. An archive may be the only copy of its rows, so no
+// move replaces one.
+function archiveFor(folder: string, number: number, ino: number): string {
+  const file = join('summarized', `${number}.jsonl`)
+  const held = statSync(join(folder, file), { throwIfNoEntry: false })
+  return held === undefined || held.ino === ino ? file : archiveFor(folder, number + 1, ino)
 }
 
 function splitOf(summarized: Summarized | undefined, head: SummarizedBoundary | undefined): { readonly settled: readonly SummarizedSegment[]; readonly from: SummarizedBoundary | undefined } {
