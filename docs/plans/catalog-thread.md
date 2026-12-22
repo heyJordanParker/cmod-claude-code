@@ -1,6 +1,6 @@
 # Sessions start while macOS holds a file of one project
 
-Asked in Board thread th_pgelgbco7k32. Revision 1.
+Asked in Board thread th_pgelgbco7k32. Revision 2.
 
 ## Problem
 
@@ -36,11 +36,20 @@ Rejected: a list of the folders macOS guards, as cmod's `isGuarded` keeps. A net
 
 ## Verification
 
-1. A test holds a real thread in a real `open` of a named pipe: that project is refused after its deadline, another project asked beside it answers, and the first one answers once the pipe opens.
-2. The compiled program, with the release's build flags, loads the thread and reads this Mac's catalog: 16 agents and 193 Skills, the same as 0.1.34.
-3. After the release, on Jordans-M2-MBP: `cmod sessions harnesses` lists claude-code, a hidden session starts and ends, `cmod roles` lists the same agents, and an added agent file lists without a restart.
+1. The compiled program under cmod 33.0.0's `cmod serve`, in a store of its own on Jordans-M2-MBP. A loop swaps a project's `.claude/CLAUDE.md` between a file and a named pipe while `cmod roles --cwd` asks for that project, until the program opens the pipe and waits in `openat`, as macOS made it wait on 2026-12-22. `sample` names the thread that waits. Then, with the open still held: `cmod sessions harnesses`, `cmod roles` in another project, and `cmod sessions start` there.
+2. The released 0.1.34 in the same run, as the control.
+3. A test holds a real thread in a real `open` of a named pipe: that project is refused after its deadline, another project asked beside it answers, and the first one answers once the pipe opens.
+4. The compiled program reads this Mac's catalog: 16 agents and 193 Skills, the same as 0.1.34.
+5. After the release, step 1's checks with no open held, on the installed program: `cmod sessions harnesses` lists claude-code, and a hidden session starts and ends.
 
-A real prompt is not raised, because it would open on Jordan's screen.
+Steps 1 and 2, run on 2026-12-22:
+
+| With the open held | 0.1.34 | The fix |
+| --- | --- | --- |
+| The thread in `openat` | the main thread | the catalog's thread |
+| `cmod roles --cwd` for that project | gave up after 11 s | answered after 5 s |
+| `cmod sessions harnesses` | no answer | `claude-code` |
+| `cmod sessions start` in another project | not reached | started, with its process running |
 
 ## Done when
 
