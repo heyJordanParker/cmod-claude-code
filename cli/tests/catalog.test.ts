@@ -132,19 +132,19 @@ test('the Skills a session kept list with no folder, and one with a file wins ov
   ])
 })
 
-test('each file in a commands folder lists as a Skill, and one only Claude may call says so', () => {
+test('each file in a commands folder lists as a Skill, and one only Claude or only a person may call says so', () => {
   const { root, project } = written({
     'home/.claude/commands/copy.md': '---\ndescription: copies\n---\nCopy.\n',
     'home/.claude/skills/principle/SKILL.md': '---\ndescription: a belief\nuser-invocable: false\n---\nBelieve.\n',
     'project/.git/HEAD': '',
-    'project/.claude/commands/db/reset.md': '---\ndescription: resets\n---\nReset.\n',
+    'project/.claude/commands/db/reset.md': '---\ndescription: resets\ndisable-model-invocation: true\n---\nReset.\n',
   })
 
   expect(personCatalog(refuse).skills).toEqual([
     { name: 'principle', description: 'a belief', folder: { path: join(root, 'home/.claude/skills/principle') }, isUserInvocable: false },
     { name: 'copy', description: 'copies', folder: { path: join(root, 'home/.claude/commands') } },
   ])
-  expect(projectCatalog(project, refuse).skills).toEqual([{ name: 'db:reset', description: 'resets', folder: { path: join(project, '.claude/commands/db') } }])
+  expect(projectCatalog(project, refuse).skills).toEqual([{ name: 'db:reset', description: 'resets', folder: { path: join(project, '.claude/commands/db') }, isAgentInvocable: false }])
 })
 
 function served(folders: () => readonly string[]) {

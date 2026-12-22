@@ -180,16 +180,16 @@ function commandsIn(path: string): Command[] {
 
 function skillAt(path: string, name: string, report: Report): SkillDefinition {
   const text = readFileSync(path, 'utf8')
-  const skill = (description: string | undefined, isUserInvocable: boolean): SkillDefinition => ({ name, description: description ?? '', folder: { path: dirname(path) }, ...(isUserInvocable ? {} : { isUserInvocable }) })
+  const skill = (description: string | undefined, isUserInvocable: boolean, isAgentInvocable: boolean): SkillDefinition => ({ name, description: description ?? '', folder: { path: dirname(path) }, ...(isUserInvocable ? {} : { isUserInvocable }), ...(isAgentInvocable ? {} : { isAgentInvocable }) })
   try {
     const { data, description } = readMetadata(text, { type: 'frontmatter' }, bunYaml)
-    return skill(description, data['user-invocable'] !== false)
+    return skill(description, data['user-invocable'] !== false, data['disable-model-invocation'] !== true)
   } catch (error) {
     if (!(error instanceof MetadataError)) throw error
     report(new Error(`${path} lists with the description on its own line: ${error.message}`))
     const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? ''
     const lineOf = (key: string) => textOf(new RegExp(`^${key}:(.*)$`, 'm').exec(head)?.[1])
-    return skill(lineOf('description'), lineOf('user-invocable') !== 'false')
+    return skill(lineOf('description'), lineOf('user-invocable') !== 'false', lineOf('disable-model-invocation') !== 'true')
   }
 }
 

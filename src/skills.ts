@@ -2,7 +2,7 @@ import { fs, messageOf, sessions, type Mod } from '../node_modules/@cmodjs/core/
 import { engineOf } from '../node_modules/@cmodjs/core/runtime/engine.js'
 import { readJson } from './store.js'
 
-type KeptSkill = { readonly name: string; readonly description: string; readonly isUserInvocable?: false }
+type KeptSkill = { readonly name: string; readonly description: string; readonly isUserInvocable?: false; readonly isAgentInvocable?: false }
 
 export type KeptSkills = { readonly version: string; readonly readAt: number; readonly skills: readonly KeptSkill[] }
 
@@ -17,7 +17,8 @@ export function keepSkills(mod: Mod<object>): void {
   const read = async () => {
     const { claude } = engineOf(mod)
     const path = `${mod.cacheFolder}/skills.json`
-    const version = await claude.session.version()
+    const plugin = (await readJson(`${claude.plugin.root}/.claude-plugin/plugin.json`)) as { readonly version?: string } | undefined
+    const version = `${await claude.session.version()} ${plugin?.version ?? ''}`.trim()
     const kept = (await readJson(path)) as KeptSkills | undefined
     if (kept?.version === version && Date.now() - kept.readAt < dayMs) return
     const [{ context }, commands] = await Promise.all([claude.session.usage({ breakdown: 'summary' }), claude.command.list()])
@@ -29,7 +30,7 @@ export function keepSkills(mod: Mod<object>): void {
         const command = listed.get(name)
         return command === undefined ? { name, description: '', isUserInvocable: false as const } : { name, description: command.description }
       }),
-      ...commands.filter(({ name, source }) => source === 'builtin' && personOnly.has(name) && !called.some((each) => each.name === name)).map(({ name, description }) => ({ name, description })),
+      ...commands.filter(({ name, source }) => source === 'builtin' && personOnly.has(name) && !called.some((each) => each.name === name)).map(({ name, description }) => ({ name, description, isAgentInvocable: false as const })),
     ]
     await fs.write(path, JSON.stringify({ version, readAt: Date.now(), skills } satisfies KeptSkills))
   }
