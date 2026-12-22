@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.31]
+
+### Fixed
+- `cmod sessions export` leaves a session's built-in subagent transcripts out, and `--all` still takes every file. Its summarized history and tool results stay, so the export still reads whole.
+
 ## [0.1.30]
 
 ### Fixed
