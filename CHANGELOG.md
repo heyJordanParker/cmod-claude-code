@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.46]
+
 ### Fixed
 
 - A run of calls stays folded to one line when it posts to the Board, with the newest card of each post under it. Since 0.1.29 one post opened every call of its run. ctrl+o still shows every call.
