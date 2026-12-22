@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
+import { BelowPrompt, Prompt } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
@@ -67,7 +67,7 @@ test('the line names the problem oneclaude reports while the pool answers nothin
   expect((await tested.lines(BelowPrompt)).join('\n')).toContain('oneclaude: pool unreachable')
 })
 
-test('the closed line reads the pool once for every change oneclaude tells within 30 s, and opening Accounts reads it at once', async () => {
+test('while a turn runs, the closed line reads the pool once for every change oneclaude tells within 30 s, and opening Accounts reads it at once', async () => {
   const view: { current: PoolView } = { current: { reading: { status, blocks: {} }, problem: null } }
   const tested = withPool(view)
   const waiting: (() => void)[] = []
@@ -78,6 +78,7 @@ test('the closed line reads the pool once for every change oneclaude tells withi
   }
   await tested.start()
   await tested.settle()
+  await tested.add({ type: Prompt, text: 'Go' })
   const line = async () => (await tested.lines(BelowPrompt)).join('\n')
   const told = async (used: number) => {
     view.current = { reading: { status: { ...status, pool: { ...status.pool, used } }, blocks: {} }, problem: null }
@@ -99,6 +100,46 @@ test('the closed line reads the pool once for every change oneclaude tells withi
   await accounts(tested)
   for (let turn = 0; turn < 20 && !(await line()).includes('80%'); turn += 1) await tested.settle()
   expect(await line()).toContain('80%')
+})
+
+test('between turns the line takes every change of a minute in one drawing, and the next turn takes them at once', async () => {
+  const view: { current: PoolView } = { current: { reading: { status, blocks: {} }, problem: null } }
+  const tested = withPool(view)
+  const minutes: (() => unknown)[] = []
+  tested.fakes.clock.every = (ms, run) => {
+    if (ms === 60_000) return minutes.push(run), { cancel: () => undefined }
+    const timer = setInterval(run, ms)
+    return { cancel: () => clearInterval(timer) }
+  }
+  await tested.start()
+  await tested.settle()
+  const line = async () => (await tested.lines(BelowPrompt)).join('\n')
+  const drawnFrom = new Set<unknown>([tested.state.memory.line])
+  const told = async (used: number) => {
+    view.current = { reading: { status: { ...status, pool: { ...status.pool, used } }, blocks: {} }, problem: null }
+    tested.providers[0].tell('Change', { change: 2 })
+    await tested.settle()
+    drawnFrom.add(tested.state.memory.line)
+  }
+
+  await told(0.6)
+  await told(0.9)
+  expect(await line()).toContain('58%')
+  expect(drawnFrom.size).toBe(1)
+
+  for (const run of minutes) await run()
+  for (let turn = 0; turn < 20; turn += 1) {
+    await tested.settle()
+    drawnFrom.add(tested.state.memory.line)
+  }
+  expect(await line()).toContain('90%')
+  expect(drawnFrom.size).toBe(2)
+
+  await told(0.7)
+  expect(await line()).toContain('90%')
+  await tested.add({ type: Prompt, text: 'Go on' })
+  for (let turn = 0; turn < 20 && !(await line()).includes('70%'); turn += 1) await tested.settle()
+  expect(await line()).toContain('70%')
 })
 
 test('/accounts shows the combined usage, every account with its pace and trouble, and the log newest first', async () => {

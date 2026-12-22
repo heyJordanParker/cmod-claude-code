@@ -13,7 +13,7 @@
 - A person sees the session's roles below the prompt (`src/roles/roles.tsx`).
 - A person opens Roles with /roles, and sees every role with its rules, each problem with a role or agent file, and the folders roles live in (`src/roles/roles.tsx`).
 - A person sees the session's recall below the prompt (`src/totalrecall/recall.tsx`).
-- A person sees the pool's usage below the prompt, at most 30 seconds old, and opens Accounts, which is live, with + or /accounts (`src/oneclaude/pool.tsx`).
+- A person sees the pool's usage below the prompt, at most 30 seconds old while a turn runs and a minute old between turns, and opens Accounts, which is live, with + or /accounts (`src/oneclaude/pool.tsx`).
 - A person sees every account's usage, trouble, weekly resets, the Usage table and chart, and the log in Accounts, and retries, resets, signs in, opens the dashboard, and asks Claude to optimize usage there (`src/oneclaude/accounts.tsx`).
 - An agent's Agent call starts a cmod subagent of its session, which a person reads, messages, stops, and converts like any session (`src/subagents.ts`).
 - cmod starts, lists, ends, forks, exports, and imports Claude Code sessions through this mod's program, and a resumed session works from its agent's current file and roles (`cli/src/main.ts`).
