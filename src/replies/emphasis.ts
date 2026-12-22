@@ -11,7 +11,7 @@ export type Node = { readonly type: string; readonly value?: string; readonly ur
 
 export type Look = { readonly bold?: true; readonly italic?: true; readonly underline?: true; readonly strikethrough?: true; readonly dimColor?: true; readonly color?: string; readonly backgroundColor?: string }
 
-export type Segment = { readonly text: string; readonly look: Look; readonly element?: JSX.Element }
+export type Segment = { readonly text: string; readonly look: Look; readonly element?: JSX.Element; readonly isButton?: true }
 
 type Tag = 'ins' | 'del' | 'small'
 
@@ -157,7 +157,7 @@ function buttonOf(label: string, reply: string | undefined, look: Look): Segment
   if (reply === undefined || buttons === undefined || answer !== undefined) return { text: label, look: { ...look, dimColor: true } }
   drawnButtons.add(reply)
   const press = buttons.press
-  return { text: label, look, element: Button({ key: `button:${label}`, label, onPress: () => press(reply, label) }) }
+  return { text: label, look, element: Button({ key: `button:${label}`, label, onPress: () => press(reply, label) }), isButton: true }
 }
 
 function mentionsOf(text: string, look: Look): Segment[] {
@@ -268,7 +268,20 @@ export function asMarkdown(source: string): string {
 }
 
 export function paragraphOf(node: Node, look: Look = {}, inner: Inside = {}): JSX.Element {
-  return Text({ wrap: 'wrap', children: runsOf(segmentsOf(node.children ?? [], look, inner)) })
+  const segments = segmentsOf(node.children ?? [], look, inner)
+  if (!segments.some(({ isButton }) => isButton === true)) return Text({ wrap: 'wrap', children: runsOf(segments) })
+  const pieces: JSX.Element[] = []
+  let text: Segment[] = []
+  for (const segment of segments) {
+    if (segment.isButton !== true) text.push(segment)
+    else {
+      if (text.length > 0) pieces.push(Text({ wrap: 'wrap', children: runsOf(text) }))
+      text = []
+      pieces.push(segment.element as JSX.Element)
+    }
+  }
+  if (text.length > 0) pieces.push(Text({ wrap: 'wrap', children: runsOf(text) }))
+  return Box({ flexDirection: 'row', flexWrap: 'wrap', children: pieces })
 }
 
 const holds = (node: Node, type: string): boolean => node.type === type || (node.children ?? []).some((child) => holds(child, type))
