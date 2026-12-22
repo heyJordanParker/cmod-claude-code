@@ -4,6 +4,15 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.40]
+
+### Changed
+- The line below the prompt shows every role cmod gives the session, the ones its agent's file lists, one badge each. It showed the Roles plugin's own role.
+- /roles shows each role with the tools it denies and asks before, each problem with a role or agent file, and the folders roles live in.
+
+### Removed
+- Switching roles: the press on the role, /role, a command for each role, and shift+tab, which is Claude Code's own mode switch again. An agent's roles are fixed in its file.
+
 ## [0.1.39]
 
 ### Added
