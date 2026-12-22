@@ -21,14 +21,17 @@ Measured in hidden sessions, each a fork of the same session, 20 keys typed into
 
 With each answer held back 3 s more, asking took 0.18 ms and again 418 draws finished first. So a late answer never blocks the draw.
 
-**The other stalls are the Mac, not a draw.** The same runs held 120 to 342 ms in `ui.render AssistantMessage`. 95 real replies drawn in the test kit at load 144 show where that time goes:
+**What Jordan feels, key to screen.** Three sessions ran side by side on the same Mac at the same moment, each a fork of the same session, and took turns at 100 keys. Two runs, the second in the other order:
 
-| | Waited, 95th percentile | Processor time, 95th percentile |
-| --- | --- | --- |
-| A reply's first draw | 240 ms | 23 ms |
-| The same reply again | 77 ms | 6 ms |
+| | Median | 95th percentile | Longest |
+| --- | --- | --- | --- |
+| Without the mod | 88 and 64 ms | 423 and 237 ms | 714 and 384 ms |
+| With 0.1.40, today | 140 and 30 ms | 604 and 306 ms | 1,164 and 531 ms |
+| With this Plan, prototype | 31 and 23 ms | 292 and 284 ms | 577 and 354 ms |
 
-A draw waits about ten times as long as it works, because the Mac's 12 cores had 0% idle time and 105 threads ready to run. Even the line that shows a turn's duration, which draws in 0.04 ms, once held 94 ms. This Plan has no draw to fix: a parsed reply is already kept, since 2026-12-18.
+With this Plan, typing is as fast as without the mod. What is left is the Mac: at load 140 to 205, with 0% idle on 12 cores, a session without the mod also waits 237 to 423 ms on its slowest keys.
+
+That also explains the 120 to 342 ms holds in `ui.render AssistantMessage`. 95 real replies drawn at load 144 waited 240 ms and worked 23 ms at the 95th percentile, and 77 ms and 6 ms when drawn again. This Plan has no draw to fix.
 
 ## cmod-claude-code
 
@@ -89,31 +92,39 @@ None. cmod owns the titles, and this mod draws them.
 
 ## UX changes
 
+A chip stands for a thread, an agent, a channel, or a project, in a reply, a Board post, or a prompt the person types. A channel and a project draw their own name, so only a thread and an agent are asked for.
+
 ```diff
-  An agent's reply names a thread this session has not shown yet:
+  A reply or a typed prompt names a thread or an agent this session never showed:
 -   the chip shows its title at once, if the whole list has loaded
 +   the chip shows its id, then its title when cmod answers
-  A Board post that arrives names a thread, or a chip was shown before:
-    the chip shows its title at once
+  A Board post that arrives:
+    its chips show their titles at once, because the post carries them
+  The session shows a chip again, resumes, or reloads:
+-   after a resume or a reload every chip shows its id until the whole list has loaded
++   the chip shows its title at once, because the session keeps the titles it showed
+  A session resumes for the first time on this version:
++   each thread and agent on screen shows its id once, as in the first case
 ```
 
-cmod answered a title in 63 ms on average on 2026-12-22 in normal use. When a session resumed on the overloaded Mac above, it took 3.5 to 6.4 s.
+An answer took 63 ms on average on 2026-12-22 in normal use, and 3.5 to 6.4 s in a session that resumed at load 117. All chips on screen are asked for at once, so they wait together and not one after another. The measured session had three.
 
 ## Architecture
 
-1. `mod.state.memory.titles` replaces `mod.state.memory.labels`: a map from each record this session has shown to its title, `null` until cmod answers.
-2. `labelOf` in `src/replies/references.ts` reads that map. For a record it lacks, it starts one `describe` and returns at once. The answer writes the title, and the chip redraws.
+1. `mod.state.session.titles` replaces `mod.state.memory.labels`: a map from each record this session has shown to its title. It is saved with the session, so a resume and a reload keep it. `asked` holds the records asked for since the mod started.
+2. `labelOf` in `src/replies/references.ts` answers from that map at once. The first draw of a record since the mod started also starts one `describe`. An answer that differs is written, and the chip redraws, so a title that changed while the session was closed is corrected.
 3. A reply's id in the `th_` form is held under its thread, so all chips of a thread share one title.
 4. `boardPostOf` in `src/replies/mail.ts` also answers the `references` of the event's message. Their titles enter the map before the post is drawn.
-5. `label.changed` writes a title the map holds, and returns for any other.
+5. `label.changed` writes a title only for a record in `asked`, and returns for any other.
 6. Deleted: the `board.labels()` read at start, the `labels` state, `relabel`, `threadOf`, and the `described` set.
 
 ## Verification
 
 1. `bun test tests/replies.test.ts`: a first draw shows the id while the answer is held, and the title after it. A Board post shows its titles in its first draw and asks for none. A changed title of a thread nobody drew writes no state. A renamed thread redraws its chips.
-2. `bun scripts/keystroke-work.ts --keys 20 --runs 1` on the release: no `label.changed` hold over 50 ms, where today shows 8.
+2. `python3 scripts/keystroke-screen.py 100 <ended session> <its folder> <checkout>`, new with this work, runs a session with the mod and one without it side by side, and times each key to the screen.
+3. `bun scripts/keystroke-work.ts --keys 20 --runs 1`: no `label.changed` hold over 50 ms, where today shows 8.
 
 ## Done when
 
-- `cmod log` shows no hold from `label.changed` in 30 minutes of Jordan's normal use.
-- 95 real replies draw again in under 16 ms of processor time each, so no draw of this mod takes a frame.
+- On the release, `keystroke-screen.py` shows a median and a 95th percentile with the mod no more than 50 ms over the session without it, in three runs of 100 keys. 50 ms is the bar this thread opened with.
+- `cmod log` shows no new hold of `label.changed` in 30 minutes of Jordan's normal use.
