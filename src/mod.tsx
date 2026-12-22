@@ -13,7 +13,7 @@ import { follow } from './follow.js'
 import { harnessSession } from './harness.js'
 import { keepSkills } from './skills.js'
 import { subagentsOf } from './subagents.js'
-import { rolesSection } from './roles/roles.js'
+import { rolesOf } from './roles/roles.js'
 import { poolSection } from './oneclaude/pool.js'
 import { recallSection } from './totalrecall/recall.js'
 import { initialState } from './state.js'
@@ -21,9 +21,6 @@ import { initialState } from './state.js'
 export const cmodClaudeCode = defineMod({
   name: 'cmod-claude-code',
   state: initialState,
-  hotkeys: {
-    nextRole: { title: 'Switch to the next role', default: 'shift+tab' },
-  },
 
   setup(mod) {
     mod.use(program({ command: ['cmod-claude-code', 'serve'], singleInstance: true }))
@@ -33,7 +30,7 @@ export const cmodClaudeCode = defineMod({
     contextWidget(mod)
     agentWidget(mod)
     const recall = recallSection(mod)
-    const roles = rolesSection(mod, mod.hotkeys.nextRole)
+    rolesOf(mod)
     messageRows(mod)
     referencesIn(mod)
     emphasis(mod)
@@ -50,7 +47,6 @@ export const cmodClaudeCode = defineMod({
     readCommands()
     sessions.current.onPrompt(readCommands)
     follow(mod, 'totalrecall/Recall', recall)
-    follow(mod, 'roles/Roles', roles)
     follow(mod, 'oneclaude/Pool', pool)
   },
 })

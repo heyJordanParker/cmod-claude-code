@@ -5,6 +5,7 @@ import { cmodClaudeCode } from '../src/mod.js'
 
 test('the row below the prompt reads pool, agent, recall, then role, the order the originals draw in, whichever mod answers first', async () => {
   const tested = testMod(cmodClaudeCode, {
+    sessions: [{ id: 'test-session', roles: [{ name: 'locked', description: '', color: '', instructions: '', permissions: { deny: [], ask: [] }, metadata: {} }] }],
     files: { '/test/home/.claude/agents/lead.md': '---\nname: cto\n---\nYou lead.' },
     providers: [
       {
@@ -12,17 +13,6 @@ test('the row below the prompt reads pool, agent, recall, then role, the order t
         mod: 'totalrecall',
         program: 'totalrecall',
         methods: { state: () => ({ scope: 'local', isBranched: false }) },
-      },
-      {
-        name: 'roles/Roles',
-        mod: 'roles',
-        program: 'claude-roles',
-        methods: {
-          roles: () => ({ roles: [{ name: 'build', description: 'Edits code.', order: 0, facts: [] }], hooks: [], problems: [], folders: [], defaultRole: '' }),
-          current: () => ({ role: 'build', tab: null }),
-          enter: () => undefined,
-          cycle: () => undefined,
-        },
       },
       {
         name: 'oneclaude/Pool',

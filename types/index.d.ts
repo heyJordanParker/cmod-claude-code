@@ -1,17 +1,5 @@
 export type Recall = { readonly scope: 'global' | 'user' | 'project' | 'local'; readonly isBranched: boolean }
 
-export type RolesView = {
-  readonly roles: readonly { readonly name: string; readonly description: string; readonly color?: string; readonly order: number; readonly facts: readonly string[] }[]
-  readonly problems: readonly { readonly source: string; readonly message: string }[]
-  readonly folders: readonly string[]
-  readonly defaultRole: string
-}
-
-export type RolesSession = {
-  readonly role: string | null
-  readonly tab: { readonly title: string; readonly markdown: string } | null
-}
-
 export type Family = 'opus' | 'sonnet' | 'haiku' | 'fable'
 
 export type Pool = {
@@ -138,15 +126,6 @@ declare module 'claude-code' {
         optimizePrompt(): { readonly text: string }
       }
       events: { Change: { readonly change?: number } }
-    }
-    'roles/Roles': {
-      methods: {
-        roles(): RolesView
-        current(): RolesSession
-        enter(role: string): void
-        cycle(): void
-      }
-      events: { Change: Record<never, never> }
     }
     'totalrecall/Recall': {
       methods: { state(): Recall | null }
