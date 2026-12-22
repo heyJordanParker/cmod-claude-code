@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.39]
+
+### Added
+- cmod's agent list marks the agent Claude Code starts in a project when you name none, from the `agent` key of its settings, so an app can show it before the session starts.
+
 ## [0.1.38]
 
 ### Fixed
