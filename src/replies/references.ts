@@ -20,41 +20,9 @@ const unnamedRetryMs = 60_000
 
 const asked = new Map<string, 'asking' | 'heard'>()
 
-const firstDrawMs = 300
-
-const drawEveryMs = 2000
-
-const arrived = { titles: new Map<string, string | null>(), hrefs: new Map<string, string>() }
-
-let isDrawDue = false
-
-// A state write redraws every row of the conversation, so what arrives is written in groups, at the pace k9s redraws a table.
-function drawArrived(mod: Mod<ReferencesState>, wait = firstDrawMs): void {
-  if (isDrawDue || mod !== shownIn) return
-  isDrawDue = true
-  void mod.after(wait, () => {
-    if (mod !== shownIn) return
-    isDrawDue = false
-    if (arrived.titles.size + arrived.hrefs.size === 0) return
-    if (arrived.titles.size > 0) mod.state.session.titles = { ...mod.state.session.titles, ...Object.fromEntries(arrived.titles) }
-    if (arrived.hrefs.size > 0) mod.state.memory.hrefs = { ...mod.state.memory.hrefs, ...Object.fromEntries(arrived.hrefs) }
-    arrived.titles.clear()
-    arrived.hrefs.clear()
-    drawArrived(mod, drawEveryMs)
-  })
-}
-
-function titleOf(mod: Mod<ReferencesState>, key: string): string | null {
-  const drawn = mod.state.session.titles[key] ?? null
-  const newer = arrived.titles.get(key)
-  return newer === undefined ? drawn : newer
-}
-
 function keepTitle(mod: Mod<ReferencesState>, key: string, title: string | null): void {
   asked.set(key, 'heard')
-  if (title === titleOf(mod, key)) return
-  arrived.titles.set(key, title)
-  drawArrived(mod)
+  if (title !== (mod.state.session.titles[key] ?? null)) mod.state.session.titles = { ...mod.state.session.titles, [key]: title }
 }
 
 const titledBy = ({ kind, id }: Pick<Reference, 'kind' | 'id'>): Reference => ({ kind, id: id.startsWith('th_') ? (id.split('-')[0] ?? id) : id })
@@ -88,7 +56,7 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
   if (mod === undefined) return undefined
   const titled = titledBy({ kind, id })
   const key = keyOf(titled)
-  const known = titleOf(mod, key) ?? undefined
+  const known = mod.state.session.titles[key] ?? undefined
   if (asked.has(key)) return known
   asked.set(key, 'asking')
   const asksAgainLater = () =>
@@ -131,14 +99,13 @@ export function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | unde
   const mod = shownIn
   if (mod === undefined || reference.kind === 'agent' || reference.kind === 'person' || reference.kind === 'time') return undefined
   const key = keyOf(reference)
-  const known = mod.state.memory.hrefs[key] ?? arrived.hrefs.get(key)
+  const known = mod.state.memory.hrefs[key]
   if (known !== undefined || linked.has(key)) return known
   linked.add(key)
   void linkOf(reference).then(
     (href) => {
       if (href === undefined || mod !== shownIn) return
-      arrived.hrefs.set(key, href)
-      drawArrived(mod)
+      mod.state.memory.hrefs = { ...mod.state.memory.hrefs, [key]: href }
     },
     (error: unknown) => {
       openers = undefined
@@ -176,9 +143,6 @@ export function referencesIn<State extends ReferencesState>(mod: Mod<State>): vo
   shownIn = held
   asked.clear()
   linked.clear()
-  arrived.titles.clear()
-  arrived.hrefs.clear()
-  isDrawDue = false
   openers = undefined
   onProviders(held, 'cmod/Opener', () => (openers = undefined))
   board.onEvent({ type: 'label.changed' }, ({ payload }) => {
