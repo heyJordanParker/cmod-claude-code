@@ -2,8 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
-    paths-ignore: ['.claude-plugin/marketplace.json']
+    branches: ['release-*']
 
 permissions:
   contents: write
@@ -34,15 +33,9 @@ jobs:
           [ "$package" = "$version" ] || { echo "claude-code/package.json is $package but .claude-plugin/plugin.json is $version"; exit 1; }
           if npm view "@cmodjs/claude-code@$version" version > /dev/null 2>&1; then echo "npm=done" >> "$GITHUB_OUTPUT"; fi
           if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then echo "release=done" >> "$GITHUB_OUTPUT"; fi
-          git fetch --quiet origin main
-          newest=$(git show FETCH_HEAD:.claude-plugin/plugin.json | jq -r .version)
-          if [ "$newest" != "$version" ]; then
-            echo "::notice::main is on version $newest, and npm tags the last version published as latest, so the run for main releases"
-            echo "later=true" >> "$GITHUB_OUTPUT"
-          elif ! git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- .github/workflows; then
-            echo "::notice::main's .github/workflows changed since $GITHUB_SHA, and GitHub refuses this run's token a tag whose workflows differ from main's, so the run for main releases"
-            echo "later=true" >> "$GITHUB_OUTPUT"
-          fi
+          [ "$GITHUB_REF_NAME" = "release-$version" ] || { echo "::error::$GITHUB_REF_NAME holds version $version, and a version is released from release-$version"; exit 1; }
+          newest=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|.*refs/tags/v||' | cat - <(echo "$version") | sort -V | tail -1)
+          [ "$newest" = "$version" ] || { echo "::error::$newest is released already, and releasing $version would move everyone back to it"; exit 1; }
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -72,15 +65,25 @@ jobs:
           bun run --cwd cli test
 
       - name: Release the mod and the cmod-claude-code program on GitHub
-        if: steps.version.outputs.release != 'done' && steps.version.outputs.later != 'true'
+        if: steps.version.outputs.release != 'done'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cmod publish
 
       - name: Publish @cmodjs/claude-code to npm
-        if: steps.version.outputs.npm != 'done' && steps.version.outputs.later != 'true'
+        if: steps.version.outputs.npm != 'done'
         working-directory: claude-code
         run: |
           bun run build
           npm publish --provenance
+
+      - name: List the version on main, where Claude Code reads which one is newest
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --quiet origin main "$GITHUB_REF_NAME"
+          git switch --quiet --detach origin/main
+          git show "origin/$GITHUB_REF_NAME:.claude-plugin/marketplace.json" > .claude-plugin/marketplace.json
+          git diff --quiet || git commit --quiet --all --message "release ${GITHUB_REF_NAME/release-/v}"
+          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }

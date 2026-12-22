@@ -1,7 +1,8 @@
 # Facts
 
 - `main` is the development branch. No CI gates a push, so nothing lands through `land/<thread id>`.
-- `.github/workflows/release.yml` releases each version on its first push to `main`, as rulebook's and cmod's do: `cmod check`, then `cmod publish` when no `v<version>` tag exists, then `npm publish --provenance` of `claude-code/` when npm lacks the version, through npm's trusted publishing. Raising the version in `.claude-plugin/plugin.json` and `claude-code/package.json` together, with a `## [<version>]` section in CHANGELOG.md, releases both, and no one runs `cmod publish` or `npm publish` by hand.
+- `.github/workflows/release.yml` releases a version when `release-<version>` is pushed: `cmod check`, the speed limits, `cmod publish`, `npm publish --provenance` of `claude-code/` through npm's trusted publishing, then `marketplace.json` to `main`. A push to `main` releases nothing.
+- To release: branch `release-<version>` from the last version's tag, and cherry-pick each finished thread's commits, oldest first. Its workflow may differ from `main`'s. Raise the version in `.claude-plugin/plugin.json` and `claude-code/package.json`, with its `## [<version>]` section in CHANGELOG.md, in one commit, and push the branch. Once it is released, cherry-pick that commit to `main`. No one runs `cmod publish` or `npm publish` by hand.
 - `claude-code/` is the `@cmodjs/claude-code` package, the Claude Code binding every mod registers with, laid out as cmod's `core/`: sources in `claude-code/src/`, built beside them by `bun run --cwd claude-code build`, which rewrites each `node_modules/@cmodjs/core/` import to its path in a mod's `node_modules`.
 - `release` is the production branch: the files the published mod ships. Only `cmod publish` in the release workflow writes it.
 - @Module.md holds what this mod does and the precedent it follows.
