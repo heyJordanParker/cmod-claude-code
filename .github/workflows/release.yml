@@ -57,7 +57,7 @@ jobs:
         run: |
           curl -fsSL https://claude.ai/install.sh | bash -s latest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          npm install --global @cmodjs/cli@^24.3.0
+          npm install --global @cmodjs/cli@^32.0.0
 
       - name: Check the mod
         run: |

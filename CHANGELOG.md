@@ -4,6 +4,20 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.34]
+
+### Added
+- `cmod roles` and every agent list show the agents Claude Code reads, such as one in `~/.claude/agents`, and a project's agents list only in that project.
+- Mods can list the hooks and instruction files Claude Code reads, and its Skills for any project.
+
+### Changed
+- cmod-claude-code needs cmod 32.0.0 or later.
+- A session cmod starts as a Claude Code agent keeps Claude Code's own prompt, with the agent's instructions added to it.
+
+### Fixed
+- A stop, a compaction, a reload, and a tool call work in a session while the cmod-claude-code program is stuck or stopped.
+- A session list no longer waits on `ps` on a busy Mac.
+
 ## [0.1.33]
 
 ### Fixed
