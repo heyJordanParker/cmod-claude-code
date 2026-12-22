@@ -1,11 +1,11 @@
-import { board, describe, messageOf, open, references, type BoardReference, type Mod, type Reference } from '../../node_modules/@cmodjs/core/mod.js'
+import { board, describe, messageOf, open, references, timeLabel, type BoardReference, type Mod, type Reference, type Timer } from '../../node_modules/@cmodjs/core/mod.js'
 import { fallbackOf } from '../../node_modules/@cmodjs/core/references.js'
 import { Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
-import type { Look, Segment } from './emphasis.js'
+import type { Look, Press, Segment } from './emphasis.js'
 
-export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>> }; readonly session: { titles: Readonly<Record<string, string | null>> } }
+export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>>; clockTimes: Readonly<Record<string, boolean>>; timesDrawnAt: number }; readonly session: { titles: Readonly<Record<string, string | null>> } }
 
-export const referencesMemory: ReferencesState['memory'] = { hrefs: {} }
+export const referencesMemory: ReferencesState['memory'] = { hrefs: {}, clockTimes: {}, timesDrawnAt: 0 }
 
 export const referencesSession: ReferencesState['session'] = { titles: {} }
 
@@ -32,24 +32,74 @@ export function keepTitles(named: readonly Pick<BoardReference, 'kind' | 'id' | 
   for (const { kind, id, label } of named) if ((kind === 'thread' || kind === 'agent')) keepTitle(mod, keyOf(titledBy({ kind, id })), label)
 }
 
-const dayMs = 86_400_000
+const minuteMs = 60_000
 
-const dayOf = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()
+const hourMs = 60 * minuteMs
 
-export function timeLabel(iso: string, now: Date): string {
-  const at = new Date(iso)
-  if (Number.isNaN(at.getTime())) return iso
-  const clock = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  const days = Math.round((dayOf(at) - dayOf(now)) / dayMs)
-  if (days === 0) return `today ${clock}`
-  if (days === -1) return `yesterday ${clock}`
-  if (days === 1) return `tomorrow ${clock}`
-  const day = at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) }).replace(',', '')
-  return `${day} ${clock}`
+const dayMs = 24 * hourMs
+
+const monthMs = 30 * dayMs
+
+const drawnTimes = new Set<string>()
+
+let redraw: { readonly at: number; readonly timer: Timer } | undefined
+
+function relativeChangesAt(at: number, now: number): number | undefined {
+  const apart = Math.abs(at - now)
+  if (apart >= monthMs) return at > now ? at - monthMs + 1 : undefined
+  if (apart < minuteMs) return at + minuteMs
+  const unit = apart < hourMs ? minuteMs : apart < dayMs ? hourMs : dayMs
+  const count = Math.floor(apart / unit)
+  return at > now ? at - count * unit + 1 : at + (count + 1) * unit
+}
+
+function clockChangesAt(at: number, now: number): number | undefined {
+  if (at <= now - monthMs) return undefined
+  const midnight = new Date(now)
+  return midnight.setHours(24, 0, 0, 0)
+}
+
+// Each redraw draws every row of the conversation, so one timer serves every chip, set to the end of the minute the next label changes in.
+function redrawTimes(mod: Mod<ReferencesState>): void {
+  const now = Date.now()
+  let next = now + dayMs
+  for (const id of drawnTimes) {
+    const changes = (mod.state.memory.clockTimes[id] === true ? clockChangesAt : relativeChangesAt)(Date.parse(id), now)
+    if (changes === undefined) drawnTimes.delete(id)
+    else next = Math.min(next, changes)
+  }
+  if (drawnTimes.size === 0) return
+  const at = Math.ceil(next / minuteMs) * minuteMs
+  if (redraw !== undefined && redraw.at <= at && redraw.at > now) return
+  redraw?.timer.stop()
+  redraw = {
+    at,
+    timer: mod.after(at - now, () => {
+      redraw = undefined
+      mod.state.memory.timesDrawnAt = Date.now()
+      redrawTimes(mod)
+    }),
+  }
+}
+
+function timeChip(id: string): { readonly label: string; readonly press?: Press } {
+  const mod = shownIn
+  if (mod === undefined) return { label: timeLabel(id) }
+  void mod.state.memory.timesDrawnAt
+  const isClock = mod.state.memory.clockTimes[id] === true
+  if (!drawnTimes.has(id)) {
+    drawnTimes.add(id)
+    redrawTimes(mod)
+  }
+  const onPress = () => {
+    mod.state.memory.clockTimes = { ...mod.state.memory.clockTimes, [id]: !isClock }
+    drawnTimes.add(id)
+    redrawTimes(mod)
+  }
+  return { label: timeLabel(id, { format: isClock ? 'clock' : 'relative' }), press: { key: `time:${id}`, onPress } }
 }
 
 function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefined {
-  if (kind === 'time') return timeLabel(id, new Date())
   if (kind === 'person') return id
   const mod = shownIn
   if (mod === undefined) return undefined
@@ -93,6 +143,10 @@ export function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | unde
 }
 
 function chipOf(reference: Reference, look: Look, chipLook: Look): Segment {
+  if (reference.kind === 'time') {
+    const { label, press } = timeChip(reference.id)
+    return { text: ` ${label} `, look: { ...look, ...chipLook }, ...(press === undefined ? {} : { press }) }
+  }
   const chip = { text: ` ${labelOf(reference) ?? reference.id} `, look: { ...look, ...chipLook } }
   const href = hrefOf({ kind: reference.kind, id: reference.id })
   return href === undefined ? chip : { ...chip, element: Link({ href, children: Text({ ...chip.look, children: chip.text }) }) }
@@ -119,6 +173,9 @@ export function referencesIn<State extends ReferencesState>(mod: Mod<State>): vo
   const held = mod as unknown as Mod<ReferencesState>
   shownIn = held
   asked.clear()
+  drawnTimes.clear()
+  redraw?.timer.stop()
+  redraw = undefined
   board.onEvent({ type: 'label.changed' }, ({ payload }) => {
     const { kind, id, label } = payload as Pick<Reference, 'kind' | 'id'> & { readonly label: string | null }
     const key = keyOf({ kind, id })

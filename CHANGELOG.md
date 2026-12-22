@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- A time in a reply, a Board post, or your prompt reads relative to now, such as "5m ago" or "in 2h", as it does in every cmod app. It stays true while it is on screen, up to a minute late. A press shows its clock time, always in 24 hours, and the next press shows the relative time again.
+- Accounts writes each time as every cmod app does.
+
 ## [0.1.48]
 
 ### Fixed
