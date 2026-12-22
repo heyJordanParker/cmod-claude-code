@@ -115,6 +115,10 @@ export type PoolView = { readonly reading: Reading | null; readonly problem: Pro
 export type PanelPage = 'dashboard' | 'sign-in'
 
 declare module 'claude-code' {
+  interface AgentSettings {
+    readonly icon?: string
+  }
+
   interface CmodInterfaces {
     'oneclaude/Pool': {
       methods: {

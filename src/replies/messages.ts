@@ -1,4 +1,4 @@
-import { fs, Prompt, sessions, type BoardAttachment, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
+import { fs, Prompt, sessions, type BoardAttachment, type Mod, type Session } from '../../node_modules/@cmodjs/core/mod.js'
 import { cmodPluginName } from '../../node_modules/@cmodjs/core/runtime/dependencies.js'
 import { mailLineOf } from '../../node_modules/@cmodjs/core/records.js'
 import { boardPostOf, subjectOf } from './mail.js'
@@ -10,7 +10,7 @@ import { attachmentElement, loadAttachment, type AttachmentsState } from './atta
 import { runsOf } from './emphasis.js'
 import { iconNamed } from './icons.js'
 import { hasReference, referencesOf } from './references.js'
-import { configRootOf, storeOf } from '../store.js'
+import { storeOf } from '../store.js'
 
 export type ModLook = { readonly icon?: string; readonly color?: string }
 
@@ -58,10 +58,15 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
     reading ??= sessions
       .list({ running: true, everyProject: true })
       .then(async (listed) => {
-        const configRoot = await configRootOf(mod)
-        const found: Record<string, Sender> = {}
-        for (const session of listed) if (session.title !== '') found[session.title] = { status: 'known', look: (await agentLook(configRoot, session)) ?? null }
-        settle(found)
+        const looks = new Map<string, Promise<AgentLook | undefined>>()
+        const lookOf = (session: Session) => {
+          const key = JSON.stringify([session.agentType, session.color, session.project])
+          const look = looks.get(key) ?? agentLook(session)
+          looks.set(key, look)
+          return look
+        }
+        const titled = listed.filter(({ title }) => title !== '')
+        settle(Object.fromEntries(await Promise.all(titled.map(async (session) => [session.title, { status: 'known', look: (await lookOf(session)) ?? null }] as const))))
       })
       .catch((error: unknown) => {
         settle({})

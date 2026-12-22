@@ -15,6 +15,12 @@
     "types"
   ],
   "cmod": {
-    "program": "cmod-claude-code"
+    "program": "cmod-claude-code",
+    "agentSettings": {
+      "icon": {
+        "type": "string",
+        "description": "The icon the agent's badge shows: a name such as crown, or one character"
+      }
+    }
   }
 }
