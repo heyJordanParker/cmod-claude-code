@@ -41,7 +41,7 @@ No line is added. This one gets what it lacked:
 
 ### Precedent
 
-Docker's runtimes, as `Precedent.md` records for the harness adapter. `docker compose up` compares a container's recorded configuration with the file, recreates the container when they differ, and leaves it alone when they match.
+Docker, as `Precedent.md` records for the harness adapter. dockerd keeps the container's configuration and hands it whole to `runc` on every start, and `runc` keeps no copy of its own that outlives it. cmod holds the agent file and the roles, and this program hands them to Claude Code on every launch. Claude Code's recorded prompt is the second copy, so it goes.
 
 ### API changes
 
@@ -49,7 +49,7 @@ None.
 
 ### Depends on
 
-Claude Code 2.1.257 or later, for `--system-prompt-snapshot`. Jordan's Mac runs 2.1.355. The record is the transcript row whose attachment type is `prompt_snapshot`, which Claude Code's docs do not describe.
+Claude Code 2.1.257 or later, for `--system-prompt-snapshot`, which its docs describe. Jordan's Mac runs 2.1.355. It depends on no other thread, and ships alone.
 
 ## Overlaps
 
@@ -61,30 +61,50 @@ None.
 
 ## Architecture
 
-1. **One Precedent?** Yes, Docker, whose compose compares the recorded configuration with the wanted one.
+1. **One Precedent?** Yes, Docker.
 2. **Does it still hold for the whole system?** Yes. The program still only starts what cmod asks it to start.
-3. **What does the work need from first principles?** The instructions cmod gives, and the ones Claude Code recorded. Each is stored once already, and whether the record is outdated is worked out from both.
-4. **Does today's Architecture support that?** Yes. The program holds the launch and reads the transcript.
+3. **What does the work need from first principles?** One copy of the instructions. cmod holds it.
+4. **Does today's Architecture support that?** The launch does. Claude Code's record works against it, so it is turned off.
 
-`isPromptOutdated` in `cli/src/cmod/harness/claude-code.ts` finds the newest recorded prompt in the transcript, with `TranscriptRows` of th_q5awvjdq37pw, and asks whether it holds the instructions this launch gives. `launch` adds `--system-prompt-snapshot off` only when it does not.
+`launch` in `cli/src/cmod/harness/claude-code.ts` will pass `--system-prompt-snapshot off` on every start and every resume:
 
-| The transcript's newest record | The resume |
-| --- | --- |
-| holds the launch's instructions | keeps the record, and its cache |
-| lacks them, because the file or a role changed | builds the prompt again, on this resume and each later one until a compaction records it |
-| is missing, or has a shape this program does not know | builds the prompt again |
-| any, and the launch gives no instructions | keeps the record |
+```diff lang="ts" title="cli/src/cmod/harness/claude-code.ts"
+     ...(intent.instructions === undefined ? [] : ['--append-system-prompt', intent.instructions]),
++    '--system-prompt-snapshot', 'off',
+```
 
-Building it again on every resume is simpler and costs more. In a fork resumed both ways, `off` sent the 60,191 tokens of the conversation again as new cache once, and dropped its earlier thinking. After that request the cache held in both. A resume with no change should pay nothing.
+It stands before the caller's own arguments, so `cmod sessions start -- --system-prompt-snapshot on` still wins.
 
-The check reads back from the end of the transcript in 1 MB windows, and stops at the first record.
+Nothing reads the transcript, compares two prompts, or decides anything. Added, changed, and removed lines all reach the agent, because the prompt is always the one the launch gives.
+
+What it costs, measured on Claude Code 2.1.355 with Haiku, each row one resume of a session of about 62,000 tokens:
+
+| The resume | Read from cache | Sent as new |
+| --- | --- | --- |
+| no change, `off` before and now | 62,097 | 2,122 |
+| no change, record on, as today | 59,629 | 2,617 |
+| no change to the instructions, a commit and a new file in the repository | 61,569 | 2,113 |
+| an instruction added or changed | 11,413 | 57,047 |
+| the first `off` resume of a session that had a record | 0 | 64,265 |
+| the resume after that one, no change | 64,265 | 2,280 |
+
+So a resume with no change costs what it costs today, and a change is paid once, on the resume that brings it. Each session that runs today pays once more, on its first resume after the release.
+
+Resumes are common enough for this to matter: 299 in the last 24 hours on this Mac, in 78 sessions, and 148 of them came within an hour of the session's last answer, while its cache still held.
+
+A Claude Code update that changes its own prompt also costs one full send per session, where the record hides it until the next compaction. The session then runs on the prompt its version was built with.
+
+Revision 1 kept the record and turned it off only when it lacked the new instructions. That paid the full cost on every resume until a compaction, missed a removed rule, and read a transcript row Claude Code does not document.
 
 ## Verification
 
-- `bun test tests/agent-launch.test.ts` in `cli/`: a changed file gives the new instructions and `off`, an unchanged one gives no flag, and a transcript with no record gives `off`.
-- Three scratch sessions on this Mac: one started with the word PLUM. Resumed with FIG and the record on, it answered PLUM. Resumed with FIG and `off`, it answered FIG.
-- This orchestrator's own transcript shows both states: its record of 10:18Z lacks the Orchestrator role, and the one after its compaction at 13:24Z holds it.
+- `bun test tests/agent-launch.test.ts` in `cli/`: a start and a resume both carry `--system-prompt-snapshot off` and the instructions given, and a caller's own flag comes after it.
+- Scratch sessions on this Mac. Each asked for a door code its instructions name:
+  - added on a resume: it answered 4417
+  - removed on a resume, and never named in the conversation: it answered NONE
+  - given on a resume with the record on, as today: it did not know the code
+- The table above, from the `usage` of each answer in the transcripts.
 
 ## Done when
 
-On the release, a session is started on an agent file, the file's Facts change, the session is ended and resumed with `cmod sessions`, and it answers the new Fact with no compaction. Resumed once more with no change, its command line has no `--system-prompt-snapshot`.
+On the release, a session is started with `cmod sessions` on an agent file. The file's Facts change, the session is ended and resumed, and it answers the new Fact with no compaction. A Fact is removed, the session is ended and resumed, and it no longer has it. Resumed once more with no change, its first answer reads the conversation from the cache.
