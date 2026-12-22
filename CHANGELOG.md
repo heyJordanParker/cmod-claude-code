@@ -4,6 +4,17 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.51]
+
+### Changed
+
+- Between turns, the usage line below the prompt redraws once a minute, in one step. Each redraw draws the whole conversation again, and one change cost about five. A prompt brings the line up to date at once.
+
+### Fixed
+
+- Thread titles no longer fill the file every session's values are kept in. Each session kept its own copy, and at 4 MiB Claude Code refuses every new value. Each start deletes 25 of the kept copies.
+- Titles and links that arrive together redraw the conversation once, in place of three times for each thread.
+
 ## [0.1.50]
 
 ### Fixed
