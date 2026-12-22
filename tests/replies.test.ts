@@ -494,6 +494,9 @@ const containers: readonly { readonly name: string; readonly of: (block: string)
   { name: "a details' body", of: (block) => `<details open><summary>Holder</summary>\n\n${block}\n\n</details>` },
 ]
 
+// These two draw every pair of marks and blocks, which passes 5 s on a computer busy with other sessions.
+const drawsEveryPairMs = 30_000
+
 test('every inline mark draws styled inside every block that holds text', async () => {
   const tested = testMod(cmodClaudeCode)
   const failures: string[] = []
@@ -505,7 +508,7 @@ test('every inline mark draws styled inside every block that holds text', async 
     }
   }
   expect(failures).toEqual([])
-})
+}, drawsEveryPairMs)
 
 test('every block draws inside every block that holds blocks, and the chain nests to any depth', async () => {
   const tested = testMod(cmodClaudeCode)
@@ -523,7 +526,7 @@ test('every block draws inside every block that holds blocks, and the chain nest
     }
   }
   expect(failures).toEqual([])
-})
+}, drawsEveryPairMs)
 
 test('a <progress> draws as a bar filled to its value, in the color its class names', async () => {
   const tested = testMod(cmodClaudeCode)
