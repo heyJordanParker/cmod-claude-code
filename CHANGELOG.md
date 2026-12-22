@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.48]
+
 ### Fixed
 
 - A thread a reply names shows its whole first line in words. One that started with a person's tag used to show the tag's id, two stars, and half a sentence.
