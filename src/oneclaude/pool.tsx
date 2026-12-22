@@ -8,6 +8,11 @@ import { barsOf, FRAME_MS, glide, LINE, type Shown } from './status.js'
 
 const MINUTE_MS = 60_000
 
+// oneclaude tells a change every few seconds while agents work, and each one
+// read costs every session a request and a drawing. A closed line reads one
+// at most this often. An open Accounts reads each.
+const LINE_READ_MS = 30_000
+
 export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'oneclaude/Pool'> {
   let actions: { readonly toggle: () => Promise<void>; readonly showTrouble: (key: string) => Promise<void> } | undefined
   mod.widgets.add({
@@ -73,6 +78,7 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
         animate()
       }
       await view.toggle({ focus: true })
+      if (view.isOpen) refresh()
       if (mod.state.memory.isOpen !== view.isOpen) mod.state.memory.isOpen = view.isOpen
     }
     const showTrouble = async (key: string): Promise<void> => {
@@ -83,12 +89,26 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
     mod.state.memory.poolView ??= mod.state.global.poolView
     if (mod.state.memory.poolView === null) mod.state.memory.line = { kind: 'waiting', problem: null }
     else showLine()
-    const listening = pool.onChange(() => status.refresh())
+    let readAt = Date.now()
+    let due: Timer | undefined
+    const refresh = (): void => {
+      due?.stop()
+      due = undefined
+      readAt = Date.now()
+      status.refresh()
+    }
+    const changed = (): void => {
+      const wait = view.isOpen ? 0 : readAt + LINE_READ_MS - Date.now()
+      if (wait <= 0) refresh()
+      else due ??= mod.after(wait, refresh)
+    }
+    const listening = pool.onChange(changed)
     const command = commands.onRun({ name: 'accounts' }, () => void toggle())
     const minute = mod.every(MINUTE_MS, showLine)
     status.refresh()
     return () => {
       status.stop()
+      due?.stop()
       settle()
       minute.stop()
       command.remove()

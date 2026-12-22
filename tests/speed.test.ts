@@ -76,6 +76,9 @@ async function heldMs(tested: Tested, run: (tested: Tested, turn: number) => Pro
   return Math.min(...measured)
 }
 
+// 0.1% of a core.
+const IDLE_MS = 30
+
 const operations: Readonly<Record<string, (tested: Tested, turn: number) => Promise<unknown>>> = {
   'a long reply draws': (tested, turn) => drawn(tested, `${reply}\n${turn}`),
   'a long reply draws again': (tested) => drawn(tested, reply),
@@ -89,6 +92,13 @@ const operations: Readonly<Record<string, (tested: Tested, turn: number) => Prom
   'a tool call answers': (tested) => asked(tested, 'callTool', { name: 'Bash' }, { command: 'ls' }),
   'a stop is answered': (tested) => Promise.resolve(asked(tested, 'abort')).catch(() => undefined),
   'a subagent starts': (tested) => tested.raise.beforeToolCall({ name: 'Agent', input: { description: 'Map the auth code', prompt: 'Map it.', run_in_background: true } }),
+  '30 s of an idle session, with a pool change every 3 s,': async (tested) => {
+    for (let change = 0; change < 10; change += 1) {
+      tested.providers[0]?.tell('Change', { change })
+      await tested.settle()
+    }
+    await tested.lines(BelowPrompt)
+  },
   'Accounts opens': async (tested) => {
     await claudeCodeOf(tested).fire('command.run', { command: 'accounts', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
     await tested.settle()
@@ -96,9 +106,10 @@ const operations: Readonly<Record<string, (tested: Tested, turn: number) => Prom
 }
 
 for (const [operation, run] of Object.entries(operations)) {
-  test(`${operation} in at most ${HELD_MS} ms`, async () => {
+  const limit = operation.includes('idle') ? IDLE_MS : HELD_MS
+  test(`${operation} in at most ${limit} ms`, async () => {
     const ms = await heldMs(await started(), run)
     console.log(`${operation}: ${ms.toFixed(1)} ms`)
-    expect(ms).toBeLessThan(HELD_MS)
+    expect(ms).toBeLessThan(limit)
   }, 60_000)
 }

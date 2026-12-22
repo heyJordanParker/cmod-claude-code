@@ -67,16 +67,38 @@ test('the line names the problem oneclaude reports while the pool answers nothin
   expect((await tested.lines(BelowPrompt)).join('\n')).toContain('oneclaude: pool unreachable')
 })
 
-test('the line follows each Change oneclaude tells', async () => {
+test('the closed line reads the pool once for every change oneclaude tells within 30 s, and opening Accounts reads it at once', async () => {
   const view: { current: PoolView } = { current: { reading: { status, blocks: {} }, problem: null } }
   const tested = withPool(view)
+  const waiting: (() => void)[] = []
+  tested.fakes.clock.after = (ms, run) => {
+    if (ms > 20_000 && ms < 30_000) return waiting.push(run), { cancel: () => undefined }
+    const timer = setTimeout(run, ms)
+    return { cancel: () => clearTimeout(timer) }
+  }
   await tested.start()
   await tested.settle()
-  view.current = { reading: { status: { ...status, pool: { ...status.pool, used: 0.7 } }, blocks: {} }, problem: null }
-  tested.providers[0].tell('Change', { change: 2 })
-  await tested.settle()
+  const line = async () => (await tested.lines(BelowPrompt)).join('\n')
+  const told = async (used: number) => {
+    view.current = { reading: { status: { ...status, pool: { ...status.pool, used } }, blocks: {} }, problem: null }
+    tested.providers[0].tell('Change', { change: 2 })
+    await tested.settle()
+  }
 
-  expect((await tested.lines(BelowPrompt)).join('\n')).toContain('70%')
+  await told(0.6)
+  await told(0.7)
+  expect(await line()).toContain('58%')
+  expect(waiting).toHaveLength(1)
+
+  waiting[0]?.()
+  await tested.settle()
+  expect(await line()).toContain('70%')
+
+  await told(0.8)
+  expect(await line()).toContain('70%')
+  await accounts(tested)
+  for (let turn = 0; turn < 20 && !(await line()).includes('80%'); turn += 1) await tested.settle()
+  expect(await line()).toContain('80%')
 })
 
 test('/accounts shows the combined usage, every account with its pace and trouble, and the log newest first', async () => {
