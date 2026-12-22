@@ -6,6 +6,7 @@
 - `release` is the production branch: the files the published mod ships. Only `cmod publish` in the release workflow writes it.
 - @Module.md holds what this mod does and the precedent it follows.
 - @Capabilities.md lists what this mod lets a person do.
+- @Precedent.md names the systems this mod copies.
 - Each functional mod keeps its work and provides one interface: `totalrecall/Recall` and `oneclaude/Pool`, typed in `types/index.d.ts` as their owners agreed on the Board in thread 56c6c91c-6d90-4063-b877-412321ed01a3-1. `follow` in `src/follow.ts` turns a section on while `providers(name)` lists this computer's provider, and off when `cmod/Providers` tells it left, so a mod that is off or not installed shows nothing.
 - A provider client reserves `mod`, `program`, `session`, and `device` as identity fields (`providerClient` in `@cmodjs/core` `runtime/interfaces.js`), so no interface method may take one of those names.
 - The plugin is named cmod-claude-code, Jordan's name for it. `claude plugin validate --strict` warns that the name reads as one of Anthropic's own, and Claude Code still installs it.
