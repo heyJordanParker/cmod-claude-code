@@ -4,6 +4,19 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.36]
+
+### Added
+- cmod's Skill list holds the Skills Claude Code bundles, such as /loop and /verify, the ones of your Claude account, such as /pdf, and each file in a `commands` folder, so the web app's / list shows them.
+- Each Skill only Claude may call says so, so an app can leave it out of what you type.
+- A subagent's cost counts to the turn that started it.
+
+### Changed
+- cmod-claude-code needs cmod 33.1.0 or later.
+
+### Fixed
+- A Skill whose description holds a colon lists with its description.
+
 ## [0.1.35]
 
 ### Fixed

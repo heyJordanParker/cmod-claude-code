@@ -379,7 +379,7 @@ function readAgentSettings(declared) {
   }
   return { agentSettings: declared };
 }
-var coreVersion = "32.0.0";
+var coreVersion = "33.1.0";
 var oldestCmodVersion = "20.13.0";
 function hotkeyCommand(mod, hotkey) {
   return `${mod}--${hotkey}`;
@@ -552,13 +552,15 @@ function mailLineOf(text) {
   const sender = posted !== undefined ? ` from ${posted.sender} in #${posted.channel}` : from === undefined ? "" : ` from ${title === undefined ? from.slice(0, 8) : `${title} (${from.slice(0, 8)})`}`;
   return `Message ${id}${sender}${subject === "" ? "" : `: ${subject}`}`;
 }
-function boardPostOf(body) {
+function boardEventOf(body) {
   const opening = /^\s*<board-event>/.exec(body)?.[0];
   const end = body.lastIndexOf("</board-event>");
   if (opening === undefined || end < opening.length)
     return;
-  const event = body.slice(opening.length, end);
-  const parsed = JSON.parse(event);
+  return JSON.parse(body.slice(opening.length, end));
+}
+function boardPostOf(body) {
+  const parsed = boardEventOf(body);
   if (!isObject(parsed) || parsed["type"] !== "message.posted" || !isObject(parsed["message"]))
     return;
   const { channel, text, author } = parsed["message"];
@@ -3580,6 +3582,8 @@ function createSessionsClient({ name, claude, report, hearChanges, hookOn, route
           throw new Error(`${name}: session ${id()} cannot send as itself to itself.`);
         if (message.as === Session && current.id === "")
           throw new Error(`${name}: as: Session sends from the session the code runs in, and a cmod run script runs in none.`);
+        if (message.task !== undefined && isHere())
+          throw new Error(`${name}: send takes task only for a message to another session, and ${id()} is this one.`);
         if (isHere()) {
           await sendHere(message);
           return { state: "delivered" };
@@ -4053,6 +4057,53 @@ var rpcCodes = {
   conflict: -32095,
   cancelled: -32800
 };
+
+// node_modules/@cmodjs/core/references.js
+var written = /@\[person(?:\+([^\]\s]+))?\]|(?<!\w)#(?:channel:(\w[\w-]*(?:\/\w[\w-]*)*)|project:(\w[\w-]*(?:\.\w[\w-]*)*\/\w[\w-]*(?:\.\w[\w-]*)*)|([0-9a-f]{8}(?:-[0-9a-z]+)+)|(th_[0-9a-z]{12}(?:-[0-9a-z]+)?)(?!\w)|time:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)(?!\w))/g;
+var labelLength = 80;
+var threadLabel = (text) => firstLine(text).slice(0, labelLength);
+var isTime = (id) => {
+  const at = new Date(id);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 16) === id.slice(0, 16);
+};
+function references(text) {
+  return [...text.matchAll(written)].flatMap((match) => {
+    const [whole, agent, channel, project, thread, board, time] = match;
+    const start = match.index;
+    const end = start + whole.length;
+    if (agent !== undefined)
+      return [{ kind: "agent", id: agent, start, end }];
+    if (channel !== undefined)
+      return [{ kind: "channel", id: channel, start, end }];
+    if (project !== undefined)
+      return [{ kind: "project", id: project, start, end }];
+    if (time !== undefined)
+      return isTime(time) ? [{ kind: "time", id: time, start, end }] : [];
+    const post = thread ?? board;
+    return [post === undefined ? { kind: "person", id: "person", start, end } : { kind: "thread", id: post, start, end }];
+  });
+}
+var fallbackOf = (reference) => reference.kind === "agent" ? reference.id.slice(0, 8) : reference.id;
+async function labelOf(reference) {
+  if (reference.kind === "agent")
+    return (await bound().sessions.get(reference.id)).title;
+  if (reference.kind === "thread")
+    return threadLabel((await bound().board.thread(reference.id)).message.text);
+  return reference.id;
+}
+function describe(found) {
+  return Promise.all(found.map(async (reference) => await labelOf(reference).catch((error) => error instanceof Error ? "" : Promise.reject(error)) || fallbackOf(reference)));
+}
+async function open(reference) {
+  for (const provider of await bound().providers("cmod/Opener")) {
+    if (!(await provider.kinds()).includes(reference.kind))
+      continue;
+    const opened = await provider.open(reference);
+    if (opened !== null)
+      return opened;
+  }
+  return;
+}
 
 // node_modules/@cmodjs/core/runtime/interfaces.js
 var sessionsInterface = "cmod/Sessions";
@@ -5766,14 +5817,14 @@ ${at.toISOString().slice(0, 16)}`;
       return;
     }
   };
-  const fail = ({ id, message, error, description = error === undefined || describe(error) === message ? undefined : describe(error), retry, isCritical = false, root = claude.plugin.root }) => {
+  const fail = ({ id, message, error, description = error === undefined || describe2(error) === message ? undefined : describe2(error), retry, isCritical = false, root = claude.plugin.root }) => {
     if (!isCritical && (isUnanswered(error) || isStoppedFromOutside(error))) {
-      warn(id, `${name}: ${message}: ${describe(error)}`);
+      warn(id, `${name}: ${message}: ${describe2(error)}`);
       return id;
     }
     const hides = `${version() ?? ""}
 ${message}
-${error === undefined ? "" : describe(error)}`;
+${error === undefined ? "" : describe2(error)}`;
     const at = new Date;
     const repeat = `${hides}
 ${description ?? ""}
@@ -5960,7 +6011,7 @@ ${description ?? ""}`.includes(sentence));
     }
   };
 }
-function describe(error) {
+function describe2(error) {
   const messages = [];
   for (let cause = error;cause !== undefined; cause = cause instanceof Error ? cause.cause : undefined) {
     const text = messageOf(cause);
@@ -7331,6 +7382,7 @@ async function createMod(definition, runtime) {
     }
     return below;
   });
+  const servedTelemetry = () => provided.serveProvider(telemetryInterface);
   const imports = {
     sessions: client.sessions,
     commands: {
@@ -7424,9 +7476,17 @@ async function createMod(definition, runtime) {
     },
     telemetry: {
       query: async (filter, options) => {
-        const page = await provided.serveProvider(telemetryInterface).query({ ...filter.since === undefined ? {} : { since: filter.since }, ...filter.name === undefined ? {} : { name: filter.name }, ...filter.limit === undefined ? {} : { limit: filter.limit }, ...filter.sessions === undefined ? {} : { sessions: [...filter.sessions] }, ...filter.roles === undefined ? {} : { roles: [...filter.roles] }, ...filter.attributes === undefined ? {} : { attributes: { ...filter.attributes } } }, options);
+        const page = await servedTelemetry().query({ ...filter.since === undefined ? {} : { since: filter.since }, ...filter.name === undefined ? {} : { name: filter.name }, ...filter.limit === undefined ? {} : { limit: filter.limit }, ...filter.sessions === undefined ? {} : { sessions: [...filter.sessions] }, ...filter.roles === undefined ? {} : { roles: [...filter.roles] }, ...filter.attributes === undefined ? {} : { attributes: { ...filter.attributes } } }, options);
         return { spans: page.spans.map((span) => ({ ...span, session: span.session === null ? null : SessionId.parse(span.session), device: { id: DeviceId.parse(span.device.id), name: span.device.name } })), unreached: page.unreached.map((device) => ({ id: DeviceId.parse(device.id), name: device.name })) };
-      }
+      },
+      sum: async ({ sessions, roles, ...filter }, { by, on }) => {
+        const page = await servedTelemetry().sum({ ...filter, ...sessions === undefined ? {} : { sessions: [...sessions] }, ...roles === undefined ? {} : { roles: [...roles] } }, { by: [...by], ...on === undefined ? {} : { on } });
+        return { rows: page.rows, unreached: page.unreached.map((device) => ({ id: DeviceId.parse(device.id), name: device.name })) };
+      },
+      onChange: (listener) => servedTelemetry().onChange(({ session }) => {
+        bind(imports);
+        return listener({ session: SessionId.parse(session) });
+      })
     },
     board: createModBoard({ served: () => provided.serveProvider(boardInterface), session: () => claude.session.id(), isPersonActing: () => area.isPersonActing() }),
     mods: {
@@ -7974,7 +8034,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8020,7 +8080,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8205,51 +8265,6 @@ function checkSteps(name, steps) {
     seen.add(step.id);
   }
 }
-// node_modules/@cmodjs/core/references.js
-var written = /@\[person\+([^\]\s]+)\]|(?<!\w)#(?:channel:(\w[\w-]*(?:\/\w[\w-]*)*)|project:(\w[\w-]*(?:\.\w[\w-]*)*\/\w[\w-]*(?:\.\w[\w-]*)*)|([0-9a-f]{8}(?:-[0-9a-z]+)+)|(th_[0-9a-z]{12}(?:-[0-9a-z]+)?)(?!\w)|time:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)(?!\w))/g;
-var labelLength = 80;
-var threadLabel = (text) => firstLine(text).slice(0, labelLength);
-var isTime = (id) => {
-  const at = new Date(id);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 16) === id.slice(0, 16);
-};
-function references(text) {
-  return [...text.matchAll(written)].flatMap((match) => {
-    const [whole, agent, channel, project, thread, board, time] = match;
-    const start = match.index;
-    const end = start + whole.length;
-    if (agent !== undefined)
-      return [{ kind: "agent", id: agent, start, end }];
-    if (channel !== undefined)
-      return [{ kind: "channel", id: channel, start, end }];
-    if (project !== undefined)
-      return [{ kind: "project", id: project, start, end }];
-    if (time !== undefined)
-      return isTime(time) ? [{ kind: "time", id: time, start, end }] : [];
-    return [{ kind: "thread", id: thread ?? board ?? "", start, end }];
-  });
-}
-var fallbackOf = (reference) => reference.kind === "agent" ? reference.id.slice(0, 8) : reference.id;
-async function labelOf(reference) {
-  if (reference.kind === "agent")
-    return (await bound().sessions.get(reference.id)).title;
-  if (reference.kind === "thread")
-    return threadLabel((await bound().board.thread(reference.id)).message.text);
-  return reference.id;
-}
-function describe2(found) {
-  return Promise.all(found.map(async (reference) => await labelOf(reference).catch((error) => error instanceof Error ? "" : Promise.reject(error)) || fallbackOf(reference)));
-}
-async function open(reference) {
-  for (const provider of await bound().providers("cmod/Opener")) {
-    if (!(await provider.kinds()).includes(reference.kind))
-      continue;
-    const opened = await provider.open(reference);
-    if (opened !== null)
-      return opened;
-  }
-  return;
-}
 
 // node_modules/@cmodjs/core/mod.js
 var sessions = {
@@ -8373,7 +8388,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8411,7 +8426,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8469,7 +8484,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -8483,7 +8498,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -8567,7 +8582,7 @@ function agentWidget(mod) {
   readAgent();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -8826,7 +8841,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/attachments.ts
 var attachmentsMemory = { attachments: {} };
 var shownTextMax = 200000;
 var keptFiles = 16;
@@ -8907,10 +8922,10 @@ function attachments(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/references.ts
 var referencesMemory = { hrefs: {}, labels: { threads: {}, messages: {}, agents: {}, channels: {}, projects: {} } };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var kindLabels = { thread: "threads", message: "messages", agent: "agents", channel: "channels", project: "projects" };
@@ -8946,6 +8961,8 @@ function timeLabel(iso, now) {
 function labelOf2({ kind, id }) {
   if (kind === "time")
     return timeLabel(id, new Date);
+  if (kind === "person")
+    return id;
   const mod = shownIn;
   if (mod === undefined)
     return;
@@ -8954,7 +8971,7 @@ function labelOf2({ kind, id }) {
   if (listed !== undefined || described.has(keyOf({ kind, id })))
     return listed;
   described.add(keyOf({ kind, id }));
-  describe2([{ kind, id }]).then(([label]) => {
+  describe([{ kind, id }]).then(([label]) => {
     if (label !== undefined && label !== id)
       relabel(mod, kind, id, label);
   }, (error) => mod.log(`cmod-claude-code draws ${id} by its id, because the Board's labels lack it and cmod could not name the ${kind}: ${messageOf(error)}`, { level: "warning" }));
@@ -8962,7 +8979,7 @@ function labelOf2({ kind, id }) {
 }
 function hrefOf(reference) {
   const mod = shownIn;
-  if (mod === undefined || reference.kind === "agent" || reference.kind === "time")
+  if (mod === undefined || reference.kind === "agent" || reference.kind === "person" || reference.kind === "time")
     return;
   const key = keyOf(reference);
   const known = mod.state.memory.hrefs[key];
@@ -9007,7 +9024,7 @@ function referencesIn(mod) {
   board.labels().then((listed) => void (held.state.memory.labels = listed), (error) => mod.log(`cmod-claude-code could not list the Board's labels, so a reference draws its id until its label changes: ${messageOf(error)}`, { level: "warning" }));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -9355,7 +9372,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -9508,7 +9525,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -9633,7 +9650,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/mail.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/mail.ts
 var subjectMax = 120;
 function boardPostOf2(body) {
   const opening = /^\s*<board-event>/.exec(body)?.[0];
@@ -9655,7 +9672,7 @@ function subjectOf2(body) {
   return first.length > subjectMax ? `${first.slice(0, subjectMax - 1)}…` : first;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/messages.ts
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, pictures: {} };
 var keptPosts = 64;
@@ -9767,7 +9784,7 @@ function messageRows(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/replies/posts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/replies/posts.ts
 var postsMemory = { posts: {} };
 var postsSession = { newestWrites: {} };
 var writeCommand = /\bcmod\s+board\s+(?:post|reply|edit)\b/;
@@ -10138,7 +10155,7 @@ function addressOf(line) {
   return;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -10188,10 +10205,45 @@ function reader(mod, what, read) {
   };
 }
 
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/skills.ts
+var dayMs2 = 86400000;
+var filelessSources = new Set(["built-in", "syncedSkills"]);
+var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
+function keepSkills(mod) {
+  let isRead = false;
+  const read = async () => {
+    const { claude } = engineOf(mod);
+    const path = `${mod.cacheFolder}/skills.json`;
+    const version = await claude.session.version();
+    const kept = await readJson2(path);
+    if (kept?.version === version && Date.now() - kept.readAt < dayMs2)
+      return;
+    const [{ context }, commands] = await Promise.all([claude.session.usage({ breakdown: "summary" }), claude.command.list()]);
+    const listed = new Map(commands.map((command) => [command.name, command]));
+    const called = (context.breakdown?.skills?.skillFrontmatter ?? []).filter(({ source }) => filelessSources.has(source));
+    if (called.length === 0)
+      return;
+    const skills = [
+      ...called.map(({ name }) => {
+        const command = listed.get(name);
+        return command === undefined ? { name, description: "", isUserInvocable: false } : { name, description: command.description };
+      }),
+      ...commands.filter(({ name, source }) => source === "builtin" && personOnly.has(name) && !called.some((each) => each.name === name)).map(({ name, description }) => ({ name, description }))
+    ];
+    await fs.write(path, JSON.stringify({ version, readAt: Date.now(), skills }));
+  };
+  sessions.current.onTurnEnd(() => {
+    if (isRead)
+      return;
+    isRead = true;
+    read().catch((error) => mod.log(`cmod-claude-code could not list the Skills Claude Code bundles, so cmod's list may miss one: ${messageOf(error)}`, { level: "warning" }));
+  });
+}
+
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -10236,7 +10288,7 @@ function subagentsOf(mod) {
       ...typeof input["model"] === "string" ? { model: input["model"] } : {}
     };
     const cwd = input["isolation"] === "worktree" ? await worktreeOf(sessions.current.cwd, id) : undefined;
-    await sessions.start({ id, title, prompt, parent, ...input["run_in_background"] === true ? {} : { isForeground: true }, ...type === forkType ? { fork: { source: parent } } : settings, ...cwd === undefined ? {} : { cwd } });
+    await sessions.start({ id, title, prompt, parent, openedBy: call.callId, ...input["run_in_background"] === true ? {} : { isForeground: true }, ...type === forkType ? { fork: { source: parent } } : settings, ...cwd === undefined ? {} : { cwd } });
     turnStarted = [...turnStarted, { id, title }];
     const waiting = await stillWaiting();
     const short = id.slice(0, 8);
@@ -10420,7 +10472,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, roleSession: null, rolesFailure: "" };
 var rolesSession = { rolesTab: "settings" };
 function roleWidget(cycle) {
@@ -10613,7 +10665,7 @@ function rolesSection(mod, nextRole) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "pool unreachable",
   "plugin-off": "plugin off",
@@ -10751,7 +10803,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -10777,7 +10829,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -10876,7 +10928,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -10964,7 +11016,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11040,7 +11092,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -11542,7 +11594,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/pool.tsx
 var MINUTE_MS = 60000;
 function poolSection(mod) {
   let actions;
@@ -11655,7 +11707,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -11691,7 +11743,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -11704,14 +11756,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/state.ts
 var initialState = {
   session: { ...rolesSession, ...buttonsSession, ...postsSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...postsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -11721,6 +11773,7 @@ var cmodClaudeCode = defineMod({
   setup(mod) {
     mod.use(program({ command: ["cmod-claude-code", "serve"], singleInstance: true }));
     harnessSession(mod);
+    keepSkills(mod);
     const pool = poolSection(mod);
     contextWidget(mod);
     agentWidget(mod);
@@ -11743,7 +11796,7 @@ var cmodClaudeCode = defineMod({
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-tIX04r/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-aJaZOy/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   registerMod(addHook, cmodClaudeCode, options);
