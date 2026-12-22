@@ -623,7 +623,7 @@ function isBoundaryAt(path: string, boundary: SummarizedBoundary): boolean {
 
 const boundaryProbeBytes = 262_144
 
-function piecesOf(path: string): Piece[] {
+export function piecesOf(path: string): Piece[] {
   const size = existsSync(path) ? statSync(path).size : 0
   const whole = [{ path, from: 0, to: size }]
   const summarized = readSummarized(path)
@@ -644,21 +644,6 @@ function piecesOf(path: string): Piece[] {
     return held === undefined || from === undefined || to === undefined ? undefined : { path: file, from, to }
   })
   return pieces.every((piece) => piece !== undefined) ? [...pieces, { path, from: start, to: Math.max(size, start) }] : []
-}
-
-export function transcriptText(path: string): string {
-  return piecesOf(path)
-    .map((piece) => {
-      const descriptor = openSync(piece.path, 'r')
-      try {
-        const buffer = Buffer.alloc(piece.to - piece.from)
-        readSync(descriptor, buffer, 0, buffer.length, piece.from)
-        return buffer.toString('utf8')
-      } finally {
-        closeSync(descriptor)
-      }
-    })
-    .join('')
 }
 
 type Rebuild = { readonly indexed_by: number; readonly is_rebuilding: number }

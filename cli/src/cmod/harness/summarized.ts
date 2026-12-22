@@ -9,6 +9,9 @@ type Range = { readonly offset: number; readonly length: number }
 
 type Compaction = SummarizedBoundary & { readonly kept: readonly Range[]; readonly metadata: Readonly<Record<string, Range>> }
 
+// The context a compaction ended, and the messages it kept of it.
+type Compacted = { readonly from: number; readonly preserved: ReadonlySet<string> }
+
 type Position = {
   readonly ino: number
   readonly read: number
@@ -27,6 +30,10 @@ const metadataRowBytes = 4096
 
 const copyChunkBytes = 8 * 1024 * 1024
 
+// A transcript is read this much at a time, and the program answers other
+// sessions between two reads.
+const windowBytes = 1024 * 1024
+
 function positionPath(session: string): string {
   return join(storeFolder(process.env), 'harness-claude-code', 'positions', `${session}.json`)
 }
@@ -44,10 +51,30 @@ export async function followTranscript(session: string, transcript: string): Pro
   const start = known !== undefined && known.ino === stat.ino && known.read <= stat.size && tailHolds(transcript, known.tail) ? known : { ino: stat.ino, read: 0, after: [], metadata: {} }
   if (start.read === stat.size && start === known) return known
   const started = performance.now()
-  const position = advanced(transcript, start, stat.size)
+  let position = start
+  let compacted: Compacted | undefined
+  await inWindows(start.read, stat.size, (_, to) => {
+    const next = advanced(transcript, position, to)
+    position = next.position
+    compacted = next.compacted ?? compacted
+    return position.read
+  })
+  if (compacted !== undefined && position.last !== undefined) position = { ...position, last: { ...position.last, kept: await keptRows(transcript, compacted.from, position.last.offset, compacted.preserved) } }
   tally('followTranscript', { ms: performance.now() - started, bytes: stat.size - start.read })
   await writeAtomically(positionPath(session), JSON.stringify(position))
   return position
+}
+
+// inWindows hands read one window after another, from where the last one ended.
+async function inWindows(from: number, end: number, read: (from: number, to: number) => number): Promise<void> {
+  for (let at = from, window = windowBytes; at < end; ) {
+    const to = Math.min(end, at + window)
+    const next = read(at, to)
+    if (to === end) return
+    if (next === at) window *= 2
+    at = next
+    await new Promise((answered) => setImmediate(answered))
+  }
 }
 
 function tailHolds(path: string, tail: Position['tail']): boolean {
@@ -65,7 +92,8 @@ function hashOf(bytes: Uint8Array): string {
   return Bun.hash(bytes).toString(36)
 }
 
-function advanced(path: string, start: Position, size: number): Position {
+function advanced(path: string, start: Position, size: number): { readonly position: Position; readonly compacted?: Compacted } {
+  let compacted: Compacted | undefined
   let { first, last, tail } = start
   let contextStart = last?.offset ?? 0
   const metadata: Record<string, Range> = { ...start.metadata }
@@ -84,12 +112,14 @@ function advanced(path: string, start: Position, size: number): Position {
     if (row['subtype'] !== 'compact_boundary' || typeof row['uuid'] !== 'string') return true
     const boundary = { uuid: row['uuid'], offset: line.offset }
     first ??= boundary
-    last = { ...boundary, kept: keptRows(path, contextStart, line.offset, preservedOf(row)), metadata: { ...metadata } }
+    last = { ...boundary, kept: [], metadata: { ...metadata } }
+    compacted = { from: contextStart, preserved: preservedOf(row) }
     contextStart = line.offset
     after.clear()
     return true
   })
-  return { ino: start.ino, read, ...(tail === undefined ? {} : { tail }), ...(first === undefined ? {} : { first }), ...(last === undefined ? {} : { last }), after: [...after], metadata }
+  const position = { ino: start.ino, read, ...(tail === undefined ? {} : { tail }), ...(first === undefined ? {} : { first }), ...(last === undefined ? {} : { last }), after: [...after], metadata }
+  return { position, ...(compacted === undefined ? {} : { compacted }) }
 }
 
 function preservedOf(boundary: Readonly<Record<string, unknown>>): ReadonlySet<string> {
@@ -99,15 +129,17 @@ function preservedOf(boundary: Readonly<Record<string, unknown>>): ReadonlySet<s
   return new Set(Array.isArray(uuids) ? uuids.filter((uuid): uuid is string => typeof uuid === 'string') : [])
 }
 
-function keptRows(path: string, from: number, to: number, preserved: ReadonlySet<string>): Range[] {
+async function keptRows(path: string, from: number, end: number, preserved: ReadonlySet<string>): Promise<Range[]> {
   if (preserved.size === 0) return []
   const kept: Range[] = []
-  readFileLines(path, from, to, 0, (line) => {
-    if (!namesAny(line.bytes, preserved)) return true
-    const row = leadingJson(line.bytes.toString('utf8'))
-    if (isObject(row) && typeof row['uuid'] === 'string' && preserved.has(row['uuid']) && row['subtype'] !== 'compact_boundary') kept.push({ offset: line.offset, length: line.length })
-    return true
-  })
+  await inWindows(from, end, (at, to) =>
+    readFileLines(path, at, to, 0, (line) => {
+      if (!namesAny(line.bytes, preserved)) return true
+      const row = leadingJson(line.bytes.toString('utf8'))
+      if (isObject(row) && typeof row['uuid'] === 'string' && preserved.has(row['uuid']) && row['subtype'] !== 'compact_boundary') kept.push({ offset: line.offset, length: line.length })
+      return true
+    }),
+  )
   return kept
 }
 

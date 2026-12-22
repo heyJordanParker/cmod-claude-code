@@ -1,3 +1,4 @@
+import { rowOf, TranscriptRows, type FoundRow } from './transcript-rows.js'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs'
 import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
@@ -9,16 +10,16 @@ import { claudeCodeProcess, type ClaudeCodeStatus } from '@cmodjs/core/runtime/c
 import type { TaskData } from '@cmodjs/core/session/conversation.js'
 import type { HarnessCapabilities, HarnessChange, HarnessRunning, LaunchIntent, LaunchSpec } from '@cmodjs/core/session/session.js'
 import { backgroundAgents, claudeCode, pluginDirArguments } from '../claude.js'
-import { count, folderOf, indexPaths, leadingJson, openHistory, projectsFolder, readContexts, readGoal, readMessages, readState, readTasks, readTurns, readUsage, refreshSession, sessionTranscripts, taskOf, text, transcriptPaths, transcriptText } from '../history.js'
+import { count, folderOf, indexPaths, leadingJson, openHistory, projectsFolder, readContexts, readGoal, readMessages, readState, readTasks, readTurns, readUsage, refreshSession, sessionTranscripts, taskOf, text, transcriptPaths } from '../history.js'
 import { exportFormat, exportVersion } from '../export.js'
 import { observe, quietAfterMs, quietScanMs, type ObserverWork } from '../observer.js'
 import { writeAtomically } from '../files.js'
+import { onExportsThread } from '../../exports-thread.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
 import { macStartOf } from '../mac-process.js'
 import { configRoot } from '../settings.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
 import { followTranscript, moveSummarized } from './summarized.js'
-import { tally } from '../../work.js'
 
 export const capabilities: HarnessCapabilities = { harness: claudeCodeHarness, canFork: true, canResume: true }
 
@@ -307,7 +308,7 @@ function mainTranscriptOf(native: string, cwd: string): string | undefined {
 }
 
 export async function importIndexed(from: { readonly paths: readonly string[]; readonly cwd?: string; readonly native?: string; readonly title?: string }): Promise<{ readonly native: NativeId }> {
-  const imported = importSession(from)
+  const imported = await onExportsThread<ReturnType<typeof importSession>>({ kind: 'import', from })
   const path = transcriptPaths(indexedAs(imported.native), from.cwd ?? '')[0]
   if (path !== undefined) await serialized(imported.native, () => followTranscript(imported.native, path))
   return imported
@@ -322,43 +323,38 @@ export function openFromLastCompaction(native: NativeId, cwd: string): Promise<v
 export async function fork(source: NativeId, { at, native }: { readonly at?: string; readonly native?: string } = {}): Promise<NativeId> {
   const [main] = sessionTranscripts(indexedAs(source), '')
   if (main === undefined) throw new Error(`session ${source} has no transcript yet, so it has nothing to fork.`)
-  const rows = transcriptText(main.path).split('\n').flatMap((line): Row[] => {
-    const row = leadingJson(line)
-    return isObject(row) ? [row] : []
-  })
-  const messages = new Map(rows.flatMap((row) => (typeof row.uuid === 'string' && messageTypes.has(String(row.type)) && row.isSidechain !== true ? [[row.uuid, row] as const] : [])))
-  const atRow = at === undefined || messages.has(at) ? at : at.replace(/:\d+$/, '')
-  const last = atRow ?? rows.findLast((row) => (row.type === 'user' || row.type === 'assistant') && typeof row.uuid === 'string' && messages.has(row.uuid))?.uuid
-  if (typeof last !== 'string' || !messages.has(last)) throw new Error(at === undefined ? `session ${source} holds no message to fork.` : `session ${source} holds no message ${at} to fork from. Its read lists each message's id.`)
-  const chain: Row[] = []
-  for (let uuid: unknown = last; typeof uuid === 'string' && !chain.some((row) => row.uuid === uuid); uuid = messages.get(uuid)?.parentUuid) {
-    const row = messages.get(uuid)
-    if (row === undefined) break
-    chain.unshift(row)
-  }
   if (native !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(native)) throw new Error(`Claude Code starts a session only under a lowercase UUID, not ${native}.`)
   const forked = NativeId.parse(native ?? randomUUID())
-  let parentUuid: unknown = null
-  const lines: unknown[] = []
-  for (const row of chain) {
-    lines.push({ ...row, sessionId: forked, parentUuid, isSidechain: false, forkedFrom: { sessionId: source, messageUuid: row.uuid } })
-    if (row.type !== 'progress') parentUuid = row.uuid
+  const rows = await TranscriptRows.open(main.path)
+  try {
+    const isMessage = (row: Row) => typeof row.uuid === 'string' && messageTypes.has(String(row.type)) && row.isSidechain !== true
+    const messageBefore = (uuid: string, before: number) => rows.lastBefore(before, (row) => row.uuid === uuid && isMessage(row), `"uuid":"${uuid}"`)
+    const last = at === undefined ? await rows.lastBefore(rows.size, (row) => (row.type === 'user' || row.type === 'assistant') && isMessage(row)) : ((await messageBefore(at, rows.size)) ?? (await messageBefore(at.replace(/:\d+$/, ''), rows.size)))
+    if (last === undefined) throw new Error(at === undefined ? `session ${source} holds no message to fork.` : `session ${source} holds no message ${at} to fork from. Its read lists each message's id.`)
+    const chain = new Map<string, Row>()
+    for (let found: FoundRow | undefined = last; found !== undefined; ) {
+      const row: Row = found.row
+      chain.set(String(row.uuid), row)
+      const { parentUuid } = row
+      if (typeof parentUuid !== 'string' || chain.has(parentUuid)) break
+      found = (await messageBefore(parentUuid, found.at)) ?? (await messageBefore(parentUuid, rows.size))
+    }
+    let parentUuid: unknown = null
+    const lines: unknown[] = []
+    for (const row of [...chain.values()].reverse()) {
+      lines.push({ ...row, sessionId: forked, parentUuid, isSidechain: false, forkedFrom: { sessionId: source, messageUuid: row.uuid } })
+      if (row.type !== 'progress') parentUuid = row.uuid
+    }
+    const carried = await rows.holding([...carriedTypes].map((type) => `"type":"${type}"`))
+    for (const row of carried.map(rowOf)) if (row !== undefined && carriedTypes.has(String(row['type'])) && row['sessionId'] === source) lines.push({ ...row, sessionId: forked })
+    await writeFile(join(main.folder, `${forked}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { flag: 'wx' })
+  } finally {
+    await rows.close()
   }
-  for (const row of rows) if (carriedTypes.has(String(row.type)) && row['sessionId'] === source) lines.push({ ...row, sessionId: forked })
-  await writeFile(join(main.folder, `${forked}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { flag: 'wx' })
   return forked
 }
 
 export function readExports(exports: readonly string[], part: string, options: Readonly<Record<string, unknown>>): unknown {
-  const residentBefore = process.memoryUsage().rss
-  try {
-    return readExported(exports, part, options)
-  } finally {
-    tally('readExports index', { bytes: exports.reduce((total, path) => total + (statSync(path, { throwIfNoEntry: false })?.size ?? 0), 0), grown: process.memoryUsage().rss - residentBefore })
-  }
-}
-
-function readExported(exports: readonly string[], part: string, options: Readonly<Record<string, unknown>>): unknown {
   const folder = mkdtempSync(join(tmpdir(), 'cmod-exports-'))
   const before = { CLAUDE_CONFIG_DIR: process.env['CLAUDE_CONFIG_DIR'], XDG_DATA_HOME: process.env['XDG_DATA_HOME'] }
   try {
@@ -650,22 +646,13 @@ async function namedIn(appended: readonly { readonly path: string; readonly from
 }
 
 async function linesOf(path: string, from: number, end: number, session: string): Promise<Buffer> {
-  const bytes = Buffer.alloc(end - from)
-  const handle = await open(path, 'r')
+  const rows = await TranscriptRows.of([{ path, from, to: end }])
   try {
-    for (let done = 0; done < bytes.length; ) {
-      const { bytesRead } = await handle.read(bytes, done, bytes.length - done, from + done)
-      if (bytesRead === 0) throw new Error(`${path} ended at byte ${from + done} while cmod exported it.`)
-      done += bytesRead
-    }
+    const own = (await rows.holding([session])).filter((line) => rowOf(line)?.['sessionId'] === session)
+    return Buffer.concat(own.flatMap((line) => [line, Buffer.from('\n')]))
   } finally {
-    await handle.close()
+    await rows.close()
   }
-  const own = bytes.toString('utf8').split('\n').filter((line) => {
-    const row = line.includes(session) ? leadingJson(line) : undefined
-    return isObject(row) && row['sessionId'] === session
-  })
-  return Buffer.from(own.map((line) => `${line}\n`).join(''))
 }
 
 function placesOf(name: string, from: Roots, machine: Machine, project: string): { readonly source: string; readonly target: string } {

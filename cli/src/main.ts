@@ -5,9 +5,10 @@ import { cancellable, harnessInterface } from '@cmodjs/core/runtime/interfaces.j
 import { NativeId, SessionId, nativeOf } from '@cmodjs/core/ids.js'
 import { claudeCodeHarness } from '@cmodjs/core/records.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
-import { capabilities, detach, end, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, trustFolder } from './cmod/harness/claude-code.js'
+import { capabilities, detach, end, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
+import { onExportsThread } from './exports-thread.js'
 import { serveCatalog } from './serve-catalog.js'
 import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
@@ -82,7 +83,7 @@ async function serve(): Promise<void> {
     list: timed('list', list),
     exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
     importSession: timed('importSession', importIndexed),
-    readExports: timed('readExports', (exports, part, options) => readExports(exports, part, options ?? {})),
+    readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),
   })
   const [catalog] = await providers('cmod/Agents')
   if (catalog === undefined) throw new Error('No cmod/Agents provider runs, so cmod cannot list the agents and Skills Claude Code reads.')

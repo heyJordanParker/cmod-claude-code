@@ -66,6 +66,11 @@ jobs:
           bun install --cwd claude-code --frozen-lockfile
           cmod check
 
+      - name: Hold every operation to docs/designs/speed-standard/design.md
+        run: |
+          bun run speed
+          bun run --cwd cli test
+
       - name: Release the mod and the cmod-claude-code program on GitHub
         if: steps.version.outputs.release != 'done' && steps.version.outputs.later != 'true'
         run: |
