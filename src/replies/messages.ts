@@ -7,7 +7,7 @@ import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { ifMissing } from '../../node_modules/@cmodjs/core/utils/paths.js'
 import { agentBadge, agentLook, type AgentLook } from './agents.js'
 import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
-import { runsOf } from './emphasis.js'
+import { runsOf, wrappedOf } from './emphasis.js'
 import { iconNamed } from './icons.js'
 import { hasReference, keepTitles, referencesOf } from './references.js'
 import { storeOf } from '../store.js'
@@ -121,7 +121,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
   }
 
   const typed = (text: string) =>
-    Box({ flexDirection: 'row', marginTop: 1, marginBottom: 1, backgroundColor: 'userMessageBackground', children: [Text({ color: 'subtle', children: '\u276F ' }), Text({ color: 'text', children: runsOf(referencesOf(text, { color: 'text' }, asTyped, typedChip)) })] })
+    Box({ flexDirection: 'row', marginTop: 1, marginBottom: 1, backgroundColor: 'userMessageBackground', children: [Text({ color: 'subtle', children: '\u276F ' }), wrappedOf(referencesOf(text, { color: 'text' }, asTyped, typedChip))] })
 
   mod.styles.add({
     kind: Prompt,

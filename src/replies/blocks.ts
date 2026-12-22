@@ -1,7 +1,7 @@
 import type { Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { BlockQuote, Details, Heading, HtmlBlock, List, ThematicBreak } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Button, drawnIn, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
-import { cellsOf, paragraphOf, parsed, plainOf, runsOf, segmentsOf, type Look, type Node, type Segment } from './emphasis.js'
+import { cellsOf, paragraphOf, parsed, plainOf, runsOf, segmentsOf, wrappedOf, type Look, type Node, type Segment } from './emphasis.js'
 
 export type BlocksState = { readonly memory: { openedDetails: Readonly<Record<string, boolean>> } }
 
@@ -38,11 +38,11 @@ function rule(character: string, columns: number, color: string): JSX.Element {
 function headingOf(source: string, depth: number, columns: number): JSX.Element {
   const [node] = parsed(source)
   const children = node?.children ?? []
-  const title = Text({ wrap: 'wrap', children: runsOf(segmentsOf(children, { bold: true })) })
+  const title = wrappedOf(segmentsOf(children, { bold: true }))
   if (depth === 1) return Box({ flexDirection: 'column', children: [rule('━', columns, 'claude'), title, rule('━', columns, 'claude')] })
   if (depth === 2) return Box({ flexDirection: 'column', children: [title, rule('━', columns, 'claude')] })
   if (depth === 3) return Box({ columnGap: 1, children: [Box({ flexShrink: 0, children: title }), rule('─', columns, 'claude')] })
-  return Text({ wrap: 'wrap', children: runsOf(segmentsOf(children, { bold: true, italic: true, underline: true })) })
+  return wrappedOf(segmentsOf(children, { bold: true, italic: true, underline: true }))
 }
 
 function markerOf(list: Node, item: Node, index: number, isSubitem: boolean): Segment {
@@ -94,7 +94,7 @@ function calloutOf(source: string): JSX.Element | undefined {
     borderColor: color,
     paddingX: 1,
     flexDirection: 'column',
-    children: [Text({ color, bold: true, wrap: 'wrap', children: [`${type.icon} `, ...(title === '' ? [type.title] : runsOf(segmentsOf(parsed(title)[0]?.children ?? [], { color, bold: true })))] }), ...(body === '' ? [] : [Markdown({ text: body })])],
+    children: [wrappedOf([{ text: `${type.icon} `, look: { color, bold: true } }, ...(title === '' ? [{ text: type.title, look: { color, bold: true } } as const] : segmentsOf(parsed(title)[0]?.children ?? [], { color, bold: true }))]), ...(body === '' ? [] : [Markdown({ text: body })])],
   })
 }
 
@@ -117,7 +117,7 @@ function quoteOf(source: string): JSX.Element {
   const said = cited === undefined ? nodes : [...nodes.slice(0, -1), ...(cited.said === undefined ? [] : [cited.said])]
   const drawn = said.map((node, index) => Box({ flexDirection: 'column', ...(index === 0 ? {} : { marginTop: 1 }), children: blockOf(inner, node, { italic: true }) }))
   const bar = Box({ position: 'absolute', top: 0, bottom: 0, left: 0, width: 1, overflow: 'hidden', children: Text({ color: 'claude', children: Array.from({ length: barRows }, () => '▌').join('\n') }) })
-  return Box({ paddingLeft: 2, flexDirection: 'column', children: [bar, ...drawn, ...(cited === undefined ? [] : [Text({ wrap: 'wrap', children: runsOf(segmentsOf(cited.cite, { color: 'inactive' })) })])] })
+  return Box({ paddingLeft: 2, flexDirection: 'column', children: [bar, ...drawn, ...(cited === undefined ? [] : [wrappedOf(segmentsOf(cited.cite, { color: 'inactive' }))])] })
 }
 
 export function blocks<State extends BlocksState>(mod: Mod<State>): void {
@@ -130,7 +130,7 @@ export function blocks<State extends BlocksState>(mod: Mod<State>): void {
       if (banner === null) return Default({})
       const [line] = parsed(banner[2] ?? '')
       const named = bannerBackground.exec(banner[1] ?? '')?.[1]?.toLowerCase() ?? ''
-      return Box({ backgroundColor: bannerColors[named] ?? (bannerColors['saddlebrown'] as string), paddingX: 2, paddingY: 1, children: Text({ wrap: 'wrap', children: runsOf(segmentsOf(line?.children ?? [], { bold: true })) }) })
+      return Box({ backgroundColor: bannerColors[named] ?? (bannerColors['saddlebrown'] as string), paddingX: 2, paddingY: 1, children: wrappedOf(segmentsOf(line?.children ?? [], { bold: true })) })
     },
   })
   mod.styles.add({

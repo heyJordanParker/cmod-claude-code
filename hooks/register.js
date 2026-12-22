@@ -389,7 +389,7 @@ function readAgentSettings(declared) {
   }
   return { agentSettings: declared };
 }
-var coreVersion = "33.8.0";
+var coreVersion = "33.12.0";
 var oldestCmodVersion = "20.13.0";
 function hotkeyCommand(mod, hotkey) {
   return `${mod}--${hotkey}`;
@@ -4132,6 +4132,42 @@ async function open(reference) {
       return opened;
   }
   return;
+}
+var monthLength = 30 * 86400000;
+var monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var weekdayNames = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+var zonePartsOf = (time) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).formatToParts(time).map((part) => [part.type, part.value]));
+  const [year, month, day] = [Number(parts["year"]), Number(parts["month"]), Number(parts["day"])];
+  const dayNumber = Date.UTC(year, month - 1, day) / 86400000;
+  return { year, day, month: monthNames[month - 1] ?? "", weekday: weekdayNames[dayNumber % 7] ?? "", clock: `${parts["hour"]}:${parts["minute"]}`, dayNumber };
+};
+function timeLabel(at, options = {}) {
+  const time = new Date(at);
+  if (Number.isNaN(time.getTime()))
+    return at;
+  const now = options.now ?? new Date;
+  const apart = time.getTime() - now.getTime();
+  const [there, here] = [zonePartsOf(time), zonePartsOf(now)];
+  const date = `${there.day} ${there.month}${there.year === here.year ? "" : ` ${there.year}`}`;
+  const isFar = Math.abs(apart) >= monthLength;
+  if (options.format === "clock") {
+    const days = there.dayNumber - here.dayNumber;
+    if (days === 0)
+      return there.clock;
+    if (days === -1)
+      return `yesterday ${there.clock}`;
+    if (days === 1)
+      return `tomorrow ${there.clock}`;
+    return isFar ? `${date} ${there.clock}` : `${there.weekday} ${there.day} ${there.month} ${there.clock}`;
+  }
+  if (isFar)
+    return date;
+  const seconds = Math.abs(apart) / 1000;
+  if (seconds < 60)
+    return "now";
+  const [count, unit] = seconds < 3600 ? [Math.floor(seconds / 60), "m"] : seconds < 86400 ? [Math.floor(seconds / 3600), "h"] : [Math.floor(seconds / 86400), "d"];
+  return apart < 0 ? `${count}${unit} ago` : `in ${count}${unit}`;
 }
 
 // node_modules/@cmodjs/core/runtime/interfaces.js
@@ -8063,7 +8099,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8109,7 +8145,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8428,7 +8464,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8466,7 +8502,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8524,7 +8560,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -8574,7 +8610,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -8625,7 +8661,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -8884,7 +8920,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/attachments.ts
 var attachmentsMemory = { attachments: {} };
 var shownTextMax = 200000;
 var keptFiles = 16;
@@ -8965,11 +9001,11 @@ function attachments(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/references.ts
-var referencesMemory = { hrefs: {} };
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/references.ts
+var referencesMemory = { hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
 var referencesSession = { titles: {} };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var shownIn;
@@ -8990,26 +9026,71 @@ function keepTitles(named) {
     if (kind === "thread" || kind === "agent")
       keepTitle(mod, keyOf(titledBy({ kind, id })), label);
 }
-var dayMs = 86400000;
-var dayOf = (at) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
-function timeLabel(iso, now) {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime()))
-    return iso;
-  const clock = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  const days = Math.round((dayOf(at) - dayOf(now)) / dayMs);
-  if (days === 0)
-    return `today ${clock}`;
-  if (days === -1)
-    return `yesterday ${clock}`;
-  if (days === 1)
-    return `tomorrow ${clock}`;
-  const day = at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" } }).replace(",", "");
-  return `${day} ${clock}`;
+var minuteMs = 60000;
+var hourMs = 60 * minuteMs;
+var dayMs = 24 * hourMs;
+var monthMs = 30 * dayMs;
+var drawnTimes = new Set;
+var redraw;
+function relativeChangesAt(at, now) {
+  const apart = Math.abs(at - now);
+  if (apart >= monthMs)
+    return at > now ? at - monthMs + 1 : undefined;
+  if (apart < minuteMs)
+    return at + minuteMs;
+  const unit = apart < hourMs ? minuteMs : apart < dayMs ? hourMs : dayMs;
+  const count = Math.floor(apart / unit);
+  return at > now ? at - count * unit + 1 : at + (count + 1) * unit;
+}
+function clockChangesAt(at, now) {
+  if (at <= now - monthMs)
+    return;
+  const midnight = new Date(now);
+  return midnight.setHours(24, 0, 0, 0);
+}
+function redrawTimes(mod) {
+  const now = Date.now();
+  let next = now + dayMs;
+  for (const id of drawnTimes) {
+    const changes = (mod.state.memory.clockTimes[id] === true ? clockChangesAt : relativeChangesAt)(Date.parse(id), now);
+    if (changes === undefined)
+      drawnTimes.delete(id);
+    else
+      next = Math.min(next, changes);
+  }
+  if (drawnTimes.size === 0)
+    return;
+  const at = Math.ceil(next / minuteMs) * minuteMs;
+  if (redraw !== undefined && redraw.at <= at && redraw.at > now)
+    return;
+  redraw?.timer.stop();
+  redraw = {
+    at,
+    timer: mod.after(at - now, () => {
+      redraw = undefined;
+      mod.state.memory.timesDrawnAt = Date.now();
+      redrawTimes(mod);
+    })
+  };
+}
+function timeChip(id) {
+  const mod = shownIn;
+  if (mod === undefined)
+    return { label: timeLabel(id) };
+  mod.state.memory.timesDrawnAt;
+  const isClock = mod.state.memory.clockTimes[id] === true;
+  if (!drawnTimes.has(id)) {
+    drawnTimes.add(id);
+    redrawTimes(mod);
+  }
+  const onPress = () => {
+    mod.state.memory.clockTimes = { ...mod.state.memory.clockTimes, [id]: !isClock };
+    drawnTimes.add(id);
+    redrawTimes(mod);
+  };
+  return { label: timeLabel(id, { format: isClock ? "clock" : "relative" }), press: { key: `time:${id}`, onPress } };
 }
 function labelOf2({ kind, id }) {
-  if (kind === "time")
-    return timeLabel(id, new Date);
   if (kind === "person")
     return id;
   const mod = shownIn;
@@ -9054,6 +9135,10 @@ function hrefOf(reference) {
   return;
 }
 function chipOf(reference, look, chipLook) {
+  if (reference.kind === "time") {
+    const { label, press } = timeChip(reference.id);
+    return { text: ` ${label} `, look: { ...look, ...chipLook }, ...press === undefined ? {} : { press } };
+  }
   const chip = { text: ` ${labelOf2(reference) ?? reference.id} `, look: { ...look, ...chipLook } };
   const href = hrefOf({ kind: reference.kind, id: reference.id });
   return href === undefined ? chip : { ...chip, element: Link({ href, children: Text({ ...chip.look, children: chip.text }) }) };
@@ -9079,6 +9164,9 @@ function referencesIn(mod) {
   const held = mod;
   shownIn = held;
   asked.clear();
+  drawnTimes.clear();
+  redraw?.timer.stop();
+  redraw = undefined;
   board.onEvent({ type: "label.changed" }, ({ payload }) => {
     const { kind, id, label } = payload;
     const key = keyOf({ kind, id });
@@ -9087,7 +9175,7 @@ function referencesIn(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -9352,27 +9440,53 @@ function asMarkdown(source) {
   return source.replace(/`+[^`]*?`+/g, (span) => `${spans.push(span) - 1}`).replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, "**$1**").replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, "`$1`").replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, "~~$1~~").replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, "$2").replace(/<progress\b([^>]*?)\/?>(?:\s*<\/progress\s*>)?/gi, (_tag, attributes) => `${numberOf(attributes, "value") ?? 0}/${numberOf(attributes, "max") ?? 1}`).replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes) => iconNamed(iconName2.exec(attributes)?.[1]) ?? tag).replace(/\uE000(\d+)\uE000/g, (_placeholder, index) => spans[Number(index)] ?? "");
 }
 function paragraphOf(node, look = {}, inner = {}) {
-  const segments = segmentsOf(node.children ?? [], look, inner);
-  if (!segments.some(({ isButton }) => isButton === true))
+  return wrappedOf(segmentsOf(node.children ?? [], look, inner));
+}
+var isPressed = ({ isButton, press }) => isButton === true || press !== undefined;
+function pieceOf(segment) {
+  const { text, look, press } = segment;
+  if (press !== undefined)
+    return Button({ plain: true, key: press.key, label: text.trim(), children: Text({ ...look, children: text }), onPress: press.onPress });
+  return segment.isButton === true ? segment.element : Text({ wrap: "wrap", children: runsOf2([segment]) });
+}
+function rowOf(segments) {
+  return segments.some(isPressed) ? Box({ flexDirection: "row", children: segments.map((segment) => Box({ flexShrink: 0, children: pieceOf(segment) })) }) : Text({ children: runsOf2(segments) });
+}
+function wrappedOf(segments) {
+  if (!segments.some(isPressed))
     return Text({ wrap: "wrap", children: runsOf2(segments) });
-  const pieces = [];
-  let text = [];
+  const lines = [[]];
+  let word = [];
+  const endWord = () => {
+    if (word.length > 0)
+      lines.at(-1)?.push(word.length === 1 ? word[0] : Box({ flexDirection: "row", children: word }));
+    word = [];
+  };
   for (const segment of segments) {
-    if (segment.isButton !== true)
-      text.push(segment);
-    else {
-      if (text.length > 0)
-        pieces.push(Text({ wrap: "wrap", children: runsOf2(text) }));
-      text = [];
-      pieces.push(segment.element);
+    if (isPressed(segment) || segment.element !== undefined || segment.look.backgroundColor !== undefined) {
+      word.push(pieceOf(segment));
+      continue;
+    }
+    for (const part of segment.text.split(/(\n)|(?<=[^\S\n])(?=\S)/)) {
+      if (part === undefined || part === "")
+        continue;
+      if (part !== `
+`)
+        word.push(pieceOf({ ...segment, text: part }));
+      if (/\s$/.test(part))
+        endWord();
+      if (part === `
+`)
+        lines.push([]);
     }
   }
-  if (text.length > 0)
-    pieces.push(Text({ wrap: "wrap", children: runsOf2(text) }));
-  return Box({ flexDirection: "row", flexWrap: "wrap", children: pieces });
+  endWord();
+  const rows = lines.map((words) => Box({ flexDirection: "row", flexWrap: "wrap", children: words }));
+  return rows.length === 1 ? rows[0] : Box({ flexDirection: "column", children: rows });
 }
 var holds = (node, type) => node.type === type || (node.children ?? []).some((child) => holds(child, type));
-var cellsIn = (text) => text.reduce((sum, { text: each, element }) => sum + (element === undefined ? cellsOf(each) : progressCells), 0);
+var cellsIn = (text) => text.reduce((sum, { text: each }) => sum + cellsOf(each), 0);
+var plain = (text) => ({ text, look: {} });
 function tableOf(table, columns) {
   const rows = (table.children ?? []).map((row) => (row.children ?? []).map((cell) => segmentsOf(cell.children ?? [])));
   const count = Math.max(...rows.map((row) => row.length));
@@ -9380,18 +9494,16 @@ function tableOf(table, columns) {
   if (1 + widths.reduce((sum, width) => sum + width + 3, 0) > columns)
     return;
   const border = (left, middle, right) => Text({ children: `${left}${widths.map((width) => "─".repeat(width + 2)).join(middle)}${right}` });
-  const line = (row, isHeader) => Text({
-    children: [
-      "│",
-      ...widths.flatMap((width, column) => {
-        const cell = row[column] ?? [];
-        const spare = width - cellsIn(cell);
-        const align = table.align?.[column];
-        const before = isHeader || align === "center" ? Math.floor(spare / 2) : align === "right" ? spare : 0;
-        return [" ".repeat(before + 1), ...runsOf2(cell), `${" ".repeat(spare - before)} │`];
-      })
-    ]
-  });
+  const line = (row, isHeader) => rowOf([
+    plain("│"),
+    ...widths.flatMap((width, column) => {
+      const cell = row[column] ?? [];
+      const spare = width - cellsIn(cell);
+      const align = table.align?.[column];
+      const before = isHeader || align === "center" ? Math.floor(spare / 2) : align === "right" ? spare : 0;
+      return [plain(" ".repeat(before + 1)), ...cell, plain(`${" ".repeat(spare - before)} │`)];
+    })
+  ]);
   const [header = [], ...body] = rows;
   return Box({ flexDirection: "column", children: [border("┌", "┬", "┐"), line(header, true), ...body.flatMap((row) => [border("├", "┼", "┤"), line(row, false)]), border("└", "┴", "┘")] });
 }
@@ -9435,7 +9547,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -9457,14 +9569,14 @@ function rule(character, columns, color) {
 function headingOf(source, depth, columns) {
   const [node] = parsed2(source);
   const children = node?.children ?? [];
-  const title = Text({ wrap: "wrap", children: runsOf2(segmentsOf(children, { bold: true })) });
+  const title = wrappedOf(segmentsOf(children, { bold: true }));
   if (depth === 1)
     return Box({ flexDirection: "column", children: [rule("━", columns, "claude"), title, rule("━", columns, "claude")] });
   if (depth === 2)
     return Box({ flexDirection: "column", children: [title, rule("━", columns, "claude")] });
   if (depth === 3)
     return Box({ columnGap: 1, children: [Box({ flexShrink: 0, children: title }), rule("─", columns, "claude")] });
-  return Text({ wrap: "wrap", children: runsOf2(segmentsOf(children, { bold: true, italic: true, underline: true })) });
+  return wrappedOf(segmentsOf(children, { bold: true, italic: true, underline: true }));
 }
 function markerOf(list, item, index, isSubitem) {
   if (list.ordered === true)
@@ -9520,7 +9632,7 @@ function calloutOf(source) {
     borderColor: color,
     paddingX: 1,
     flexDirection: "column",
-    children: [Text({ color, bold: true, wrap: "wrap", children: [`${type.icon} `, ...title === "" ? [type.title] : runsOf2(segmentsOf(parsed2(title)[0]?.children ?? [], { color, bold: true }))] }), ...body === "" ? [] : [Markdown({ text: body })]]
+    children: [wrappedOf([{ text: `${type.icon} `, look: { color, bold: true } }, ...title === "" ? [{ text: type.title, look: { color, bold: true } }] : segmentsOf(parsed2(title)[0]?.children ?? [], { color, bold: true })]), ...body === "" ? [] : [Markdown({ text: body })]]
   });
 }
 function citeOf(node) {
@@ -9542,7 +9654,7 @@ function quoteOf(source) {
   const drawn = said.map((node, index) => Box({ flexDirection: "column", ...index === 0 ? {} : { marginTop: 1 }, children: blockOf(inner, node, { italic: true }) }));
   const bar = Box({ position: "absolute", top: 0, bottom: 0, left: 0, width: 1, overflow: "hidden", children: Text({ color: "claude", children: Array.from({ length: barRows }, () => "▌").join(`
 `) }) });
-  return Box({ paddingLeft: 2, flexDirection: "column", children: [bar, ...drawn, ...cited === undefined ? [] : [Text({ wrap: "wrap", children: runsOf2(segmentsOf(cited.cite, { color: "inactive" })) })]] });
+  return Box({ paddingLeft: 2, flexDirection: "column", children: [bar, ...drawn, ...cited === undefined ? [] : [wrappedOf(segmentsOf(cited.cite, { color: "inactive" }))]] });
 }
 function blocks(mod) {
   mod.styles.add({ kind: Heading, render: (_current, { source, depth, columns }) => headingOf(source, depth, columns) });
@@ -9555,7 +9667,7 @@ function blocks(mod) {
         return Default({});
       const [line] = parsed2(banner[2] ?? "");
       const named = bannerBackground.exec(banner[1] ?? "")?.[1]?.toLowerCase() ?? "";
-      return Box({ backgroundColor: bannerColors[named] ?? bannerColors["saddlebrown"], paddingX: 2, paddingY: 1, children: Text({ wrap: "wrap", children: runsOf2(segmentsOf(line?.children ?? [], { bold: true })) }) });
+      return Box({ backgroundColor: bannerColors[named] ?? bannerColors["saddlebrown"], paddingX: 2, paddingY: 1, children: wrappedOf(segmentsOf(line?.children ?? [], { bold: true })) });
     }
   });
   mod.styles.add({
@@ -9588,7 +9700,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -9713,7 +9825,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/mail.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/mail.ts
 var subjectMax = 120;
 function boardPostOf2(body) {
   const opening = /^\s*<board-event>/.exec(body)?.[0];
@@ -9735,7 +9847,7 @@ function subjectOf2(body) {
   return first.length > subjectMax ? `${first.slice(0, subjectMax - 1)}…` : first;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -9744,7 +9856,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/messages.ts
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, pictures: {} };
 var keptPosts = 64;
@@ -9832,7 +9944,7 @@ function messageRows(mod) {
     const shown = isSender ? agentBadge(senderOf(name), name) : Text({ children: name });
     return Text({ wrap: "truncate-end", children: [shown, ...channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })], ...snippet === "" ? [] : snippetRuns(snippet)] });
   };
-  const typed = (text) => Box({ flexDirection: "row", marginTop: 1, marginBottom: 1, backgroundColor: "userMessageBackground", children: [Text({ color: "subtle", children: "❯ " }), Text({ color: "text", children: runsOf2(referencesOf(text, { color: "text" }, asTyped, typedChip)) })] });
+  const typed = (text) => Box({ flexDirection: "row", marginTop: 1, marginBottom: 1, backgroundColor: "userMessageBackground", children: [Text({ color: "subtle", children: "❯ " }), wrappedOf(referencesOf(text, { color: "text" }, asTyped, typedChip))] });
   mod.styles.add({
     kind: Prompt,
     render: (_current, { text, origin, from, isExpanded, Default }) => {
@@ -9861,7 +9973,7 @@ function messageRows(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/posts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/replies/posts.ts
 var postsMemory = { posts: {} };
 var postsSession = { newestWrites: {} };
 var writeCommand = /\bcmod\s+board\s+(?:post|reply|edit)\b/;
@@ -10239,10 +10351,10 @@ function addressOf(line) {
   return;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -10279,7 +10391,7 @@ function keepSkills(mod) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -10508,7 +10620,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -10616,14 +10728,14 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "pool unreachable",
   "plugin-off": "plugin off",
   unreadable: "status unreadable"
 };
 function warningOf(problem, status) {
-  return `${PROBLEMS[problem]} since ${momentOf(status.now, new Date().toISOString())}`;
+  return `${PROBLEMS[problem]} since ${timeLabel(status.now, { format: "clock" })}`;
 }
 var RATE_LIMITS = ["quota", "credential_quota"];
 var LOGINS = ["unauthorized", "invalid_grant"];
@@ -10653,11 +10765,6 @@ var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oc
 function clockOf(iso) {
   const at = new Date(iso);
   return [at.getHours(), at.getMinutes(), at.getSeconds()].map((part) => String(part).padStart(2, "0")).join(":");
-}
-function momentOf(iso, now) {
-  const at = new Date(iso);
-  const time = clockOf(iso).slice(0, 5);
-  return at.toDateString() === new Date(now).toDateString() ? time : `${MONTHS[at.getMonth()]} ${at.getDate()} ${time}`;
 }
 var FAMILIES = ["opus", "sonnet", "haiku", "fable"];
 function percent(fraction) {
@@ -10702,10 +10809,6 @@ function until(iso, now) {
 }
 function withRest(head, rest, unit) {
   return rest === 0 ? head : `${head} ${rest}${unit}`;
-}
-function ago(iso, now) {
-  const passed = until(now, iso);
-  return passed === "now" ? "just now" : `${passed} ago`;
 }
 var BAR_WIDTH = 22;
 var CAP_LEFT = "";
@@ -10754,7 +10857,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -10780,7 +10883,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -10879,7 +10982,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -10967,7 +11070,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11043,7 +11146,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -11247,9 +11350,9 @@ function claudeRow(mod, pool, account, blocks, now, shown) {
   }
   const last = blocksOf(account, blocks, now).map((block) => block.until).sort().at(-1);
   const trouble = account.signs_out_at !== undefined ? /* @__PURE__ */ h(TroubleView, {
-    text: `signs out at ${momentOf(account.signs_out_at, now)}`
+    text: `signs out ${timeLabel(account.signs_out_at, { now: new Date(now), format: "clock" })}`
   }, signIn) : last !== undefined ? /* @__PURE__ */ h(TroubleView, {
-    text: `blocked until ${momentOf(last, now)}`
+    text: `blocked until ${timeLabel(last, { now: new Date(now), format: "clock" })}`
   }, /* @__PURE__ */ h(RetryButton, {
     mod,
     pool,
@@ -11271,7 +11374,7 @@ function claudeRow(mod, pool, account, blocks, now, shown) {
     color: account.empty ? "error" : undefined,
     facts: [
       ...usageFacts(account, now),
-      ...account.throttled_at === undefined ? [] : [`throttled ${ago(account.throttled_at, now)}`],
+      ...account.throttled_at === undefined ? [] : [`throttled ${timeLabel(account.throttled_at, { now: new Date(now) })}`],
       agentsOf(account) === 0 ? "idle" : agents.join(", "),
       ...account.projected ? ["refilled since its last reading"] : []
     ],
@@ -11305,7 +11408,7 @@ function ResetView({ mod, pool, account, now }) {
       gap: 2
     }, /* @__PURE__ */ h(Text, {
       dimColor: true
-    }, `${plural(offer.left, "reset")} until ${momentOf(offer.expires, now)}`), /* @__PURE__ */ h(Button, {
+    }, `${plural(offer.left, "reset")} until ${timeLabel(offer.expires, { now: new Date(now), format: "clock" })}`), /* @__PURE__ */ h(Button, {
       key: `reset-${account.name}`,
       dimColor: true,
       onPress: () => {
@@ -11545,7 +11648,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/pool.tsx
 var MINUTE_MS = 60000;
 var LINE_READ_MS = 30000;
 function poolSection(mod) {
@@ -11677,7 +11780,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -11713,7 +11816,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -11726,14 +11829,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/state.ts
 var initialState = {
   session: { ...buttonsSession, ...postsSession, ...referencesSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...postsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -11762,7 +11865,7 @@ var cmodClaudeCode = defineMod({
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-2c8WTl/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   registerMod(addHook, cmodClaudeCode, options);

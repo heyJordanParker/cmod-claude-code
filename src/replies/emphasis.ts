@@ -11,7 +11,9 @@ export type Node = { readonly type: string; readonly value?: string; readonly ur
 
 export type Look = { readonly bold?: true; readonly italic?: true; readonly underline?: true; readonly strikethrough?: true; readonly dimColor?: true; readonly color?: string; readonly backgroundColor?: string }
 
-export type Segment = { readonly text: string; readonly look: Look; readonly element?: JSX.Element; readonly isButton?: true }
+export type Press = { readonly key: string; readonly onPress: () => void }
+
+export type Segment = { readonly text: string; readonly look: Look; readonly element?: JSX.Element; readonly isButton?: true; readonly press?: Press }
 
 type Tag = 'ins' | 'del' | 'small'
 
@@ -268,25 +270,52 @@ export function asMarkdown(source: string): string {
 }
 
 export function paragraphOf(node: Node, look: Look = {}, inner: Inside = {}): JSX.Element {
-  const segments = segmentsOf(node.children ?? [], look, inner)
-  if (!segments.some(({ isButton }) => isButton === true)) return Text({ wrap: 'wrap', children: runsOf(segments) })
-  const pieces: JSX.Element[] = []
-  let text: Segment[] = []
+  return wrappedOf(segmentsOf(node.children ?? [], look, inner))
+}
+
+const isPressed = ({ isButton, press }: Segment): boolean => isButton === true || press !== undefined
+
+function pieceOf(segment: Segment): JSX.Element {
+  const { text, look, press } = segment
+  if (press !== undefined) return Button({ plain: true, key: press.key, label: text.trim(), children: Text({ ...look, children: text }), onPress: press.onPress })
+  return segment.isButton === true ? (segment.element as JSX.Element) : Text({ wrap: 'wrap', children: runsOf([segment]) })
+}
+
+export function rowOf(segments: readonly Segment[]): JSX.Element {
+  return segments.some(isPressed) ? Box({ flexDirection: 'row', children: segments.map((segment) => Box({ flexShrink: 0, children: pieceOf(segment) })) }) : Text({ children: runsOf(segments) })
+}
+
+// Claude Code takes no button inside a Text, so a line that holds one wraps as a row of its words.
+export function wrappedOf(segments: readonly Segment[]): JSX.Element {
+  if (!segments.some(isPressed)) return Text({ wrap: 'wrap', children: runsOf(segments) })
+  const lines: JSX.Element[][] = [[]]
+  let word: JSX.Element[] = []
+  const endWord = () => {
+    if (word.length > 0) lines.at(-1)?.push(word.length === 1 ? (word[0] as JSX.Element) : Box({ flexDirection: 'row', children: word }))
+    word = []
+  }
   for (const segment of segments) {
-    if (segment.isButton !== true) text.push(segment)
-    else {
-      if (text.length > 0) pieces.push(Text({ wrap: 'wrap', children: runsOf(text) }))
-      text = []
-      pieces.push(segment.element as JSX.Element)
+    if (isPressed(segment) || segment.element !== undefined || segment.look.backgroundColor !== undefined) {
+      word.push(pieceOf(segment))
+      continue
+    }
+    for (const part of segment.text.split(/(\n)|(?<=[^\S\n])(?=\S)/)) {
+      if (part === undefined || part === '') continue
+      if (part !== '\n') word.push(pieceOf({ ...segment, text: part }))
+      if (/\s$/.test(part)) endWord()
+      if (part === '\n') lines.push([])
     }
   }
-  if (text.length > 0) pieces.push(Text({ wrap: 'wrap', children: runsOf(text) }))
-  return Box({ flexDirection: 'row', flexWrap: 'wrap', children: pieces })
+  endWord()
+  const rows = lines.map((words) => Box({ flexDirection: 'row', flexWrap: 'wrap', children: words }))
+  return rows.length === 1 ? (rows[0] as JSX.Element) : Box({ flexDirection: 'column', children: rows })
 }
 
 const holds = (node: Node, type: string): boolean => node.type === type || (node.children ?? []).some((child) => holds(child, type))
 
-const cellsIn = (text: readonly Segment[]): number => text.reduce((sum, { text: each, element }) => sum + (element === undefined ? cellsOf(each) : progressCells), 0)
+const cellsIn = (text: readonly Segment[]): number => text.reduce((sum, { text: each }) => sum + cellsOf(each), 0)
+
+const plain = (text: string): Segment => ({ text, look: {} })
 
 function tableOf(table: Node, columns: number): JSX.Element | undefined {
   const rows = (table.children ?? []).map((row) => (row.children ?? []).map((cell) => segmentsOf(cell.children ?? [])))
@@ -295,18 +324,16 @@ function tableOf(table: Node, columns: number): JSX.Element | undefined {
   if (1 + widths.reduce((sum, width) => sum + width + 3, 0) > columns) return undefined
   const border = (left: string, middle: string, right: string) => Text({ children: `${left}${widths.map((width) => '\u2500'.repeat(width + 2)).join(middle)}${right}` })
   const line = (row: readonly (readonly Segment[])[], isHeader: boolean) =>
-    Text({
-      children: [
-        '\u2502',
-        ...widths.flatMap((width, column) => {
-          const cell = row[column] ?? []
-          const spare = width - cellsIn(cell)
-          const align = table.align?.[column]
-          const before = isHeader || align === 'center' ? Math.floor(spare / 2) : align === 'right' ? spare : 0
-          return [' '.repeat(before + 1), ...runsOf(cell), `${' '.repeat(spare - before)} \u2502`]
-        }),
-      ],
-    })
+    rowOf([
+      plain('\u2502'),
+      ...widths.flatMap((width, column) => {
+        const cell = row[column] ?? []
+        const spare = width - cellsIn(cell)
+        const align = table.align?.[column]
+        const before = isHeader || align === 'center' ? Math.floor(spare / 2) : align === 'right' ? spare : 0
+        return [plain(' '.repeat(before + 1)), ...cell, plain(`${' '.repeat(spare - before)} \u2502`)]
+      }),
+    ])
   const [header = [], ...body] = rows
   return Box({ flexDirection: 'column', children: [border('\u250C', '\u252C', '\u2510'), line(header, true), ...body.flatMap((row) => [border('\u251C', '\u253C', '\u2524'), line(row, false)]), border('\u2514', '\u2534', '\u2518')] })
 }

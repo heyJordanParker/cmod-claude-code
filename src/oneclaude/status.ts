@@ -1,3 +1,4 @@
+import { timeLabel } from '../../node_modules/@cmodjs/core/mod.js'
 import type { Color } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { Account, Block, Blocks, Codex, Family, Problem, Status } from '../../types/index.js'
 
@@ -8,7 +9,7 @@ export const PROBLEMS: Readonly<Record<Problem, string>> = {
 }
 
 export function warningOf(problem: Problem, status: Status): string {
-  return `${PROBLEMS[problem]} since ${momentOf(status.now, new Date().toISOString())}`
+  return `${PROBLEMS[problem]} since ${timeLabel(status.now, { format: 'clock' })}`
 }
 
 // A rate limit's block is a throttle, or a spent week, which the account's row
@@ -59,14 +60,6 @@ export function clockOf(iso: string): string {
   return [at.getHours(), at.getMinutes(), at.getSeconds()].map((part) => String(part).padStart(2, '0')).join(':')
 }
 
-// momentOf is when iso falls: its local time, then its day when that is not
-// the day of now, as 04:50 or Oct 21 04:50.
-export function momentOf(iso: string, now: string): string {
-  const at = new Date(iso)
-  const time = clockOf(iso).slice(0, 5)
-  return at.toDateString() === new Date(now).toDateString() ? time : `${MONTHS[at.getMonth()]} ${at.getDate()} ${time}`
-}
-
 export const FAMILIES: readonly Family[] = ['opus', 'sonnet', 'haiku', 'fable']
 
 export function percent(fraction: number): string {
@@ -112,11 +105,6 @@ export function until(iso: string | undefined, now: string): string {
 
 function withRest(head: string, rest: number, unit: string): string {
   return rest === 0 ? head : `${head} ${rest}${unit}`
-}
-
-export function ago(iso: string, now: string): string {
-  const passed = until(now, iso)
-  return passed === 'now' ? 'just now' : `${passed} ago`
 }
 
 // A calendar cell holds one color, or a glyph in its color on a background.

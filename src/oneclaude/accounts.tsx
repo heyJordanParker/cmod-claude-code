@@ -1,11 +1,11 @@
-import { messageOf, Prompt, sessions, type InterfaceProvider, type Mod, type ViewInit } from '../../node_modules/@cmodjs/core/mod.js'
+import { messageOf, Prompt, sessions, timeLabel, type InterfaceProvider, type Mod, type ViewInit } from '../../node_modules/@cmodjs/core/mod.js'
 import { Tabs } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Button, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { poolBar } from './pool-bar.js'
 import { Facts, factText, type Fact } from './pool-line.js'
 import { calendarOf, WeeklyResets } from './weekly-resets.js'
 import type { PoolState, UsageView } from './state.js'
-import { ACCOUNTS, ago, agentsOf, BAR_WIDTH, blocksOf, claudeKey, clockOf, codexKey, evenOf, FAMILIES, momentOf, paceOf, percent, plural, POOL, PROBLEMS, rowKey, until, warningOf, type Shown } from './status.js'
+import { ACCOUNTS, agentsOf, BAR_WIDTH, blocksOf, claudeKey, clockOf, codexKey, evenOf, FAMILIES, paceOf, percent, plural, POOL, PROBLEMS, rowKey, until, warningOf, type Shown } from './status.js'
 import { BREAKDOWNS, dailyChart, GUTTER, PERIODS, UNITS, usageLayout, type TableLine } from './usage.js'
 import type { Account, Blocks, Codex, LogEntry, PanelPage, Status, UsageTable } from '../../types/index.js'
 
@@ -159,8 +159,8 @@ function claudeRow(mod: Mod<PoolState>, pool: Pool, account: Account, blocks: Bl
     return { key, name: account.name, facts: [], trouble: <TroubleView text="signed out">{signIn}</TroubleView> }
   }
   const last = blocksOf(account, blocks, now).map((block) => block.until).sort().at(-1)
-  const trouble = account.signs_out_at !== undefined ? <TroubleView text={`signs out at ${momentOf(account.signs_out_at, now)}`}>{signIn}</TroubleView>
-    : last !== undefined ? <TroubleView text={`blocked until ${momentOf(last, now)}`}><RetryButton mod={mod} pool={pool} account={account} /></TroubleView>
+  const trouble = account.signs_out_at !== undefined ? <TroubleView text={`signs out ${timeLabel(account.signs_out_at, { now: new Date(now), format: 'clock' })}`}>{signIn}</TroubleView>
+    : last !== undefined ? <TroubleView text={`blocked until ${timeLabel(last, { now: new Date(now), format: 'clock' })}`}><RetryButton mod={mod} pool={pool} account={account} /></TroubleView>
     : undefined
   const reset = account.reset === undefined ? undefined : <ResetView mod={mod} pool={pool} account={account} now={now} />
   if (!account.known) return { key, name: account.name, facts: ['not read yet'], trouble, reset }
@@ -172,7 +172,7 @@ function claudeRow(mod: Mod<PoolState>, pool: Pool, account: Account, blocks: Bl
     color: account.empty ? 'error' : undefined,
     facts: [
       ...usageFacts(account, now),
-      ...(account.throttled_at === undefined ? [] : [`throttled ${ago(account.throttled_at, now)}`]),
+      ...(account.throttled_at === undefined ? [] : [`throttled ${timeLabel(account.throttled_at, { now: new Date(now) })}`]),
       agentsOf(account) === 0 ? 'idle' : agents.join(', '),
       ...(account.projected ? ['refilled since its last reading'] : []),
     ],
@@ -206,7 +206,7 @@ function ResetView({ mod, pool, account, now }: { readonly mod: Mod<PoolState>; 
   if (mod.state.memory.resetting !== account.name) {
     return (
       <Box gap={2}>
-        <Text dimColor>{`${plural(offer.left, 'reset')} until ${momentOf(offer.expires, now)}`}</Text>
+        <Text dimColor>{`${plural(offer.left, 'reset')} until ${timeLabel(offer.expires, { now: new Date(now), format: 'clock' })}`}</Text>
         <Button key={`reset-${account.name}`} dimColor onPress={() => { mod.state.memory.resetting = account.name }} label="Reset" />
       </Box>
     )
