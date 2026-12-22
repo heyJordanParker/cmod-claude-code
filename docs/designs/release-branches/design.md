@@ -29,7 +29,6 @@ GitLab Flow's release branches, which `collaboration.md` already names for every
 + fails when the branch is not named `release-<its version>`
 + fails when a newer version is already released
 - skips a commit whose workflows differ from `main`'s
-+ fails when the branch's workflows differ from `main`'s, and says to cherry-pick them
 + after npm, commits the branch's `marketplace.json` to `main`
 ```
 
@@ -38,7 +37,7 @@ The project's `CLAUDE.md`, in place of the two facts on releasing:
 ```diff
 - `.github/workflows/release.yml` releases each version on its first push to `main` [...]
 + `.github/workflows/release.yml` releases a version when `release-<version>` is pushed: `cmod check`, the speed limits, `cmod publish`, `npm publish --provenance` of `claude-code/`, then `marketplace.json` to `main`. A push to `main` releases nothing.
-+ To release: branch `release-<version>` from the last version's tag, cherry-pick each finished thread's commits, oldest first, and every commit of `main` to `.github/workflows` since that tag. Raise the version in `.claude-plugin/plugin.json` and `claude-code/package.json`, with its CHANGELOG.md section, in one commit, and push the branch. Once it is released, cherry-pick that commit to `main`.
++ To release: branch `release-<version>` from the last version's tag, and cherry-pick each finished thread's commits, oldest first. Its workflow may differ from `main`'s. Raise the version in `.claude-plugin/plugin.json` and `claude-code/package.json`, with its CHANGELOG.md section, in one commit, and push the branch. Once it is released, cherry-pick that commit to `main`.
 ```
 
 ### Depends on
@@ -72,17 +71,29 @@ The second is selected. When everything on `main` is finished, the same steps re
 
 **What goes away.** A push to `main` no longer runs the checks on Linux. They run on each release branch before anything is published. `cmod check` on the Mac stays the gate before every push.
 
-**Workflows must match.** The current workflow states that GitHub refuses the tag of a commit whose workflows differ from `main`'s. I found no logged refusal, so this keeps that condition and turns a silent skip into a failure that names the fix. Workflow files are not in what Users install.
+**The branch's workflow may differ from `main`'s.** The current workflow skips such a commit, because GitHub once refused its tag. GitHub takes the tag when the newest commit of some branch holds the same workflow files. A release branch is that branch for its own commit. So the condition goes, and a commit on `main` that changes the workflow stays out of a version until its thread is finished.
+
+**A push to the release branch during its run.** When that push changes the workflow, GitHub refuses the running commit's tag. The tag comes before the GitHub release and npm, so nothing is published. The run for the newer commit is queued and releases it.
+
+**The first release branch** starts at a tag whose workflow knows only `main`, so this thread's own commit is cherry-picked onto it with the finished fix.
 
 ## Verification
+
+**GitHub's rule**, tried on this repository with throwaway branches, a tag, and a prerelease, all deleted since. The runs made the same pushes and the same `gh release create` as `cmod publish`:
+
+| The tagged commit's workflow | GitHub | Run |
+| --- | --- | --- |
+| differs from `main`'s, and is the one its branch holds now | took the tag, the release, and the pushes to the branch and to a stand-in for `main` | 51198053547 |
+| differs from `main`'s, and its branch has moved to another one | refused the tag: "refusing to allow a GitHub App to create or update workflow" | 51198042307 |
+
+This also explains cmod's 5.5.0. `main` had moved to another workflow during its run, and no branch held the old one.
 
 The changed steps ran on a scratch repository, with `cmod publish` replaced by the commits and tag it pushes:
 
 | Case | Result |
 | --- | --- |
-| A fix cherry-picked onto 0.1.51, with an unfinished commit on `main` | released, without the unfinished file, and `main` lists 0.1.52 |
+| A fix cherry-picked onto 0.1.51, with an unfinished commit on `main` that also changes the workflow | released, without the unfinished file or its workflow change, and `main` lists 0.1.52 |
 | The same run again | changes nothing |
-| The branch lacks `main`'s workflow commit | fails, and names it |
 | A version older than the newest | fails |
 | A branch named for another version | fails |
 
@@ -98,3 +109,4 @@ The next finished fix is the real run.
 ## Revisions
 
 1. The first design.
+2. A version no longer takes `main`'s workflow commits, because a run on GitHub showed that the tag does not need them.
