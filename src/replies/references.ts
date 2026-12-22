@@ -14,7 +14,12 @@ let shownIn: Mod<ReferencesState> | undefined
 
 const keyOf = (reference: Pick<Reference, 'kind' | 'id'>) => `${reference.kind}:${reference.id}`
 
-const asked = new Set<string>()
+const asked = new Map<string, 'asking' | 'heard'>()
+
+function keepTitle(mod: Mod<ReferencesState>, key: string, title: string | null): void {
+  asked.set(key, 'heard')
+  if (title !== (mod.state.session.titles[key] ?? null)) mod.state.session.titles = { ...mod.state.session.titles, [key]: title }
+}
 
 const titledBy = ({ kind, id }: Pick<Reference, 'kind' | 'id'>) => ({ kind, id: id.startsWith('th_') ? (id.split('-')[0] ?? id) : id })
 
@@ -43,11 +48,10 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
   const key = keyOf(titled)
   const known = mod.state.session.titles[key] ?? undefined
   if (asked.has(key)) return known
-  asked.add(key)
-  const tell = (title: string | null) => void (mod.state.session.titles = { ...mod.state.session.titles, [key]: title })
+  asked.set(key, 'asking')
   void describe([titled as Reference]).then(
     ([title]) => {
-      if (title !== undefined && title !== titled.id && title !== mod.state.session.titles[key]) tell(title)
+      if (title !== undefined && title !== titled.id && asked.get(key) === 'asking') keepTitle(mod, key, title)
     },
     (error: unknown) => mod.log(`cmod-claude-code draws ${id} by its id, because cmod could not name the ${kind}: ${messageOf(error)}`, { level: 'warning' }),
   )
@@ -100,6 +104,6 @@ export function referencesIn<State extends ReferencesState>(mod: Mod<State>): vo
   board.onEvent({ type: 'label.changed' }, ({ payload }) => {
     const { kind, id, label } = payload as Pick<Reference, 'kind' | 'id'> & { readonly label: string | null }
     const key = keyOf({ kind, id })
-    if (asked.has(key)) held.state.session.titles = { ...held.state.session.titles, [key]: label }
+    if (asked.has(key)) keepTitle(held, key, label)
   })
 }
