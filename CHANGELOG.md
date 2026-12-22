@@ -4,6 +4,13 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.44]
+
+### Fixed
+
+- Starting, listing, and backing up a session no longer waits on another session's fork, import, or export. A fork read the whole transcript, 963 MB at the largest, and the program answered nothing for up to 78 s. It now reads back from the end and stops at the last compaction, so that fork takes 1.9 s in place of 49.9 s.
+- A fork no longer takes gigabytes of memory. It took up to 5.6 GB, and takes about 25 MB.
+
 ## [0.1.43]
 
 ### Fixed

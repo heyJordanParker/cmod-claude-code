@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test"
+    "test": "bun test",
+    "speed": "bun test ./tests/speed.test.ts && cd cli && bun test ./tests/speed.test.ts"
   },
   "dependencies": {
     "@cmodjs/core": "^33.5.0"
