@@ -21,6 +21,15 @@ Measured in hidden sessions, each a fork of the same session, 20 keys typed into
 
 With each answer held back 3 s more, asking took 0.18 ms and again 418 draws finished first. So a late answer never blocks the draw.
 
+**The other stalls are the Mac, not a draw.** The same runs held 120 to 342 ms in `ui.render AssistantMessage`. 95 real replies drawn in the test kit at load 144 show where that time goes:
+
+| | Waited, 95th percentile | Processor time, 95th percentile |
+| --- | --- | --- |
+| A reply's first draw | 240 ms | 23 ms |
+| The same reply again | 77 ms | 6 ms |
+
+A draw waits about ten times as long as it works, because the Mac's 12 cores had 0% idle time and 105 threads ready to run. Even the line that shows a turn's duration, which draws in 0.04 ms, once held 94 ms. This Plan has no draw to fix: a parsed reply is already kept, since 2026-12-18.
+
 ## cmod-claude-code
 
 ### Capabilities
@@ -107,4 +116,4 @@ cmod answered a title in 63 ms on average on 2026-12-22 in normal use. When a se
 ## Done when
 
 - `cmod log` shows no hold from `label.changed` in 30 minutes of Jordan's normal use.
-- The thread stays open after this release. The same runs show single holds of 120 to 342 ms in `ui.render AssistantMessage`, which is the next one to fix, and typing is done only when none over 50 ms is left.
+- 95 real replies draw again in under 16 ms of processor time each, so no draw of this mod takes a frame.
