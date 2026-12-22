@@ -133,6 +133,26 @@ test('the Skills a session kept list with no folder, and one with a file wins ov
   ])
 })
 
+test("a project's default agent is the one its local settings name, then its settings, then the person's", () => {
+  const { write, project } = written({ 'project/.git/HEAD': '', 'home/.claude/settings.json': '{}' })
+  const defaultAgent = () => projectCatalog(project, refuse).defaultAgent
+  const named = (name: string) => JSON.stringify({ agent: name })
+
+  expect(defaultAgent()).toBeNull()
+  write('home/.claude/settings.json', named('cto'))
+  expect(defaultAgent()).toEqual({ name: 'cto' })
+  write('project/.claude/settings.json', named('explorer'))
+  expect(defaultAgent()).toEqual({ name: 'explorer' })
+  write('project/.claude/settings.local.json', named('engineer'))
+  expect(defaultAgent()).toEqual({ name: 'engineer' })
+})
+
+test('cmod is told the default agent of the project it asks for', async () => {
+  const { project } = written({ 'project/.git/HEAD': '', 'project/.claude/settings.json': JSON.stringify({ agent: 'explorer' }) })
+
+  expect((await served(() => []).ask(project)).defaultAgent).toEqual({ name: 'explorer' })
+})
+
 test('each file in a commands folder lists as a Skill, and one only Claude or only a person may call says so', () => {
   const { root, project } = written({
     'home/.claude/commands/copy.md': '---\ndescription: copies\n---\nCopy.\n',

@@ -8,7 +8,7 @@ const mod = 'cmod-claude-code'
 
 type Listed = { readonly person: ReadonlySet<string>; readonly projects: ReadonlyMap<string, ReadonlySet<string>> }
 
-const itemsOf = ({ agents, skills, hooks, instructions }: Catalog) => ({ agents: [...agents], skills: [...skills], hooks: [...hooks], instructions: [...instructions] })
+const itemsOf = ({ agents, defaultAgent, skills, hooks, instructions }: Catalog) => ({ defaultAgent, agents: [...agents], skills: [...skills], hooks: [...hooks], instructions: [...instructions] })
 
 export function serveCatalog(catalogs: InterfaceProvider<'cmod/Agents'>, runningFolders: () => readonly string[], reportEach: (error: unknown) => void): { readonly registered: Promise<void>; readonly observer: Observer } {
   const told = new Set<string>()

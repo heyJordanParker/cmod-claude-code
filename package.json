@@ -6,7 +6,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@cmodjs/core": "^33.3.0"
+    "@cmodjs/core": "^33.5.0"
   },
   "files": [
     "claude-code",

@@ -258,6 +258,7 @@ function read(places: Places, report: Report): Catalog {
     skills: onePerName(skills.flatMap(({ path, name }) => kept(path, () => skillAt(path, name, report)))),
     hooks: [...hookFiles.flatMap((path) => kept(path, () => hooksIn(jsonAt(path)['hooks'], path, report)).flat()), ...plugins.flatMap(({ inlineHooks, manifestPath }) => hooksIn(inlineHooks, manifestPath, report))],
     instructions: instructions.map((path) => ({ path })),
+    defaultAgent: null,
     files: [...new Set([...agents.flatMap(({ agents: paths }) => paths), ...skills.map(({ path }) => path), ...hookFiles, ...instructions])],
     folders: [...new Set([...[...places.agents, ...places.skills, ...places.commands, ...places.rules].filter(isFolder), ...[...places.settings, ...instructions].filter(isFile).map((path) => dirname(realpathSync(path)))])],
   }
@@ -269,7 +270,9 @@ export function personCatalog(report: Report): Catalog {
 }
 
 export function projectCatalog(project: string, report: Report): Catalog {
-  return read(projectPlaces(project), report)
+  const settings = [...settingsIn(join(project, '.claude')).toReversed(), join(configRoot(), 'settings.json')]
+  const defaultAgent = settings.map((path) => namedOf(jsonAt(path)['agent'])).find((agent) => agent !== null) ?? null
+  return { ...read(projectPlaces(project), report), defaultAgent }
 }
 
 export function projectOf(folder: string): string {
