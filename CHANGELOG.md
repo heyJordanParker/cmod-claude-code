@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.50]
+
+### Fixed
+
+- An agent runs a `claude` command that starts no agent, such as `claude --version; ls`. It used to be refused when a `;`, a `|`, or a `)` touched the last word.
+
 ## [0.1.49]
 
 ### Changed
