@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { provide, providers } from '@cmodjs/core/mod.js'
 import { connect } from '@cmodjs/core/rpc.js'
 import { cancellable, harnessInterface } from '@cmodjs/core/runtime/interfaces.js'
@@ -5,7 +6,7 @@ import { NativeId } from '@cmodjs/core/ids.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
 import { capabilities, detach, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, stop, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
-import { countsLine, lagMeter, processLine, tally, timed } from './work.js'
+import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
 const help = `Usage: cmod-claude-code serve
@@ -24,7 +25,10 @@ const memoryCheckMs = 60_000
 
 const lagCheckMs = 100
 
-function reportWork(followed: { work(): string }): void {
+function reportWork(followed: { work(): string }, report: (error: unknown) => void): void {
+  const folder = process.env['CMOD_CACHE']
+  if (folder === undefined) return report(new Error('CMOD_CACHE is not set, so the program keeps no serve.log.'))
+  const log = join(folder, 'serve.log')
   const lag = lagMeter(lagCheckMs)
   const check = setInterval(() => {
     const work = [countsLine(), followed.work()].filter((part) => part !== '').join(', ')
@@ -32,7 +36,7 @@ function reportWork(followed: { work(): string }): void {
     void providers(harnessInterface).then(
       (found) => (found.some((provider) => provider.mod === 'cmod-claude-code' && provider.program !== undefined) ? 'connected yes' : 'connected no, cmod serve lists another provider'),
       (error: unknown) => `connected no, ${messageOf(error)}`,
-    ).then((connected) => process.stderr.write(`cmod-claude-code serve: work in the last 60 s: ${work === '' ? 'none' : work}, ${held}, ${connected}\n`))
+    ).then((connected) => appendRotated(log, `${new Date().toISOString()} pid ${process.pid} ${plugin.version}: work in the last 60 s: ${work === '' ? 'none' : work}, ${held}, ${connected}\n`)).catch(report)
   }, memoryCheckMs)
   check.unref()
 }
@@ -60,7 +64,7 @@ async function serve(): Promise<void> {
     tally('Change')
     provided?.tell('Change', change)
   }, report)
-  reportWork(followed)
+  reportWork(followed, report)
   provided = provide(harnessInterface, {
     capabilities: () => capabilities,
     launch: timed('launch', async (intent) => {

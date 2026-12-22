@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
-import { countsLine, tally, timed } from '../src/work.ts'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { appendRotated, countsLine, tally, timed } from '../src/work.ts'
 
 test("the minute line lists each part's calls, time, bytes read, and growth, then starts the next minute empty", async () => {
   countsLine()
@@ -21,4 +24,16 @@ test('a timed method keeps its declared arguments, so cmod serve hands a cancell
 
   expect(exportSession.length).toBe(3)
   expect(exportSession('6e52c0ab', { path: '/tmp/out' }, new AbortController().signal)).toEqual(['6e52c0ab', '/tmp/out', false])
+})
+
+test('the log keeps its lines, and moves aside once it holds 5 MB', () => {
+  const log = join(mkdtempSync(join(tmpdir(), 'cmod-claude-code-log-')), 'cache', 'serve.log')
+  appendRotated(log, 'one\n')
+  appendRotated(log, 'two\n')
+  expect(readFileSync(log, 'utf8')).toBe('one\ntwo\n')
+
+  writeFileSync(log, 'x'.repeat(5 * 1048576))
+  appendRotated(log, 'three\n')
+  expect(readFileSync(log, 'utf8')).toBe('three\n')
+  expect(readFileSync(`${log}.1`, 'utf8')).toHaveLength(5 * 1048576)
 })

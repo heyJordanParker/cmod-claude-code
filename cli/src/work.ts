@@ -1,3 +1,6 @@
+import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
+import { dirname } from 'node:path'
+
 type Count = { calls: number; ms: number; bytes: number; grown: number }
 
 const counts = new Map<string, Count>()
@@ -47,4 +50,12 @@ export function lagMeter(everyMs: number): { longest(): number } {
 export function processLine(lagMs: number): string {
   const { rss, heapUsed, external } = process.memoryUsage()
   return `held ${megabytes(rss)} resident, ${megabytes(heapUsed)} heap, ${megabytes(external)} external, longest lag ${Math.round(lagMs)} ms`
+}
+
+const rotateAtBytes = 5 * 1048576
+
+export function appendRotated(path: string, line: string): void {
+  mkdirSync(dirname(path), { recursive: true })
+  if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) >= rotateAtBytes) renameSync(path, `${path}.1`)
+  appendFileSync(path, line)
 }
