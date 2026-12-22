@@ -9,7 +9,7 @@ import json, os, re, statistics, subprocess, sys, tempfile, time
 CHECKOUT = os.path.abspath(sys.argv[1])
 EACH = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 WINDOWS = int(sys.argv[3]) if len(sys.argv) > 3 else 5
-SETTLES = 150
+SETTLES = 45
 MODS = ('cmod-claude-code', 'oneclaude')
 
 def run(*command, **given):
@@ -32,8 +32,10 @@ def used(sessions):
     found = {}
     for line in run('ps', '-axo', 'time=,command=').splitlines():
         clock, _, command = line.strip().partition(' ')
+        if not command.strip():
+            continue
         for session in sessions:
-            if command.strip().startswith('claude ') and session in command:
+            if os.path.basename(command.split(maxsplit=1)[0]) == 'claude' and session in command:
                 found[session] = seconds(clock)
     return found
 
@@ -61,7 +63,7 @@ try:
         before, at = after, now
     cost = {arm: [quietest[each] for each in quietest if sessions[each] == arm] for arm in arms}
     if not all(cost.values()):
-        sys.exit('cmod ended the idle sessions before a window was measured, so nothing was measured.')
+        sys.exit('No window was measured: no idle session was in the process list at both its ends.')
     for arm, each in cost.items():
         print(f'{arm}: {", ".join(f"{one:.2f}%" for one in each)} of a core')
     print(f'the mod costs {statistics.mean(cost["with the mod"]) - statistics.mean(cost["without the mod"]):.2f}% of a core, load {os.getloadavg()[0]:.0f}')
