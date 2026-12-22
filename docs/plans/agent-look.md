@@ -67,13 +67,28 @@ An agent's color and icon were read by both cmod and this mod. cmod owns them no
 
 1. `agentLook` in `src/replies/agents.ts` asks `agents.get(name, project)` and takes `color` and `settings.icon`. The session's own `/color` still wins, and `general-purpose` still draws with none.
 2. Deleted there: `scalarOf`, `markdownFiles`, `definitionOf`, `agentFolders`, and the front matter patterns.
-3. The badge reads again when cmod says an agent changed (`agents.onChange`), so a new color or icon shows without a restart.
+3. The session's own badge is read at its start, at each prompt, and when cmod says an agent changed (`agents.onChange`), as the roles line beside it is. It uses `reader` of `src/follow.ts`, which asks again after 1, 2, 4, 8, and then every 16 s while cmod does not answer.
+
+`agentWidget` is the one writer of `mod.state.memory.agent`, which holds the last look cmod answered:
+
+| What happens | The look held | On screen |
+| --- | --- | --- |
+| The session starts, no answer yet | none | the agent's name in gray |
+| cmod answers | color and icon | the badge in both |
+| cmod is down or passes its deadline | the last one | the last badge, or the gray name at a start, until a repeated ask is answered |
+| `agents.onChange` | the new answer | the new badge |
+| cmod restarts and a change is never told | the last one, then the new answer at the next prompt | the old badge until the next prompt |
+| /reload, or a resume | none, then the answer | gray, then the badge |
+
+The prompt is what makes up for a watch that broke, as a Kubernetes client lists again after one.
+
+A message's sender keeps the states `src/replies/messages.ts` has today: loading, known, and unknown, which it reads again after its retry time. Only where the look comes from changes.
 
 Checked on this Mac with `cmod roles --cwd <this project> --json`: `cto` answers orange and crown from `.agents`, and `cmod-claude-code-orchestrator` answers cyan from `.claude/agents`.
 
 ## Verification
 
-`bun test tests/replies.test.ts`: an agent in `.agents/agents`, as one file and as a folder, draws its color and icon. One that another mod registers, as this mod's program does for `.claude/agents` and plugins, keeps its own. A magenta agent draws magenta.
+`bun test tests/replies.test.ts`: an agent in `.agents/agents`, as one file and as a folder, draws its color and icon. One that another mod registers, as this mod's program does for `.claude/agents` and plugins, keeps its own. A magenta agent draws magenta. With cmod failing once, the name draws gray and then in its color. A change cmod never told draws at the next prompt.
 
 ## Done when
 
