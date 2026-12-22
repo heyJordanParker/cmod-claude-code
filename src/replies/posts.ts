@@ -82,8 +82,15 @@ export function posts<State extends PostsState>(mod: Mod<State>): void {
       return Box({ flexDirection: 'column', children: written.map((id) => (newest[id] === undefined || newest[id] === tool_use_id ? cardOf(mod, id) : foldedOf(id))) })
     },
   })
+  // An opened run draws each of its calls, and each write its own card.
   mod.styles.add({
     kind: ToolGroup,
-    render: (_current, { calls, Default }) => Default(calls.some((call) => call.tool === 'Bash' && writtenPosts(call.input, call.output).length > 0) ? { isExpanded: true } : {}),
+    render: (current, { calls, isExpanded, Default }) => {
+      if (isExpanded) return Default({})
+      const newest = current.state.session.newestWrites
+      const writes = new Map(calls.flatMap((call) => (call.tool === 'Bash' && !call.isRunning && !call.isErrored ? writtenPosts(call.input, call.output).map((id) => [id, call.tool_use_id] as const) : [])))
+      const shown = [...writes].flatMap(([id, callId]) => (newest[id] === undefined || newest[id] === callId ? [id] : []))
+      return shown.length === 0 ? Default({}) : Box({ flexDirection: 'column', children: [Default({}), ...shown.map((id) => cardOf(mod, id))] })
+    },
   })
 }
