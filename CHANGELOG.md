@@ -4,6 +4,14 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.37]
+
+### Added
+- cmod's Skill list says which Skills only a person may call, such as /verify, so an app can leave them out where only an agent reads what you type.
+
+### Changed
+- cmod-claude-code needs cmod 33.3.0 or later.
+
 ## [0.1.36]
 
 ### Added

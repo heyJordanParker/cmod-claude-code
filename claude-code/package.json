@@ -1,6 +1,6 @@
 {
   "name": "@cmodjs/claude-code",
-  "version": "0.1.36",
+  "version": "0.1.37",
   "description": "The Claude Code binding for cmod mods: registerMod, the session over Claude Code's plugin API, and the Claude Code test kit.",
   "license": "MIT",
   "type": "module",
@@ -21,7 +21,7 @@
     "build": "bun build.ts"
   },
   "peerDependencies": {
-    "@cmodjs/core": "^33.1.0"
+    "@cmodjs/core": "^33.3.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
