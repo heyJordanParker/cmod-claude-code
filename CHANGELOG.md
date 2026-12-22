@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.43]
+
+### Fixed
+
+- A resumed session works from its agent's current file and roles. Claude Code resent the instructions it recorded when the conversation started, so a changed role reached an agent only after a compaction.
+
 ## [0.1.42]
 
 ### Fixed
