@@ -14,6 +14,7 @@ import { exportFormat, exportVersion } from '../export.js'
 import { observe, quietAfterMs, quietScanMs, type ObserverWork } from '../observer.js'
 import { writeAtomically } from '../files.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
+import { macStartOf } from '../mac-process.js'
 import { configRoot } from '../settings.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
 import { followTranscript, moveSummarized } from './summarized.js'
@@ -121,21 +122,11 @@ function readIfPresent(path: string): string | undefined {
 }
 
 function startTimes(pids: readonly number[]): Map<number, string> {
-  if (process.platform === 'linux') return new Map(pids.flatMap((pid) => {
-    const started = linuxStartOf(pid)
+  const startOf = process.platform === 'linux' ? linuxStartOf : macStartOf
+  return new Map(pids.flatMap((pid) => {
+    const started = startOf(pid)
     return started === undefined ? [] : [[pid, started] as const]
   }))
-  if (pids.length === 0 || !existsSync('/bin/ps')) return new Map()
-  const listed = Bun.spawnSync(['/bin/ps', '-o', 'pid=,lstart=', '-p', [...new Set(pids)].join(',')], { cwd: '/', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } })
-  return new Map(
-    listed.stdout
-      .toString()
-      .split('\n')
-      .flatMap((line) => {
-        const [, pid, started] = /^\s*(\d+)\s+(.+?)\s*$/.exec(line) ?? []
-        return pid === undefined || started === undefined ? [] : [[Number(pid), started.replace(/\s+/g, ' ')] as const]
-      }),
-  )
 }
 
 export function list(): HarnessRunning[] {
