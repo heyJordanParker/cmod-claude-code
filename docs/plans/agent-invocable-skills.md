@@ -1,6 +1,6 @@
 # The Skill list says which Skills an agent cannot call by itself
 
-Board thread th_gty3ytbqevwy. Revision 2.
+Board thread th_gty3ytbqevwy. Revision 3.
 
 ## Problem
 
@@ -21,7 +21,12 @@ A Board post reaches its agent as text, so only the agent can call the Skill it 
 
 ## UX changes
 
-None in Claude Code. Once the web app reads the mark, its Board boxes leave out the 28 Skills, and its session boxes keep them.
+None in Claude Code. Once the web app reads the mark, its Board boxes leave out the 28 Skills, and its session boxes keep them. The 28 are:
+
+- Bundled: `batch`, `deep-research`, `design-sync`, `doctor`, `run-skill-generator`, `verify`.
+- Jordan's own: `handoff`.
+- `mattpocock-skills`: `ask-matt`, `grill-me`, `grill-with-docs`, `handoff`, `implement`, `implement-spec`, `improve-codebase-architecture`, `retro`, `setup-matt-pocock-skills`, `teach`, `to-questionnaire`, `to-spec`, `to-tickets`, `triage`, `wait-what`, `wayfinder`.
+- `emil`: `ask-emil`, `learn-taste`, `pick-ui-library`, `prototype`, `review-animations`.
 
 ## Precedent
 
@@ -38,7 +43,20 @@ Tests: a file with `disable-model-invocation: true`, one without; /verify kept w
 
 ## Verification
 
-On Jordans-M2-MBP after the release: the web app's own answer marks /verify, /batch, and the 22 files, and marks neither /loop nor /pdf. The count of marked Skills equals the count of such files that the catalog lists, plus six.
+Claude Code answers both halves in a hidden session, on Jordans-M2-MBP after the release:
+
+1. Each marked Skill is called through Claude Code's own Skill tool, with `cmod sessions call-tool <session> Skill`. Each one is refused with "cannot be used with Skill tool due to disable-model-invocation". One that runs, or that is unknown, fails the check.
+2. The unmarked Skills of the catalog are compared, name by name, with the Skills Claude Code lists for the model to call, `skillFrontmatter` in `session.usage`. Any difference either way fails the check. They are not each called, because some run commands when they load, such as /copy-plan-path.
+3. The web app's own answer carries the same marks.
+
+Both ran on 2026-12-22 on Claude Code 2.1.355, against the marks this Plan sets:
+
+| Check | Answer |
+| --- | --- |
+| The 28 marked, called | 28 refused, each with that text |
+| `keybindings-help`, unmarked, called | loaded |
+| `no-such-skill`, called | "Unknown skill", so a wrong name does not pass as refused |
+| The 207 unmarked, against Claude Code's 207 | equal, with no name missing on either side |
 
 ## Done when
 
