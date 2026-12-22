@@ -1,13 +1,12 @@
 import { board, describe, messageOf, open, references, timeLabel, type BoardReference, type Mod, type Reference, type Timer } from '../../node_modules/@cmodjs/core/mod.js'
 import { fallbackOf } from '../../node_modules/@cmodjs/core/references.js'
+import { engineOf } from '../../node_modules/@cmodjs/core/runtime/engine.js'
 import { Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { Look, Press, Segment } from './emphasis.js'
 
-export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>>; clockTimes: Readonly<Record<string, boolean>>; timesDrawnAt: number }; readonly session: { titles: Readonly<Record<string, string | null>> } }
+export type ReferencesState = { readonly memory: { titles: Readonly<Record<string, string | null>>; hrefs: Readonly<Record<string, string>>; clockTimes: Readonly<Record<string, boolean>>; timesDrawnAt: number } }
 
-export const referencesMemory: ReferencesState['memory'] = { hrefs: {}, clockTimes: {}, timesDrawnAt: 0 }
-
-export const referencesSession: ReferencesState['session'] = { titles: {} }
+export const referencesMemory: ReferencesState['memory'] = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 }
 
 export const referenceChip: Look = { color: 'suggestion', backgroundColor: 'userMessageBackground' }
 
@@ -19,9 +18,44 @@ const unnamedRetryMs = 60_000
 
 const asked = new Map<string, 'asking' | 'heard'>()
 
+const linked = new Set<string>()
+
+const arrived = { titles: new Map<string, string | null>(), hrefs: new Map<string, string>() }
+
+const arrivedMs = 100
+
+let arrivedWait: Timer | undefined
+
+// A state write redraws every row of the conversation, and a session that starts asks for every title and link it shows, so what arrives together is written once.
+function drawArrived(mod: Mod<ReferencesState>): void {
+  arrivedWait ??= mod.after(arrivedMs, () => {
+    arrivedWait = undefined
+    if (arrived.titles.size > 0) mod.state.memory.titles = { ...mod.state.memory.titles, ...Object.fromEntries(arrived.titles) }
+    if (arrived.hrefs.size > 0) mod.state.memory.hrefs = { ...mod.state.memory.hrefs, ...Object.fromEntries(arrived.hrefs) }
+    arrived.titles.clear()
+    arrived.hrefs.clear()
+  })
+}
+
+function titleOf(mod: Mod<ReferencesState>, key: string): string | null {
+  const drawn = mod.state.memory.titles[key] ?? null
+  return arrived.titles.has(key) ? (arrived.titles.get(key) ?? null) : drawn
+}
+
 function keepTitle(mod: Mod<ReferencesState>, key: string, title: string | null): void {
   asked.set(key, 'heard')
-  if (title !== (mod.state.session.titles[key] ?? null)) mod.state.session.titles = { ...mod.state.session.titles, [key]: title }
+  if (title === titleOf(mod, key)) return
+  arrived.titles.set(key, title)
+  drawArrived(mod)
+}
+
+const forgottenAtStart = 25
+
+// Up to 0.1.50 each session kept its titles in the store, which Claude Code stops writing at 4 MiB.
+async function forgetKeptTitles(mod: Mod<ReferencesState>): Promise<void> {
+  const { store } = engineOf(mod).claude
+  const kept = (await store.keys()).filter((key) => key.startsWith('cmod-claude-code.titles.sessions.'))
+  for (const key of kept.slice(0, forgottenAtStart)) await store.delete(key)
 }
 
 const titledBy = ({ kind, id }: Pick<Reference, 'kind' | 'id'>): Reference => ({ kind, id: id.startsWith('th_') ? (id.split('-')[0] ?? id) : id })
@@ -105,7 +139,7 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
   if (mod === undefined) return undefined
   const titled = titledBy({ kind, id })
   const key = keyOf(titled)
-  const known = mod.state.session.titles[key] ?? undefined
+  const known = titleOf(mod, key) ?? undefined
   if (asked.has(key)) return known
   asked.set(key, 'asking')
   const asksAgainLater = () =>
@@ -130,12 +164,14 @@ export function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | unde
   const mod = shownIn
   if (mod === undefined || reference.kind === 'agent' || reference.kind === 'person' || reference.kind === 'time') return undefined
   const key = keyOf(reference)
-  const known = mod.state.memory.hrefs[key]
-  if (known !== undefined) return known ?? undefined
-  mod.state.memory.hrefs = { ...mod.state.memory.hrefs, [key]: null }
+  const known = mod.state.memory.hrefs[key] ?? arrived.hrefs.get(key)
+  if (linked.has(key)) return known
+  linked.add(key)
   void open(reference).then(
     (opened) => {
-      if (opened !== undefined && 'href' in opened) mod.state.memory.hrefs = { ...mod.state.memory.hrefs, [key]: opened.href }
+      if (opened === undefined || !('href' in opened)) return
+      arrived.hrefs.set(key, opened.href)
+      drawArrived(mod)
     },
     (error: unknown) => mod.log(`cmod-claude-code draws ${reference.id} with no link, because it could not open the ${reference.kind}: ${messageOf(error)}`, { level: 'warning' }),
   )
@@ -173,6 +209,12 @@ export function referencesIn<State extends ReferencesState>(mod: Mod<State>): vo
   const held = mod as unknown as Mod<ReferencesState>
   shownIn = held
   asked.clear()
+  linked.clear()
+  arrived.titles.clear()
+  arrived.hrefs.clear()
+  arrivedWait?.stop()
+  arrivedWait = undefined
+  void forgetKeptTitles(held).catch((error: unknown) => mod.log(`cmod-claude-code could not delete the thread titles older versions kept: ${messageOf(error)}`, { level: 'warning' }))
   drawnTimes.clear()
   redraw?.timer.stop()
   redraw = undefined
