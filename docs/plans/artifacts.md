@@ -67,7 +67,7 @@ None. cmod owns an artifact and its versions, and this mod draws them.
 +   the content redraws in place, with no toast and no unread mark
 ```
 
-While it loads it reads `◌ <title>`, and a failed read says `⚠ <title>: <cmod's error>`, as a Board file does today. The failure stays until the artifact is published again or the session reloads or resumes, as it does for a Board file.
+While it loads it reads `◌ <title>`, and a failed read says `⚠ <title>: <cmod's error>`, as a Board file does today. A new version that fails to load says so above the old content, so nobody takes it for the newest. A failure stays until the artifact is published again or the session reloads or resumes, as it does for a Board file.
 
 A page's `artifact.reply` button works only in the browser app, because Claude Code runs no page.
 
@@ -87,14 +87,16 @@ A page's `artifact.reply` button works only in the browser app, because Claude C
 | The read answers | that version's title, type, and text | the content, or the page's title |
 | The read fails | the failure | `⚠ <title>: <cmod's error>` |
 | `artifact.published`, drawn here | kept until the new version is read | the old content, then the new |
-| That read fails | kept | the old content |
+| That read fails | the old version, and the failure | `⚠ <title>: version <n> could not be read, <cmod's error>` above the old content |
 | `artifact.published`, not drawn here | none | nothing changes |
 | /reload, or a resume | gone, so the next draw is a first draw | `◌ <title>`, then the newest version |
-| cmod serve restarts | kept, and events missed meanwhile are told after it is back | the old content, then the new |
+| `cmod serve` restarts, and an event is lost | kept, and read again at the next prompt | the old content until then, then the new version |
+
+The last row rests on the Board's own cursor. A mod's `board.onEvent` listener is not told of events `cmod serve` dropped when it restarted. Each Board event carries a `cursor`, and `board.poll({ after })` answers every event after it from the Board's stored log. So at each prompt, a session that drew an artifact asks once for the events after its last one, and reads again each artifact they publish. `cmod serve` also takes each publish made on this computer, so while it is down only another device can publish.
 
 ## Verification
 
-1. `bun test tests/artifacts.test.ts`: a Markdown artifact draws its content, a page draws its title with a link, a second version replaces the first, a published artifact nobody drew writes no state, a failed read says why, and the first of 20 drawn artifacts still redraws when it is published again.
+1. `bun test tests/artifacts.test.ts`: a Markdown artifact draws its content, a page draws its title with a link, a second version replaces the first, a published artifact nobody drew writes no state, a failed read says why, and the first of 20 drawn artifacts still redraws when it is published again. A new version that fails to load shows its failure above the old content. A publish the listener never heard redraws at the next prompt.
 2. In a hidden session on the release: a reply places a Markdown artifact and a page, each published by `cmod artifacts publish`. The Markdown one is published again while the session shows it.
 
 ## Done when
