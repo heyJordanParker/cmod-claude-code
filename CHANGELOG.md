@@ -4,8 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.29]
+
 ### Added
 - Each Board post a session writes with cmod board post, reply, or edit draws as one card in its chat, in place of the command: the thread's chip, an Open button, and the post drawn as a reply. Earlier writes of the same post fold to one line, and an edit from anywhere redraws the card.
+- cmod-claude-code's program writes one line a minute to cmod's log: what it ran, what it read, how much memory it held, and whether cmod serve still lists it.
 
 ## [0.1.28]
 
