@@ -2,15 +2,19 @@ import { board, describe, messageOf, open, references, type Mod, type Reference 
 import { Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { Look, Segment } from './emphasis.js'
 
-export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>>; titles: Readonly<Record<string, string | null>> } }
+export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>> }; readonly session: { titles: Readonly<Record<string, string | null>> } }
 
-export const referencesMemory: ReferencesState['memory'] = { hrefs: {}, titles: {} }
+export const referencesMemory: ReferencesState['memory'] = { hrefs: {} }
+
+export const referencesSession: ReferencesState['session'] = { titles: {} }
 
 export const referenceChip: Look = { color: 'suggestion', backgroundColor: 'userMessageBackground' }
 
 let shownIn: Mod<ReferencesState> | undefined
 
 const keyOf = (reference: Pick<Reference, 'kind' | 'id'>) => `${reference.kind}:${reference.id}`
+
+const asked = new Set<string>()
 
 const titledBy = ({ kind, id }: Pick<Reference, 'kind' | 'id'>) => ({ kind, id: id.startsWith('th_') ? (id.split('-')[0] ?? id) : id })
 
@@ -37,17 +41,17 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
   if (mod === undefined) return undefined
   const titled = titledBy({ kind, id })
   const key = keyOf(titled)
-  const known = mod.state.memory.titles[key]
-  if (known !== undefined) return known ?? undefined
-  const tell = (title: string | null) => void (mod.state.memory.titles = { ...mod.state.memory.titles, [key]: title })
-  tell(null)
+  const known = mod.state.session.titles[key] ?? undefined
+  if (asked.has(key)) return known
+  asked.add(key)
+  const tell = (title: string | null) => void (mod.state.session.titles = { ...mod.state.session.titles, [key]: title })
   void describe([titled as Reference]).then(
     ([title]) => {
-      if (title !== undefined && title !== titled.id) tell(title)
+      if (title !== undefined && title !== titled.id && title !== mod.state.session.titles[key]) tell(title)
     },
     (error: unknown) => mod.log(`cmod-claude-code draws ${id} by its id, because cmod could not name the ${kind}: ${messageOf(error)}`, { level: 'warning' }),
   )
-  return undefined
+  return known
 }
 
 export function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | undefined {
@@ -92,9 +96,10 @@ export function referencesOf(text: string, look: Look, rest: (text: string, look
 export function referencesIn<State extends ReferencesState>(mod: Mod<State>): void {
   const held = mod as unknown as Mod<ReferencesState>
   shownIn = held
+  asked.clear()
   board.onEvent({ type: 'label.changed' }, ({ payload }) => {
     const { kind, id, label } = payload as Pick<Reference, 'kind' | 'id'> & { readonly label: string | null }
     const key = keyOf({ kind, id })
-    if (held.state.memory.titles[key] !== undefined) held.state.memory.titles = { ...held.state.memory.titles, [key]: label }
+    if (asked.has(key)) held.state.session.titles = { ...held.state.session.titles, [key]: label }
   })
 }
