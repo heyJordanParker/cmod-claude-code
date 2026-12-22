@@ -16,12 +16,15 @@ export function follow<Name extends InterfaceName>(mod: Mod<object>, name: Name,
     stop = found === undefined ? undefined : section(found)
   }
   const provider = reader(mod, `${name} provider`, () => (reading = reading.catch(() => undefined).then(lookup)))
-  const changes = reader(mod, `cmod/Providers to follow ${name}`, async () => {
+  onProviders(mod, name, () => provider.refresh())
+}
+
+export function onProviders(mod: Mod<object>, name: InterfaceName, changed: () => void): void {
+  reader(mod, `cmod/Providers to follow ${name}`, async () => {
     const [watched] = await providers('cmod/Providers')
-    watched?.onChange({ interface: name }, () => provider.refresh())
-    provider.refresh()
-  })
-  changes.refresh()
+    watched?.onChange({ interface: name }, changed)
+    changed()
+  }).refresh()
 }
 
 const retryMs = [1000, 2000, 4000, 8000, 16_000]

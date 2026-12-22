@@ -904,6 +904,32 @@ test('a chip cmod could not name asks again a minute later', async () => {
   expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  Tags .'])
 })
 
+test('titles and links that arrive together redraw the conversation once, and the opener is asked once', async () => {
+  let kindsAsked = 0
+  let opened = 0
+  const ids = Array.from({ length: 20 }, (_, index) => `th_u433li6gt${String(index).padStart(3, '0')}`)
+  const tested = testMod(cmodClaudeCode, {
+    providers: [
+      boardOf(Object.fromEntries(ids.map((id) => [id, `Title ${id}`]))),
+      { name: 'cmod/Opener', mod: 'cmod-web-ui', program: 'cmod-web-ui', methods: { kinds: async () => (kindsAsked++, ['thread']), open: async (reference: { id: string }) => (opened++, { href: `http://127.0.0.1:4000/board?thread=${reference.id}` }) } },
+    ],
+  })
+  const draws: (() => unknown)[] = []
+  tested.fakes.clock.after = (ms, run) => (ms === 300 || ms === 2000 ? draws.push(run) : setTimeout(run, ms), { cancel: () => undefined })
+  const reply = { text: ids.map((id) => `#${id}`).join('\n\n') }
+  const drawn = async () => (await tested.lines(Reply, reply as never)).filter((line) => line.includes('Title ')).length
+  while ((await drawn()) < ids.length || opened < ids.length) await tested.settle()
+
+  expect(kindsAsked).toBe(1)
+  expect(tested.state.session.titles).toEqual({})
+  expect(tested.state.memory.hrefs).toEqual({})
+  expect(draws).toHaveLength(1)
+  await draws[0]?.()
+  await tested.settle()
+  expect(Object.keys(tested.state.session.titles)).toHaveLength(20)
+  expect(Object.keys(tested.state.memory.hrefs)).toHaveLength(20)
+})
+
 test('a prompt the person typed draws a thread it names as a chip with its title', async () => {
   const tested = testMod(cmodClaudeCode, { providers: [boardOf({ th_u433li6gtpsc: 'Tags' })] })
   const prompt = { text: 'Ship #th_u433li6gtpsc now', origin: { kind: 'composer' }, isExpanded: false }
