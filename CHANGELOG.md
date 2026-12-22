@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.45]
+
+### Changed
+
+- The usage line below the prompt is at most 30 seconds old, and an idle session does a third of the work for it. Accounts stays live.
+
 ## [0.1.44]
 
 ### Fixed
