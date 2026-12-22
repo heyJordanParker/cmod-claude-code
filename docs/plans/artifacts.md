@@ -39,7 +39,7 @@ Source: cmod's request for each client's own Plan, #th_o5rqkjbfjl2x-31vhpj. Jord
 
 Claude's artifacts, which cmod's Plan copies whole. A terminal draws no HTML, so a page shows as its card does in a claude.ai conversation: its title, which opens it.
 
-- Ours that does the same: the Board files of `src/replies/attachments.ts`, whose loading and failure lines and memory limit this copies.
+- Ours that does the same: the Board files of `src/replies/attachments.ts`, whose loading and failure lines this copies.
 
 ### API changes
 
@@ -67,21 +67,34 @@ None. cmod owns an artifact and its versions, and this mod draws them.
 +   the content redraws in place, with no toast and no unread mark
 ```
 
-While it loads it reads `◌ <title>`, and a failed read says `⚠ <title>: <cmod's error>`, as a Board file does today. A failed read is tried again after 30 s, because an artifact's file can be on a Mac that is asleep.
+While it loads it reads `◌ <title>`, and a failed read says `⚠ <title>: <cmod's error>`, as a Board file does today. The failure stays until the artifact is published again or the session reloads or resumes, as it does for a Board file.
 
 A page's `artifact.reply` button works only in the browser app, because Claude Code runs no page.
 
 ## Architecture
 
-1. `src/replies/artifacts.ts` is new. `mod.state.memory.artifacts` holds each artifact this session has drawn: its title, type, version, and the text of a Markdown one. It keeps 16, as the Board files do.
+1. `src/replies/artifacts.ts` is new. `mod.state.memory.artifacts` holds each artifact this session has drawn: its title, type, version, and the text of a Markdown one. It keeps every artifact the session drew, so none on screen stops updating. The 13 pages agents attached so far average 9 KB.
 2. The `Paragraph` style in `src/replies/blocks.ts` hands a paragraph that is only an `artifact:` image to it. That one style draws every reply, post card, and callout, so an artifact draws in each.
 3. The first draw starts the read and returns the loading line at once, so no draw waits. The answer redraws it.
 4. `artifact.published` reads again only an artifact this session has drawn, and returns for any other. The old content stays until the new one is read.
 5. A session never lists artifacts, and holds none it did not draw.
 
+`src/replies/artifacts.ts` is the one writer of that state. It lives in the mod's memory, and each entry moves so:
+
+| What happens | The entry | On screen |
+| --- | --- | --- |
+| First draw | loading, and one read starts | `◌ <title>` |
+| The read answers | that version's title, type, and text | the content, or the page's title |
+| The read fails | the failure | `⚠ <title>: <cmod's error>` |
+| `artifact.published`, drawn here | kept until the new version is read | the old content, then the new |
+| That read fails | kept | the old content |
+| `artifact.published`, not drawn here | none | nothing changes |
+| /reload, or a resume | gone, so the next draw is a first draw | `◌ <title>`, then the newest version |
+| cmod serve restarts | kept, and events missed meanwhile are told after it is back | the old content, then the new |
+
 ## Verification
 
-1. `bun test tests/artifacts.test.ts`: a Markdown artifact draws its content, a page draws its title with a link, a second version replaces the first, a published artifact nobody drew writes no state, and a failed read says why and is read again.
+1. `bun test tests/artifacts.test.ts`: a Markdown artifact draws its content, a page draws its title with a link, a second version replaces the first, a published artifact nobody drew writes no state, a failed read says why, and the first of 20 drawn artifacts still redraws when it is published again.
 2. In a hidden session on the release: a reply places a Markdown artifact and a page, each published by `cmod artifacts publish`. The Markdown one is published again while the session shows it.
 
 ## Done when
