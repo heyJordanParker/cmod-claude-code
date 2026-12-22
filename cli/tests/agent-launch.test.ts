@@ -31,3 +31,13 @@ test('a launch of an agent cmod does not list names it to Claude Code', () => {
   expect(after(args, '--agent')).toBe('explorer')
   expect(args).not.toContain('--agents')
 })
+
+test("a session starts and resumes on the instructions its launch gives, never on Claude Code's recorded prompt", () => {
+  for (const kind of ['start', 'resume'] as const) {
+    const { args } = launch({ ...intent, kind, instructions: 'The fact word is FIG.', args: ['--system-prompt-snapshot', 'on'] })
+
+    expect(after(args, '--append-system-prompt')).toBe('The fact word is FIG.')
+    expect(after(args, '--system-prompt-snapshot')).toBe('off')
+    expect(args.lastIndexOf('--system-prompt-snapshot')).toBeGreaterThan(args.indexOf('--system-prompt-snapshot'))
+  }
+})

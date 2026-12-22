@@ -164,6 +164,8 @@ export function launch(intent: LaunchIntent, now: Date = new Date()): LaunchSpec
     ...(permissionMode === undefined ? [] : ['--permission-mode', permissionMode]),
     ...agentArguments(intent),
     ...(intent.instructions === undefined ? [] : ['--append-system-prompt', intent.instructions]),
+    // Claude Code records a conversation's first system prompt and resends it on each resume, whatever the launch gives.
+    '--system-prompt-snapshot', 'off',
     ...(intent.model === undefined ? [] : ['--model', intent.model]),
     ...(intent.effort === undefined ? [] : ['--effort', intent.effort]),
     ...(intent.title === undefined ? [] : ['--name', intent.title]),
