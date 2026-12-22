@@ -111,16 +111,31 @@ An answer took 63 ms on average on 2026-12-22 in normal use, and 3.5 to 6.4 s in
 
 ## Architecture
 
-1. `mod.state.session.titles` replaces `mod.state.memory.labels`: a map from each record this session has shown to its title. It is saved with the session, so a resume and a reload keep it. `asked` holds the records asked for since the mod started.
-2. `labelOf` in `src/replies/references.ts` answers from that map at once. The first draw of a record since the mod started also starts one `describe`. An answer that differs is written, and the chip redraws, so a title that changed while the session was closed is corrected.
+1. `mod.state.session.titles` replaces `mod.state.memory.labels`: a map from each record this session has shown to its title. It is saved with the session, so a resume and a reload keep it. `asked` holds, in memory, each record asked for since the mod started, and whether its title was heard.
+2. `labelOf` in `src/replies/references.ts` answers from that map at once. The first draw of a record since the mod started also starts one `describe`. An answer that differs is written, unless `label.changed` told a newer title since the ask, and the chip redraws, so a title that changed while the session was closed is corrected.
 3. A reply's id in the `th_` form is held under its thread, so all chips of a thread share one title.
 4. `boardPostOf` in `src/replies/mail.ts` also answers the `references` of the event's message. Their titles enter the map before the post is drawn.
 5. `label.changed` writes a title only for a record in `asked`, and returns for any other.
 6. Deleted: the `board.labels()` read at start, the `labels` state, `relabel`, `threadOf`, and the `described` set.
 
+`keepTitle` in `src/replies/references.ts` is the one writer of the map. Each entry moves so:
+
+| What happens | `titles`, saved with the session | `asked`, in memory | On screen |
+| --- | --- | --- | --- |
+| First draw ever | none | asking | the id |
+| cmod answers | the title | heard | the title |
+| cmod fails to answer | unchanged | asking | the id, or the saved title |
+| `label.changed` while the ask is out | the new title | heard | the new title |
+| The older answer then arrives | unchanged | heard | the new title |
+| `label.changed` for a record never drawn | none | none | nothing changes |
+| The thread is deleted | `null` | heard | the id |
+| The session is killed before the answer | none | gone | the id at the next start, which asks again |
+| The session is killed after the answer | the title | gone | the title at the next start, which asks once more |
+| /reload, or a resume | the title | gone | the title, and one ask corrects a rename missed meanwhile |
+
 ## Verification
 
-1. `bun test tests/replies.test.ts`: a first draw shows the id while the answer is held, and the title after it. A Board post shows its titles in its first draw and asks for none. A changed title of a thread nobody drew writes no state. A renamed thread redraws its chips.
+1. `bun test tests/replies.test.ts`: a first draw shows the id while the answer is held, and the title after it. A Board post shows its titles in its first draw and asks for none. A changed title of a thread nobody drew writes no state. A renamed thread redraws its chips, also when an older answer arrives after the rename.
 2. `python3 scripts/keystroke-screen.py 100 <ended session> <its folder> <checkout>`, new with this work, runs a session with the mod and one without it side by side, and times each key to the screen.
 3. `bun scripts/keystroke-work.ts --keys 20 --runs 1`: no `label.changed` hold over 50 ms, where today shows 8.
 
