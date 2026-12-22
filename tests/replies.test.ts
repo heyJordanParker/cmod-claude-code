@@ -1,6 +1,6 @@
 import { expect, spyOn, test } from 'bun:test'
 import { agents, BelowPrompt, MailId, Prompt, Reply, SessionId, type AgentDefinition } from '../node_modules/@cmodjs/core/mod.js'
-import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
+import { claudeCodeOf, storeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { elements, findElement, rowsOf } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { claudeCodeHarness } from '../node_modules/@cmodjs/core/records.js'
@@ -882,7 +882,46 @@ test('a changed title of a thread the session never drew writes no state', async
   await tested.providers[0].tell('Event', renamed('thread', 'th_u433li6gtpsc', 'Chips'))
   await tested.settle()
 
-  expect(tested.state.session.titles).toEqual({})
+  expect(tested.state.memory.titles).toEqual({})
+})
+
+test('titles and links that arrive together redraw the conversation once, and no title goes to the store', async () => {
+  const ids = Array.from({ length: 20 }, (_, at) => `th_u433li6gt${String(at).padStart(3, '0')}`)
+  let answer: () => void = () => undefined
+  const answered = new Promise<void>((resolve) => (answer = resolve))
+  const tested = testMod(cmodClaudeCode, {
+    providers: [
+      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async (_as: string | null, id: string) => (await answered, { message: { id, channel: 'cmod', text: `Title of ${id.slice(-3)}` }, replies: [] }) as never } },
+      { name: 'cmod/Opener', mod: 'cmod-web-ui', program: 'cmod-web-ui', methods: { kinds: async () => ['thread'], open: async ({ id }: { id: string }) => (await answered, { href: `http://127.0.0.1:4000/${id}` }) } },
+    ],
+  })
+  await tested.start()
+  const drawnFrom = new Set<unknown>()
+  for (const id of ids) await tested.lines(Reply, { text: `See #${id}.` } as never)
+  await tested.settle()
+  answer()
+  for (let turn = 0; turn < 200 && Object.keys(tested.state.memory.titles).length < ids.length; turn += 1) {
+    drawnFrom.add(tested.state.memory.titles)
+    await Bun.sleep(10)
+  }
+  drawnFrom.add(tested.state.memory.titles)
+  await tested.settle()
+
+  expect(drawnFrom.size).toBe(2)
+  expect(await tested.lines(Reply, { text: `See #${ids[19]}.` } as never)).toEqual(['', 'See  Title of 019 .'])
+  expect([...storeOf(tested).keys()].filter((key) => key.includes('titles'))).toEqual([])
+})
+
+test('a start deletes 25 of the titles older versions kept in the store, and nothing else', async () => {
+  const tested = testMod(cmodClaudeCode)
+  const store = storeOf(tested)
+  for (let at = 0; at < 30; at += 1) store.set(`cmod-claude-code.titles.sessions.${at}`, { 'thread:th_u433li6gtpsc': 'Tags' })
+  store.set('cmod-claude-code.newestWrites.sessions.1', {})
+  await tested.start()
+  await tested.settle()
+
+  expect([...store.keys()].filter((key) => key.includes('.titles.'))).toHaveLength(5)
+  expect(store.has('cmod-claude-code.newestWrites.sessions.1')).toBe(true)
 })
 
 test('a chip cmod could not name asks again a minute later', async () => {
