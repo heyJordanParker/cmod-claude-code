@@ -1,4 +1,4 @@
-import { mailLineOf, provide, type Mod } from '../node_modules/@cmodjs/core/mod.js'
+import { provide, type Mod } from '../node_modules/@cmodjs/core/mod.js'
 import { engineOf } from '../node_modules/@cmodjs/core/runtime/engine.js'
 import type { AddHook } from '../claude-code/src/register.js'
 
@@ -17,19 +17,7 @@ export function followTurns(addHook: AddHook): void {
 
 export function harnessSession(mod: Mod<object>): void {
   const { claude } = engineOf(mod)
-  const submit = async (args: Parameters<typeof claude.prompt.submit>[0]) => {
-    const submitted = await claude.prompt.submit(args)
-    if ('drop' in submitted && typeof submitted.drop === 'string') throw new Error(`Claude Code dropped the prompt: ${submitted.drop}`)
-  }
   provide('cmod/HarnessSession', {
-    async prompt({ text, as }) {
-      if (as === 'person') return submit({ text, asUser: true })
-      const line = mailLineOf(text)
-      if (line === undefined) return submit({ text })
-      const appended = await claude.session.append({ message: { type: 'user', content: [{ type: 'text', text }] } })
-      if ('deny' in appended && typeof appended.deny === 'string') throw new Error(`Claude Code refused the message: ${appended.deny}`)
-      return submit({ text: line })
-    },
     async abort({ task } = {}) {
       const turnId = turns.get(task ?? '')
       if (turnId === undefined) throw new Error(task === undefined ? 'No turn is running in this session.' : `No turn is running in subagent ${task}.`)

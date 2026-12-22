@@ -20,41 +20,6 @@ function turnHooks(): Record<string, TurnHook> {
   return hooks
 }
 
-const mail = '<cmod-message id="42" from="af4cf5be-c629-4eb3-87ce-995ba7497689" title="cmod">\nBuild passed\n</cmod-message>'
-
-test("a person's prompt enters whole, as the person's", async () => {
-  const { mod, act, made } = tested()
-  await mod.start()
-  await act('prompt', { type: 'prompt', text: mail, as: 'person' })
-
-  expect(made('prompt.submit')).toEqual([{ text: mail, asUser: true }])
-})
-
-test("another session's message enters whole as a row and submits its one line", async () => {
-  const { mod, act, made } = tested()
-  await mod.start()
-  await act('prompt', { type: 'prompt', text: mail })
-
-  expect(made('session.append')).toContainEqual({ message: { type: 'user', content: [{ type: 'text', text: mail }] } })
-  expect(made('prompt.submit')).toEqual([{ text: 'Message 42 from cmod (af4cf5be): Build passed' }])
-})
-
-test('a prompt that is no message submits its text', async () => {
-  const { mod, act, made } = tested()
-  await mod.start()
-  await act('prompt', { type: 'prompt', text: 'Run the tests' })
-
-  expect(made('prompt.submit')).toEqual([{ text: 'Run the tests' }])
-})
-
-test('a prompt Claude Code drops throws its reason', async () => {
-  const { mod, act } = tested()
-  mod.fakes.prompt.submit = async () => ({ drop: 'a hook refused it' }) as never
-  await mod.start()
-
-  expect(JSON.stringify(await act('prompt', { type: 'prompt', text: 'Run the tests' }).catch(String))).toContain('Claude Code dropped the prompt: a hook refused it')
-})
-
 test('a stop ends the running turn, or the turn of the subagent it names', async () => {
   const { mod, act, made } = tested()
   const hooks = turnHooks()

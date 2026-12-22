@@ -18,8 +18,6 @@ type Sender = { readonly status: 'loading' } | { readonly status: 'known'; reado
 
 export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>>; pictures: Readonly<Record<string, readonly BoardAttachment[]>> } }
 
-const deliverers = [cmodPluginName, 'cmod-claude-code']
-
 const unknownRetryMs = 60_000
 
 export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {}, pictures: {} }
@@ -122,8 +120,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
     render: (_current, { text, origin, from, isExpanded, Default }) => {
       if (isExpanded) return Default({})
       const wrapped = mailLineOf(text)
-      const isDelivered = origin.kind === 'plugin' && deliverers.includes(origin.name)
-      const line = wrapped ?? (isDelivered ? text : undefined)
+      const line = wrapped ?? (origin.kind === 'plugin' && origin.name === cmodPluginName ? text : undefined)
       const mail = line === undefined ? null : mailLine.exec(line)
       if (mail !== null) {
         const [, id, titled, hex, person, channel, subject = ''] = mail
@@ -132,7 +129,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
         const sender = titled ?? hex
         return withPictures(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), pictures)
       }
-      if (origin.kind === 'plugin' && !isDelivered) return modRow(origin.name, snippetOf(text))
+      if (origin.kind === 'plugin' && origin.name !== cmodPluginName) return modRow(origin.name, snippetOf(text))
       if (origin.kind === 'composer' && hasReference(text)) return typed(text)
       if (from === undefined) return Default({})
       const posted = boardPostOf(text)
