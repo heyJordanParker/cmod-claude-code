@@ -1,31 +1,18 @@
-import { board, describe, messageOf, open, references, type BoardLabels, type Mod, type Reference } from '../../node_modules/@cmodjs/core/mod.js'
+import { board, describe, messageOf, open, references, type Mod, type Reference } from '../../node_modules/@cmodjs/core/mod.js'
 import { Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { Look, Segment } from './emphasis.js'
 
-export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>>; labels: Readonly<BoardLabels> } }
+export type ReferencesState = { readonly memory: { hrefs: Readonly<Record<string, string | null>>; titles: Readonly<Record<string, string | null>> } }
 
-export const referencesMemory: ReferencesState['memory'] = { hrefs: {}, labels: { threads: {}, messages: {}, agents: {}, channels: {}, projects: {} } }
+export const referencesMemory: ReferencesState['memory'] = { hrefs: {}, titles: {} }
 
 export const referenceChip: Look = { color: 'suggestion', backgroundColor: 'userMessageBackground' }
-
-const kindLabels = { thread: 'threads', message: 'messages', agent: 'agents', channel: 'channels', project: 'projects' } as const
 
 let shownIn: Mod<ReferencesState> | undefined
 
 const keyOf = (reference: Pick<Reference, 'kind' | 'id'>) => `${reference.kind}:${reference.id}`
 
-function threadOf(labels: BoardLabels, id: string): string {
-  const own = id.startsWith('th_') ? id.split('-')[0] ?? id : id
-  return labels.threads[id] === undefined ? (labels.messages[id] ?? own) : id
-}
-
-function relabel(mod: Mod<ReferencesState>, kind: keyof typeof kindLabels, id: string, label: string | null): void {
-  const { labels } = mod.state.memory
-  const rest = Object.fromEntries(Object.entries(labels[kindLabels[kind]]).filter(([each]) => each !== id))
-  mod.state.memory.labels = { ...labels, [kindLabels[kind]]: label === null ? rest : { ...rest, [id]: label } }
-}
-
-const described = new Set<string>()
+const titledBy = ({ kind, id }: Pick<Reference, 'kind' | 'id'>) => ({ kind, id: id.startsWith('th_') ? (id.split('-')[0] ?? id) : id })
 
 const dayMs = 86_400_000
 
@@ -48,15 +35,17 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
   if (kind === 'person') return id
   const mod = shownIn
   if (mod === undefined) return undefined
-  const { labels } = mod.state.memory
-  const listed = kind === 'thread' ? labels.threads[threadOf(labels, id)] : labels[kindLabels[kind]][id]
-  if (listed !== undefined || described.has(keyOf({ kind, id }))) return listed
-  described.add(keyOf({ kind, id }))
-  void describe([{ kind, id }]).then(
-    ([label]) => {
-      if (label !== undefined && label !== id) relabel(mod, kind, id, label)
+  const titled = titledBy({ kind, id })
+  const key = keyOf(titled)
+  const known = mod.state.memory.titles[key]
+  if (known !== undefined) return known ?? undefined
+  const tell = (title: string | null) => void (mod.state.memory.titles = { ...mod.state.memory.titles, [key]: title })
+  tell(null)
+  void describe([titled as Reference]).then(
+    ([title]) => {
+      if (title !== undefined && title !== titled.id) tell(title)
     },
-    (error: unknown) => mod.log(`cmod-claude-code draws ${id} by its id, because the Board's labels lack it and cmod could not name the ${kind}: ${messageOf(error)}`, { level: 'warning' }),
+    (error: unknown) => mod.log(`cmod-claude-code draws ${id} by its id, because cmod could not name the ${kind}: ${messageOf(error)}`, { level: 'warning' }),
   )
   return undefined
 }
@@ -104,11 +93,8 @@ export function referencesIn<State extends ReferencesState>(mod: Mod<State>): vo
   const held = mod as unknown as Mod<ReferencesState>
   shownIn = held
   board.onEvent({ type: 'label.changed' }, ({ payload }) => {
-    const { kind, id, label } = payload as { readonly kind: keyof typeof kindLabels; readonly id: string; readonly label: string | null }
-    relabel(held, kind, id, label)
+    const { kind, id, label } = payload as Pick<Reference, 'kind' | 'id'> & { readonly label: string | null }
+    const key = keyOf({ kind, id })
+    if (held.state.memory.titles[key] !== undefined) held.state.memory.titles = { ...held.state.memory.titles, [key]: label }
   })
-  void board.labels().then(
-    (listed) => void (held.state.memory.labels = listed),
-    (error: unknown) => mod.log(`cmod-claude-code could not list the Board's labels, so a reference draws its id until its label changes: ${messageOf(error)}`, { level: 'warning' }),
-  )
 }
