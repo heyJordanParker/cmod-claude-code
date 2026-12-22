@@ -8,6 +8,7 @@ import { messageOf } from '@cmodjs/core/utils/text.js'
 import { capabilities, detach, end, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
+import { serveCatalog } from './serve-catalog.js'
 import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
@@ -83,6 +84,10 @@ async function serve(): Promise<void> {
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => readExports(exports, part, options ?? {})),
   })
+  const [catalog] = await providers('cmod/Agents')
+  if (catalog === undefined) throw new Error('No cmod/Agents provider runs, so cmod cannot list the agents and Skills Claude Code reads.')
+  const served = serveCatalog(catalog, () => list().map(({ cwd }) => cwd), report)
+  await served.registered
   await new Promise(() => undefined)
 }
 

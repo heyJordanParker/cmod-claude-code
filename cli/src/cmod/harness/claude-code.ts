@@ -171,7 +171,8 @@ export function launch(intent: LaunchIntent, now: Date = new Date()): LaunchSpec
   if (permissionMode !== undefined && !permissionModes.includes(permissionMode)) throw new Error(`Claude Code takes permissionMode as one of ${permissionModes.join(', ')}, not ${permissionMode}.`)
   const owned = [
     ...(permissionMode === undefined ? [] : ['--permission-mode', permissionMode]),
-    ...(intent.agentType === undefined ? [] : ['--agent', intent.agentType]),
+    ...agentArguments(intent),
+    ...(intent.instructions === undefined ? [] : ['--append-system-prompt', intent.instructions]),
     ...(intent.model === undefined ? [] : ['--model', intent.model]),
     ...(intent.effort === undefined ? [] : ['--effort', intent.effort]),
     ...(intent.title === undefined ? [] : ['--name', intent.title]),
@@ -182,6 +183,26 @@ export function launch(intent: LaunchIntent, now: Date = new Date()): LaunchSpec
   ]
   if (intent.isBackground === true) return { program: cmodArgv()[0] as string, args: [...cmodArgv().slice(1), 'detach', '--', ...(intent.kind === 'resume' ? ['--resume', intent.native] : []), ...owned], env: {}, cwd: intent.cwd, isDetached: true }
   return { program: claudeCode(), args: [intent.kind === 'start' ? '--session-id' : '--resume', intent.native, ...owned], env: {}, cwd: intent.cwd }
+}
+
+const agentColors = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan']
+
+const agentLists = ['disallowedTools', 'skills'] as const
+
+const agentFields = ['permissionMode', 'mcpServers', 'hooks', 'maxTurns', 'initialPrompt', 'background', 'isolation'] as const
+
+function agentArguments({ agent, agentType }: LaunchIntent): string[] {
+  if (agent === undefined) return agentType === undefined ? [] : ['--agent', agentType]
+  const settings = agent.settings as Readonly<Record<string, unknown>>
+  const definition = {
+    description: agent.description,
+    prompt: '',
+    ...(agent.tools === null ? {} : { tools: agent.tools.map(({ name, pattern }) => (pattern === null ? name : `${name}(${pattern})`)) }),
+    ...(agent.color === null || !agentColors.includes(agent.color.name) ? {} : { color: agent.color.name }),
+    ...Object.fromEntries(agentLists.flatMap((key) => (settings[key] === undefined ? [] : [[key, typeof settings[key] === 'string' ? settings[key].split(',').map((each) => each.trim()) : settings[key]]]))),
+    ...Object.fromEntries(agentFields.flatMap((key) => (settings[key] === undefined ? [] : [[key, settings[key]]]))),
+  }
+  return ['--agents', JSON.stringify({ [agent.name]: definition }), '--agent', agent.name]
 }
 
 function settingsOf(intent: LaunchIntent, compactAt: string | undefined, permissionMode: string | undefined, now: Date): string[] {
@@ -195,8 +216,9 @@ function settingsOf(intent: LaunchIntent, compactAt: string | undefined, permiss
   const plugins = intent.disablesInstalledPlugins === true ? { enabledPlugins: installedPluginsOff(intent.pluginDirs ?? []) } : {}
   const telemetry = intent.telemetry === undefined ? {} : { CLAUDE_CODE_ENABLE_TELEMETRY: '1', OTEL_LOGS_EXPORTER: 'otlp', OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json', OTEL_EXPORTER_OTLP_ENDPOINT: intent.telemetry.endpoint }
   const env = { ...taskEnvOf(intent, settings, compactAt, now), ...telemetry }
-  if (Object.keys(plugins).length === 0 && Object.keys(env).length === 0) return []
-  return ['--settings', JSON.stringify({ ...plugins, ...(Object.keys(env).length === 0 ? {} : { env }) })]
+  const permissions = intent.permissions === undefined ? {} : { permissions: intent.permissions }
+  if (Object.keys(plugins).length === 0 && Object.keys(env).length === 0 && intent.permissions === undefined) return []
+  return ['--settings', JSON.stringify({ ...plugins, ...permissions, ...(Object.keys(env).length === 0 ? {} : { env }) })]
 }
 
 function taskEnvOf(intent: LaunchIntent, settings: Readonly<Record<string, unknown>>, compactAt: string | undefined, now: Date): Readonly<Record<string, string>> {

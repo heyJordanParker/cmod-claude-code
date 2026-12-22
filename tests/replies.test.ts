@@ -19,15 +19,16 @@ test("another session's message draws as one line: its agent as a badge, its tit
   expect(await tested.lines(Prompt, message as never)).toEqual([' Independent orchestration audit  · The audit is written to 2026-11-29T2250Z.md.'])
 })
 
-test("a message cmod delivers draws as the same one line: the sender's agent as a badge, its title, and the message's first line", async () => {
-  const tested = testMod(cmodClaudeCode, { sessions: [auditor] })
-  const mail = { text: 'Message 17880 from Independent orchestration audit (8e6bec5f): The audit is written to 2026-11-29T2250Z.md.', origin: { kind: 'plugin', name: 'cmod' }, isExpanded: false } as const
-  await tested.lines(Prompt, mail as never)
-  await tested.settle()
+for (const deliverer of ['cmod', 'cmod-claude-code'])
+  test(`a message ${deliverer} delivers draws as the same one line: the sender's agent as a badge, its title, and the message's first line`, async () => {
+    const tested = testMod(cmodClaudeCode, { sessions: [auditor] })
+    const mail = { text: 'Message 17880 from Independent orchestration audit (8e6bec5f): The audit is written to 2026-11-29T2250Z.md.', origin: { kind: 'plugin', name: deliverer }, isExpanded: false } as const
+    await tested.lines(Prompt, mail as never)
+    await tested.settle()
 
-  expect(await tested.lines(Prompt, mail as never)).toEqual([' Independent orchestration audit  · The audit is written to 2026-11-29T2250Z.md.'])
-  expect(await tested.lines(Prompt, { ...mail, text: 'Message 17881: the deploy bounced' } as never)).toEqual(['Message 17881 · the deploy bounced'])
-})
+    expect(await tested.lines(Prompt, mail as never)).toEqual([' Independent orchestration audit  · The audit is written to 2026-11-29T2250Z.md.'])
+    expect(await tested.lines(Prompt, { ...mail, text: 'Message 17881: the deploy bounced' } as never)).toEqual(['Message 17881 · the deploy bounced'])
+  })
 
 test("a Board post that wakes the session draws as the same one line: the poster's badge, its channel, and the post's first line", async () => {
   const tested = testMod(cmodClaudeCode, { sessions: [auditor] })
