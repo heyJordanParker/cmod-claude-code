@@ -4,6 +4,13 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.47]
+
+### Fixed
+
+- A conversation keeps every message when two copies of cmod move its summarized part at the same time. One used to cut the file the other had just written, so an agent could wake to an empty conversation.
+- A conversation with one damaged archive reads every other part of it. It used to read as empty, and a fork of it was refused.
+
 ## [0.1.46]
 
 ### Fixed
