@@ -7,7 +7,7 @@ export type Stamp = { readonly modifiedMs: number; readonly size: number }
 
 export type Observed = ReadonlyMap<string, (Stamp & { readonly isNew: boolean }) | undefined>
 
-export type ObserverWork = { readonly looks: number; readonly lists: number; readonly files: number }
+export type ObserverWork = { readonly looks: number; readonly lists: number; readonly files: number; readonly watchers: number }
 
 export type Observer = { look(): Promise<void>; settled(): Promise<void>; work(): ObserverWork; close(): void }
 
@@ -126,7 +126,7 @@ export function observe({ folders, isRecursive, shallowFolders = () => [], list,
       while (scanning !== undefined || due !== undefined) await (due ?? scanning)
     },
     work() {
-      const done = { looks, lists, files: stamps?.size ?? 0 }
+      const done = { looks, lists, files: stamps?.size ?? 0, watchers: watchers.size }
       looks = 0
       lists = 0
       return done

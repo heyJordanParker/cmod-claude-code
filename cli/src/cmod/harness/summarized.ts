@@ -2,6 +2,7 @@ import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, openSync, readFi
 import { dirname, join } from 'node:path'
 import { isObject, storeFolder } from '@cmodjs/core/records.js'
 import { writeAtomically } from '../files.js'
+import { tally } from '../../work.js'
 import { leadingJson, readFileLines, readSummarized, segmentsOf, summarizedFolder, type Summarized, type SummarizedBoundary, type SummarizedSegment } from '../history.js'
 
 type Range = { readonly offset: number; readonly length: number }
@@ -42,7 +43,9 @@ export async function followTranscript(session: string, transcript: string): Pro
   const known = storedPosition(session)
   const start = known !== undefined && known.ino === stat.ino && known.read <= stat.size && tailHolds(transcript, known.tail) ? known : { ino: stat.ino, read: 0, after: [], metadata: {} }
   if (start.read === stat.size && start === known) return known
+  const started = performance.now()
   const position = advanced(transcript, start, stat.size)
+  tally('followTranscript', { ms: performance.now() - started, bytes: stat.size - start.read })
   await writeAtomically(positionPath(session), JSON.stringify(position))
   return position
 }
@@ -130,7 +133,10 @@ export async function moveSummarized(session: string, transcript: string, isRunn
   const file = join('summarized', `${settled.length + 1}.jsonl`)
   const prefix = [...last.kept, ...Object.entries(last.metadata).flatMap(([type, range]) => (position.after.includes(type) ? [] : [range]))].sort((one, other) => one.offset - other.offset)
   const next = `${transcript}.${process.pid}.tmp`
-  copyRanges(transcript, next, [...prefix.map(({ offset, length }) => ({ offset, length: length + 1 })), { offset: last.offset, length: read.size - last.offset }])
+  const ranges = [...prefix.map(({ offset, length }) => ({ offset, length: length + 1 })), { offset: last.offset, length: read.size - last.offset }]
+  const started = performance.now()
+  copyRanges(transcript, next, ranges)
+  tally('moveSummarized', { ms: performance.now() - started, bytes: ranges.reduce((total, range) => total + range.length, 0) })
   mkdirSync(join(folder, 'summarized'), { recursive: true })
   rmSync(join(folder, file), { force: true })
   linkSync(transcript, join(folder, file))

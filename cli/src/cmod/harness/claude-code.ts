@@ -11,12 +11,13 @@ import type { HarnessCapabilities, HarnessChange, HarnessRunning, LaunchIntent, 
 import { backgroundAgents, claudeCode, pluginDirArguments } from '../claude.js'
 import { count, folderOf, indexPaths, leadingJson, openHistory, projectsFolder, readContexts, readGoal, readMessages, readState, readTasks, readTurns, readUsage, refreshSession, sessionTranscripts, taskOf, text, transcriptPaths, transcriptText } from '../history.js'
 import { exportFormat, exportVersion } from '../export.js'
-import { observe, quietAfterMs, quietScanMs } from '../observer.js'
+import { observe, quietAfterMs, quietScanMs, type ObserverWork } from '../observer.js'
 import { writeAtomically } from '../files.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
 import { configRoot } from '../settings.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
 import { followTranscript, moveSummarized } from './summarized.js'
+import { tally } from '../../work.js'
 
 export const capabilities: HarnessCapabilities = { harness: claudeCodeHarness, canFork: true, canResume: true }
 
@@ -334,6 +335,15 @@ export async function fork(source: NativeId, { at, native }: { readonly at?: str
 }
 
 export function readExports(exports: readonly string[], part: string, options: Readonly<Record<string, unknown>>): unknown {
+  const residentBefore = process.memoryUsage().rss
+  try {
+    return readExported(exports, part, options)
+  } finally {
+    tally('readExports index', { bytes: exports.reduce((total, path) => total + (statSync(path, { throwIfNoEntry: false })?.size ?? 0), 0), grown: process.memoryUsage().rss - residentBefore })
+  }
+}
+
+function readExported(exports: readonly string[], part: string, options: Readonly<Record<string, unknown>>): unknown {
   const folder = mkdtempSync(join(tmpdir(), 'cmod-exports-'))
   const before = { CLAUDE_CONFIG_DIR: process.env['CLAUDE_CONFIG_DIR'], XDG_DATA_HOME: process.env['XDG_DATA_HOME'] }
   try {
@@ -778,7 +788,7 @@ const followTranscriptMs = 30_000
 
 const exitCheckMs = 1000
 
-export function followClaudeCode(tell: (change: HarnessChange) => void, report: (error: unknown) => void): { close(): void } {
+export function followClaudeCode(tell: (change: HarnessChange) => void, report: (error: unknown) => void): { work(): string; close(): void } {
   const pending = new Map<NativeId, Set<HarnessChange['part']>>()
   const pendingPaths = new Map<NativeId, Set<string> | undefined>()
   let flush: ReturnType<typeof setTimeout> | undefined
@@ -886,9 +896,11 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
     },
     report,
   })
+  let projectEvents = 0
   const watcher = watchedFolder(
     projects,
     (name) => {
+      projectEvents += 1
       if (name === null || !watched.has(join(projects, name))) {
         listedAt = 0
         void folders.look()
@@ -899,7 +911,13 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
     },
     report,
   )
+  const observed = (name: string, { looks, lists, files, watchers }: ObserverWork) => `${name} ${looks} looks ${lists} lists of ${files} files in ${watchers} watchers`
   return {
+    work: () => {
+      const line = [observed('records', records.work()), observed('transcripts', transcripts.work()), observed('folders', folders.work()), `projects watch ${projectEvents} events`].join(', ')
+      projectEvents = 0
+      return line
+    },
     close: () => {
       watcher?.close()
       records.close()

@@ -1,10 +1,11 @@
-import { provide } from '@cmodjs/core/mod.js'
+import { provide, providers } from '@cmodjs/core/mod.js'
 import { connect } from '@cmodjs/core/rpc.js'
 import { cancellable, harnessInterface } from '@cmodjs/core/runtime/interfaces.js'
 import { NativeId } from '@cmodjs/core/ids.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
 import { capabilities, detach, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, readExports, stop, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
+import { countsLine, lagMeter, processLine, tally, timed } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
 const help = `Usage: cmod-claude-code serve
@@ -20,6 +21,21 @@ Claude Code started as its last line, for a launch with isBackground.`
 const snapshotAboveBytes = 300 * 1024 * 1024
 
 const memoryCheckMs = 60_000
+
+const lagCheckMs = 100
+
+function reportWork(followed: { work(): string }): void {
+  const lag = lagMeter(lagCheckMs)
+  const check = setInterval(() => {
+    const work = [countsLine(), followed.work()].filter((part) => part !== '').join(', ')
+    const held = processLine(lag.longest())
+    void providers(harnessInterface).then(
+      (found) => (found.some((provider) => provider.mod === 'cmod-claude-code' && provider.program !== undefined) ? 'connected yes' : 'connected no, cmod serve lists another provider'),
+      (error: unknown) => `connected no, ${messageOf(error)}`,
+    ).then((connected) => process.stderr.write(`cmod-claude-code serve: work in the last 60 s: ${work === '' ? 'none' : work}, ${held}, ${connected}\n`))
+  }, memoryCheckMs)
+  check.unref()
+}
 
 function snapshotOnce(report: (error: unknown) => void): void {
   const folder = process.env['CMOD_CACHE']
@@ -40,21 +56,25 @@ async function serve(): Promise<void> {
   snapshotOnce(report)
   await connect()
   let provided: ReturnType<typeof provide<'cmod/Harness'>> | undefined
-  followClaudeCode((change) => provided?.tell('Change', change), report)
+  const followed = followClaudeCode((change) => {
+    tally('Change')
+    provided?.tell('Change', change)
+  }, report)
+  reportWork(followed)
   provided = provide(harnessInterface, {
     capabilities: () => capabilities,
-    launch: async (intent) => {
+    launch: timed('launch', async (intent) => {
       const spec = launch(intent)
       await trustFolder(spec.cwd)
       if (intent.kind === 'resume') await openFromLastCompaction(NativeId.parse(intent.native), intent.cwd)
       return { ...spec, args: [...spec.args], env: { ...spec.env } }
-    },
-    fork: (source, options) => fork(NativeId.parse(source), options ?? {}),
-    stop: (native) => stop(NativeId.parse(native)),
-    list,
-    exportSession: cancellable((native: string, to: { readonly path: string; readonly since?: string }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal)),
-    importSession: importIndexed,
-    readExports: (exports, part, options) => readExports(exports, part, options ?? {}),
+    }),
+    fork: timed('fork', (source, options) => fork(NativeId.parse(source), options ?? {})),
+    stop: timed('stop', (native) => stop(NativeId.parse(native))),
+    list: timed('list', list),
+    exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
+    importSession: timed('importSession', importIndexed),
+    readExports: timed('readExports', (exports, part, options) => readExports(exports, part, options ?? {})),
   })
   await new Promise(() => undefined)
 }
