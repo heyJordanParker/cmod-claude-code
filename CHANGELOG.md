@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.33]
+
+### Fixed
+- Shift+Tab switches to the next role. cmod setup had no combo to bind, because the mod's build did not tell it the hotkey.
+
 ## [0.1.32]
 
 ### Fixed

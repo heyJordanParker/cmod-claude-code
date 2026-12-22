@@ -15,6 +15,12 @@
     "types"
   ],
   "cmod": {
-    "program": "cmod-claude-code"
+    "program": "cmod-claude-code",
+    "hotkeys": {
+      "nextRole": {
+        "title": "Switch to the next role",
+        "default": "shift+tab"
+      }
+    }
   }
 }
