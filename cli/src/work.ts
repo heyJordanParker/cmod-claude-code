@@ -8,7 +8,7 @@ export function tally(part: string, { ms = 0, bytes = 0, grown = 0 }: { readonly
 }
 
 export function timed<Args extends readonly unknown[], Result>(part: string, run: (...args: Args) => Result): (...args: Args) => Result {
-  return (...args) => {
+  const wrapped = (...args: Args): Result => {
     const started = performance.now()
     const done = () => tally(part, { ms: performance.now() - started })
     const result = run(...args)
@@ -16,6 +16,7 @@ export function timed<Args extends readonly unknown[], Result>(part: string, run
     done()
     return result
   }
+  return Object.defineProperty(wrapped, 'length', { value: run.length })
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1048576)} MB`
