@@ -1,11 +1,12 @@
 import type { AgentSettings as ClaudeAgentSettings, CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
 import type { AgentDefinition, AgentRecord, File, Folder, Hook as HarnessHook, Listed, Project, SkillDefinition, Tool } from '../../node_modules/@cmodjs/core/agent.js'
-import type { BoardAttachment, BoardBlockedBy, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { BoardAttachment, BoardBlockedBy, BoardCall, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
 import type { Change, DatabaseInfo, Document, DocumentWrite, Revision, RevisionsMissing, RevisionsOffered } from '../../node_modules/@cmodjs/core/store.js'
 import type { BoundKey, LinkedRules, Plugin, PluginChange, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
 import type { Device } from '../../node_modules/@cmodjs/core/session/context/turn/device.js'
 import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus, Refusal } from '../../node_modules/@cmodjs/core/session/session.js'
 import type { Attributes, Request } from '../../node_modules/@cmodjs/core/telemetry.js'
+import type { Workspace, WorkspaceAnswer, WorkspaceChange, WorkspaceChanged } from '../../node_modules/@cmodjs/core/workspace.js'
 
 declare module 'claude-code' {
   interface AgentSettings {}
@@ -78,7 +79,7 @@ declare module 'claude-code' {
         inboxPause(as: string | null, until: string | null): { until: string | null }
         inboxLevel(as: string | null, channel: string, level: string): { channel: string; level: string }
       }
-      events: { Change: BoardChange; Event: BoardEvent; Post: BoardWrite }
+      events: { Change: BoardChange; Event: BoardEvent; Post: BoardWrite; Call: BoardCall }
     }
     'cmod/Sessions': {
       methods: {
@@ -157,6 +158,21 @@ declare module 'claude-code' {
       methods: {
         move(session: string, to: { id: string; name: string }): null
       }
+    }
+    'cmod/Workspace': {
+      methods: {
+        get(): Workspace
+        change(change: WorkspaceChange): WorkspaceAnswer
+      }
+      events: { Change: WorkspaceChanged }
+    }
+    'cmod/Archive': {
+      methods: {
+        archive(session: string): null
+        unarchive(session: string): null
+        archived(): string[]
+      }
+      events: { Change: { readonly session: string; readonly isArchived: boolean } }
     }
     'cmod/Database': {
       methods: {

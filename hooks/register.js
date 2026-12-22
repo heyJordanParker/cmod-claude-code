@@ -96,6 +96,16 @@ function firstLine(text) {
   return text.split(`
 `).find((line) => line.trim() !== "")?.trim() ?? "";
 }
+function replyPreview(text) {
+  const lines = text.replace(/<\/?[A-Za-z][^<>]*>/g, "").split(`
+`);
+  const isTableRule = (line) => /^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/.test(line);
+  const plain = lines.filter((line) => !/^\s*(`{3,}|~{3,})/.test(line) && !isTableRule(line)).map(plainLine);
+  return plain.find((line) => line !== "") ?? "";
+}
+function plainLine(line) {
+  return line.replace(/^\s*(?:>\s*)*/, "").replace(/^\[![A-Za-z]+\]\s*/, "").replace(/^#{1,6}\s+/, "").replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/(?<!\w)(\*|_)(?=\S)(.+?)(?<=\S)\1(?!\w)/g, "$2").replace(/`([^`]*)`/g, "$1").replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim();
+}
 function messageOf(error) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -379,7 +389,7 @@ function readAgentSettings(declared) {
   }
   return { agentSettings: declared };
 }
-var coreVersion = "33.5.0";
+var coreVersion = "33.8.0";
 var oldestCmodVersion = "20.13.0";
 function hotkeyCommand(mod, hotkey) {
   return `${mod}--${hotkey}`;
@@ -2359,12 +2369,18 @@ function createListing({ claude, agents, files, places, watches, run, report }) 
 
 // node_modules/@cmodjs/core/runtime/board.js
 function createModBoard({ served, session, isPersonActing }) {
-  const writer = async () => isPersonActing() ? null : await session();
+  let deciding = 0;
+  const asCaller = async () => {
+    if (deciding === 0)
+      return session();
+    return { session: await session(), isDeciding: true };
+  };
+  const writer = async () => isPersonActing() ? null : await asCaller();
   const proof = ({ epoch, token }) => ({ epoch, token });
   return {
-    upload: async ({ data, name, type }) => served().upload(await session(), { data: base64Of(data), name, ...type === undefined ? {} : { type } }),
+    upload: async ({ data, name, type }) => served().upload(await asCaller(), { data: base64Of(data), name, ...type === undefined ? {} : { type } }),
     download: async (id) => {
-      const { data, ...file } = await served().download(await session(), id);
+      const { data, ...file } = await served().download(await asCaller(), id);
       return { ...file, data: bytesOf(data) };
     },
     post: async (channel, input) => served().post(await writer(), channel, input),
@@ -2375,57 +2391,65 @@ function createModBoard({ served, session, isPersonActing }) {
     move: async (id, channel) => served().move(await writer(), id, channel),
     label: async (id, change) => served().label(await writer(), id, change),
     react: async (id, emoji, options) => served().react(await writer(), id, emoji, options),
-    schedule: async (target, input) => served().schedule(await session(), target, input),
-    schedules: async (query) => served().schedules(await session(), query),
-    cancelSchedule: async (id) => served().cancelSchedule(await session(), id),
-    pauseSchedule: async (id) => served().pauseSchedule(await session(), id),
-    resumeSchedule: async (id) => served().resumeSchedule(await session(), id),
-    editSchedule: async (id, changes) => served().editSchedule(await session(), id, changes),
-    thread: async (id, range) => served().thread(await session(), id, range),
-    threads: async (query) => served().threads(await session(), query),
+    schedule: async (target, input) => served().schedule(await asCaller(), target, input),
+    schedules: async (query) => served().schedules(await asCaller(), query),
+    cancelSchedule: async (id) => served().cancelSchedule(await asCaller(), id),
+    pauseSchedule: async (id) => served().pauseSchedule(await asCaller(), id),
+    resumeSchedule: async (id) => served().resumeSchedule(await asCaller(), id),
+    editSchedule: async (id, changes) => served().editSchedule(await asCaller(), id, changes),
+    thread: async (id, range) => served().thread(await asCaller(), id, range),
+    threads: async (query) => served().threads(await asCaller(), query),
     typing: async (thread) => served().typing(await writer(), thread),
-    channels: async (query) => served().channels(await session(), query),
+    channels: async (query) => served().channels(await asCaller(), query),
     createChannel: async (path, options) => served().createChannel(await writer(), path, options),
     renameChannel: async (path, to) => served().renameChannel(await writer(), path, to),
     archiveChannel: async (path) => served().archiveChannel(await writer(), path),
     unarchiveChannel: async (path) => served().unarchiveChannel(await writer(), path),
     deleteChannel: async (path) => served().deleteChannel(await writer(), path),
     tasks: {
-      create: async (target, input) => served().tasksCreate(await session(), target, input),
-      list: async (query) => served().tasksList(await session(), query),
-      claim: async (target, options) => served().tasksClaim(await session(), target, options),
-      renew: async (claim, lease) => served().tasksRenew(await session(), claim.task.id, proof(claim), lease),
-      release: async (claim) => served().tasksRelease(await session(), claim.task.id, proof(claim)),
-      complete: async (claim, result) => served().tasksComplete(await session(), claim.task.id, proof(claim), result),
-      fail: async (claim, reason) => served().tasksFail(await session(), claim.task.id, proof(claim), reason),
+      create: async (target, input) => served().tasksCreate(await asCaller(), target, input),
+      list: async (query) => served().tasksList(await asCaller(), query),
+      claim: async (target, options) => served().tasksClaim(await asCaller(), target, options),
+      renew: async (claim, lease) => served().tasksRenew(await asCaller(), claim.task.id, proof(claim), lease),
+      release: async (claim) => served().tasksRelease(await asCaller(), claim.task.id, proof(claim)),
+      complete: async (claim, result) => served().tasksComplete(await asCaller(), claim.task.id, proof(claim), result),
+      fail: async (claim, reason) => served().tasksFail(await asCaller(), claim.task.id, proof(claim), reason),
       block: async (target, given, options) => {
         const id = typeof target === "string" ? target : target.task.id;
         const held = typeof target === "string" ? {} : { proof: proof(target) };
-        return typeof given === "string" ? served().tasksBlock(await session(), id, given, { ...options, ...held }) : served().tasksBlockedBy(await session(), id, { by: given.by, ...held });
+        return typeof given === "string" ? served().tasksBlock(await asCaller(), id, given, { ...options, ...held }) : served().tasksBlockedBy(await asCaller(), id, { by: given.by, ...held });
       },
-      unblock: async (id, options) => served().tasksUnblock(await session(), id, options),
-      cancel: async (id, reason) => served().tasksCancel(await session(), id, reason),
-      reopen: async (id, reason) => served().tasksReopen(await session(), id, reason),
-      assign: async (id, actor) => served().tasksAssign(await session(), id, actor)
+      unblock: async (id, options) => served().tasksUnblock(await asCaller(), id, options),
+      cancel: async (id, reason) => served().tasksCancel(await asCaller(), id, reason),
+      reopen: async (id, reason) => served().tasksReopen(await asCaller(), id, reason),
+      assign: async (id, actor) => served().tasksAssign(await asCaller(), id, actor)
     },
     inbox: {
-      items: async (query) => served().inboxItems(await session(), query),
-      mark: async (id, options) => served().inboxMark(await session(), id, options),
-      markAll: async () => served().inboxMarkAll(await session()),
-      catchUp: async (options) => served().inboxCatchUp(await session(), options),
-      pause: async (until) => served().inboxPause(await session(), until),
-      level: async (channel, level) => served().inboxLevel(await session(), channel, level),
-      snooze: async (id, until) => served().inboxSnooze(await session(), id, until),
-      done: async (id) => served().inboxDone(await session(), id),
-      save: async (id) => served().inboxSave(await session(), id),
-      unsave: async (id) => served().inboxUnsave(await session(), id),
-      settings: async () => served().inboxSettings(await session()),
-      follow: async (target) => served().inboxFollow(await session(), target),
-      unfollow: async (id) => served().inboxUnfollow(await session(), id)
+      items: async (query) => served().inboxItems(await asCaller(), query),
+      mark: async (id, options) => served().inboxMark(await asCaller(), id, options),
+      markAll: async () => served().inboxMarkAll(await asCaller()),
+      catchUp: async (options) => served().inboxCatchUp(await asCaller(), options),
+      pause: async (until) => served().inboxPause(await asCaller(), until),
+      level: async (channel, level) => served().inboxLevel(await asCaller(), channel, level),
+      snooze: async (id, until) => served().inboxSnooze(await asCaller(), id, until),
+      done: async (id) => served().inboxDone(await asCaller(), id),
+      save: async (id) => served().inboxSave(await asCaller(), id),
+      unsave: async (id) => served().inboxUnsave(await asCaller(), id),
+      settings: async () => served().inboxSettings(await asCaller()),
+      follow: async (target) => served().inboxFollow(await asCaller(), target),
+      unfollow: async (id) => served().inboxUnfollow(await asCaller(), id)
     },
-    labels: async () => served().labels(await session()),
-    poll: async (query) => served().poll(await session(), query),
+    labels: async () => served().labels(await asCaller()),
+    poll: async (query) => served().poll(await asCaller(), query),
     onEvent: (...args) => served().onEvent(...args),
+    beforeCall: (matcher, listener, options) => served().beforeCall(matcher, async (call, signal) => {
+      deciding += 1;
+      try {
+        return await listener(call, signal);
+      } finally {
+        deciding -= 1;
+      }
+    }, options),
     beforePost: (...args) => {
       const hasMatcher = typeof args[1] === "function";
       const listener = hasMatcher ? args[1] : args[0];
@@ -4062,7 +4086,11 @@ var rpcCodes = {
 // node_modules/@cmodjs/core/references.js
 var written = /@\[person(?:\+([^\]\s]+))?\]|(?<!\w)#(?:channel:(\w[\w-]*(?:\/\w[\w-]*)*)|project:(\w[\w-]*(?:\.\w[\w-]*)*\/\w[\w-]*(?:\.\w[\w-]*)*)|([0-9a-f]{8}(?:-[0-9a-z]+)+)|(th_[0-9a-z]{12}(?:-[0-9a-z]+)?)(?!\w)|time:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?Z)(?!\w))/g;
 var labelLength = 80;
-var threadLabel = (text) => firstLine(text).slice(0, labelLength);
+function threadLabel(text) {
+  const untagged = references(text).reduceRight((left, { kind, start, end }) => kind === "agent" || kind === "person" ? `${left.slice(0, start)}${left.slice(end)}` : left, text);
+  const title = replyPreview(untagged).replace(/^[\s,:;]+/, "");
+  return (title === "" ? firstLine(text) : title).slice(0, labelLength);
+}
 var isTime = (id) => {
   const at = new Date(id);
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 16) === id.slice(0, 16);
@@ -8035,7 +8063,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8081,7 +8109,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8373,6 +8401,7 @@ var board = {
   labels: () => bound().board.labels(),
   poll: (query) => bound().board.poll(query),
   onEvent: (...args) => bound().board.onEvent(...args),
+  beforeCall: (matcher, listener, options) => bound().board.beforeCall(matcher, listener, options),
   beforePost: (...args) => bound().board.beforePost(...args)
 };
 var process = {
@@ -8399,7 +8428,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8437,7 +8466,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8495,7 +8524,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -8545,7 +8574,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -8596,7 +8625,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -8855,7 +8884,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/attachments.ts
 var attachmentsMemory = { attachments: {} };
 var shownTextMax = 200000;
 var keptFiles = 16;
@@ -8936,10 +8965,10 @@ function attachments(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/references.ts
 var referencesMemory = { hrefs: {} };
 var referencesSession = { titles: {} };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
@@ -9058,7 +9087,7 @@ function referencesIn(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -9406,7 +9435,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -9559,7 +9588,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -9684,7 +9713,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/mail.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/mail.ts
 var subjectMax = 120;
 function boardPostOf2(body) {
   const opening = /^\s*<board-event>/.exec(body)?.[0];
@@ -9706,7 +9735,7 @@ function subjectOf2(body) {
   return first.length > subjectMax ? `${first.slice(0, subjectMax - 1)}…` : first;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -9715,7 +9744,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/messages.ts
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, pictures: {} };
 var keptPosts = 64;
@@ -9832,7 +9861,7 @@ function messageRows(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/replies/posts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/replies/posts.ts
 var postsMemory = { posts: {} };
 var postsSession = { newestWrites: {} };
 var writeCommand = /\bcmod\s+board\s+(?:post|reply|edit)\b/;
@@ -10210,10 +10239,10 @@ function addressOf(line) {
   return;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -10250,7 +10279,7 @@ function keepSkills(mod) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -10479,7 +10508,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -10587,7 +10616,7 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "pool unreachable",
   "plugin-off": "plugin off",
@@ -10725,7 +10754,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -10751,7 +10780,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -10850,7 +10879,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -10938,7 +10967,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11014,7 +11043,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -11516,7 +11545,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/pool.tsx
 var MINUTE_MS = 60000;
 var LINE_READ_MS = 30000;
 function poolSection(mod) {
@@ -11648,7 +11677,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -11684,7 +11713,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -11697,14 +11726,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/state.ts
 var initialState = {
   session: { ...buttonsSession, ...postsSession, ...referencesSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...postsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -11733,7 +11762,7 @@ var cmodClaudeCode = defineMod({
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fzrN5L/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-fr9pVv/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   registerMod(addHook, cmodClaudeCode, options);
