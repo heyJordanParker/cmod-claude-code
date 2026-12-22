@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.30]
+
+### Fixed
+- `cmod sessions export` writes its file again. In 0.1.29 every export failed with "{} is no NativeId".
+
 ## [0.1.29]
 
 ### Added
