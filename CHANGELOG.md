@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.28]
+
+### Fixed
+- A reply's buttons draw as buttons. In 0.1.27 a reply with a button that was still live showed its raw `<button>` tags.
+
 ## [0.1.27]
 
 ### Added
