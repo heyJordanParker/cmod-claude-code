@@ -423,13 +423,13 @@ function checkoutOf(cwd: string): string {
   }
 }
 
-export async function exportSession(session: NativeId, to: { readonly path: string; readonly since?: string }, given: Roots | Machine = machineHere(), signal?: AbortSignal): Promise<{ readonly cursor: string }> {
+export async function exportSession(session: NativeId, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, given: Roots | Machine = machineHere(), signal?: AbortSignal): Promise<{ readonly cursor: string }> {
   const before: Cursor = to.since === undefined ? { marks: {}, named: [] } : cursorOf(to.since)
   const main = transcriptOf(session, given.claude, before)
   if (main === undefined) throw new Error(`No Claude Code transcript is named ${session}.jsonl under ${join(given.claude, 'projects')}.`)
   const cwd = before.cwd ?? cwdOf(main)
   const roots: Roots = 'checkout' in given ? given : { ...given, checkout: checkoutOf(cwd) }
-  const owned = sessionFiles(session, main, roots).flatMap((file) => seen(file, before.marks) ?? [])
+  const owned = sessionFiles(session, main, roots, to.isAll === true).flatMap((file) => seen(file, before.marks) ?? [])
   const appended = owned.filter(({ file, from, end }) => file.mode === 'appended' && end > from)
   const isScanned = to.since === undefined || appended.length > 0
   const plans = isScanned ? filesUnder(join(roots.claude, 'plans')) : []
@@ -578,9 +578,10 @@ function appendNewLines(target: string, text: string): void {
 
 const isTransient = (path: string): boolean => basename(path).startsWith('.') || /\.tmp\.[0-9a-f]+$/.test(path)
 
-function sessionFiles(session: string, main: string, roots: Roots): SessionFile[] {
+function sessionFiles(session: string, main: string, roots: Roots, isAll: boolean): SessionFile[] {
   const claude = (path: string, mode: SessionFile['mode']): SessionFile => ({ name: `claude/${relative(roots.claude, path)}`, path, mode })
-  const own = filesUnder(join(dirname(main), session))
+  const folder = join(dirname(main), session)
+  const own = filesUnder(folder).filter((path) => isAll || relative(folder, path).split(sep)[0] !== 'subagents')
   const folders = [join(roots.claude, 'file-history', session), join(roots.claude, 'session-env', session), join(roots.claude, 'tasks', session), join(roots.claude, 'tasks', `session-${session.slice(0, 8)}`)]
   const goal = join(roots.cmod, 'goals', `${session}.txt`)
   return [

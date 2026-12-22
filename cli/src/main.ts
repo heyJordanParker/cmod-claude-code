@@ -72,7 +72,7 @@ async function serve(): Promise<void> {
     fork: timed('fork', (source, options) => fork(NativeId.parse(source), options ?? {})),
     stop: timed('stop', (native) => stop(NativeId.parse(native))),
     list: timed('list', list),
-    exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
+    exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => readExports(exports, part, options ?? {})),
   })
