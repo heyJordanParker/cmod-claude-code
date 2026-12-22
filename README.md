@@ -7,7 +7,7 @@ cmod-claude-code is the Claude Code adapter and UI of [Claude Mod Manager](https
 ```
 
 - **Reply styling.** `<mark>`, `<kbd>`, `<icon>`, callouts, `<details>`, and framed, diffed code draw as pills, keys, glyphs, and boxes.
-- **Roles.** The role pill below the prompt moves to the next role on a press, and /roles opens the Roles view.
+- **Roles.** The session's roles show below the prompt, and /roles opens every role with its rules and problems.
 - **oneclaude.** The pool usage line below the prompt, and the Accounts view on + or /accounts.
 - **totalrecall.** The recall badge, once totalrecall provides `totalrecall/Recall`.
 

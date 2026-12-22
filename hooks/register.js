@@ -8035,7 +8035,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8081,7 +8081,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8291,6 +8291,10 @@ var commands = {
   beforeRun: (...args) => bound().commands.beforeRun(...args),
   onRun: (...args) => bound().commands.onRun(...args)
 };
+var roles = {
+  list: () => bound().roles.list(),
+  onChange: (listener) => bound().roles.onChange(listener)
+};
 var fs = {
   read: (path) => bound().fs.read(path),
   write: (path, text) => bound().fs.write(path, text),
@@ -8389,7 +8393,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8427,7 +8431,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8485,7 +8489,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -8499,7 +8503,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -8583,7 +8587,7 @@ function agentWidget(mod) {
   readAgent();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -8842,7 +8846,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/attachments.ts
 var attachmentsMemory = { attachments: {} };
 var shownTextMax = 200000;
 var keptFiles = 16;
@@ -8923,10 +8927,10 @@ function attachments(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/references.ts
 var referencesMemory = { hrefs: {}, labels: { threads: {}, messages: {}, agents: {}, channels: {}, projects: {} } };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var kindLabels = { thread: "threads", message: "messages", agent: "agents", channel: "channels", project: "projects" };
@@ -9025,7 +9029,7 @@ function referencesIn(mod) {
   board.labels().then((listed) => void (held.state.memory.labels = listed), (error) => mod.log(`cmod-claude-code could not list the Board's labels, so a reference draws its id until its label changes: ${messageOf(error)}`, { level: "warning" }));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -9373,7 +9377,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -9526,7 +9530,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -9651,7 +9655,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/mail.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/mail.ts
 var subjectMax = 120;
 function boardPostOf2(body) {
   const opening = /^\s*<board-event>/.exec(body)?.[0];
@@ -9673,7 +9677,7 @@ function subjectOf2(body) {
   return first.length > subjectMax ? `${first.slice(0, subjectMax - 1)}…` : first;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/messages.ts
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, pictures: {} };
 var keptPosts = 64;
@@ -9785,7 +9789,7 @@ function messageRows(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/replies/posts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/replies/posts.ts
 var postsMemory = { posts: {} };
 var postsSession = { newestWrites: {} };
 var writeCommand = /\bcmod\s+board\s+(?:post|reply|edit)\b/;
@@ -10156,7 +10160,7 @@ function addressOf(line) {
   return;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -10206,10 +10210,10 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -10246,7 +10250,7 @@ function keepSkills(mod) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -10475,200 +10479,115 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/roles/roles.tsx
-var rolesMemory = { roles: null, roleSession: null, rolesFailure: "" };
-var rolesSession = { rolesTab: "settings" };
-function roleWidget(cycle) {
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/roles/roles.tsx
+var rolesMemory = { roles: null, sessionRoles: [] };
+function RoleBadge({ role }) {
+  return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
+    color: role.color
+  }, role.name);
+}
+function roleWidget() {
   return {
     id: "role",
     title: "Role",
     areas: [BelowPrompt, AbovePrompt],
     render: (mod) => {
-      const main = mod.state.memory.roleSession?.role ?? null;
-      if (main === null)
+      const { roles: listed, sessionRoles } = mod.state.memory;
+      if (sessionRoles.length === 0)
         return;
-      const color = mod.state.memory.roles?.roles.find((role) => role.name === main)?.color;
-      return /* @__PURE__ */ h(Button, {
-        key: "role",
-        plain: true,
-        label: `role: ${main}`,
-        onPress: cycle
+      return /* @__PURE__ */ h(Text, {
+        wrap: "truncate-end"
       }, /* @__PURE__ */ h(Text, {
         dimColor: true
-      }, "role"), " ", color === undefined ? /* @__PURE__ */ h(Badge, null, main) : /* @__PURE__ */ h(Badge, {
-        color
-      }, main));
+      }, "role"), sessionRoles.flatMap((role) => [" ", /* @__PURE__ */ h(RoleBadge, {
+        role: listed?.roles.find(({ name }) => name === role.name) ?? role
+      })]));
     }
   };
 }
-function RoleLine({ role, isCurrent, enter }) {
+function RoleLine({ role }) {
   return /* @__PURE__ */ h(Box, {
     flexDirection: "column"
   }, /* @__PURE__ */ h(Box, {
     gap: 1
-  }, /* @__PURE__ */ h(Button, {
-    key: `enter:${role.name}`,
-    variant: isCurrent ? "primary" : "secondary",
-    label: role.name,
-    onPress: () => enter(role.name)
-  }, /* @__PURE__ */ h(Text, {
-    ...role.color === undefined ? {} : { color: role.color }
-  }, role.name)), /* @__PURE__ */ h(Text, {
+  }, /* @__PURE__ */ h(RoleBadge, {
+    role
+  }), /* @__PURE__ */ h(Text, {
     dimColor: true,
     wrap: "truncate-end"
-  }, role.description)), role.facts.map((fact) => /* @__PURE__ */ h(Text, {
+  }, role.description)), role.permissions.deny.length === 0 ? null : /* @__PURE__ */ h(Text, {
     dimColor: true
-  }, `    ${fact}`)));
+  }, `    denies ${role.permissions.deny.join(", ")}`), role.permissions.ask.length === 0 ? null : /* @__PURE__ */ h(Text, {
+    dimColor: true
+  }, `    asks before ${role.permissions.ask.join(", ")}`));
 }
-function SettingsTab({ list, failure, current, enter }) {
-  if (list === null)
-    return /* @__PURE__ */ h(Text, {
-      dimColor: true
-    }, failure === "" ? "Loading the roles…" : failure);
-  return /* @__PURE__ */ h(Box, {
-    flexDirection: "column",
-    gap: 1
-  }, /* @__PURE__ */ h(Box, {
-    flexDirection: "column"
-  }, /* @__PURE__ */ h(Text, {
-    bold: true
-  }, "Roles"), list.roles.length === 0 ? /* @__PURE__ */ h(Text, {
-    dimColor: true
-  }, "No roles yet. Add a Markdown file to one of the folders below, such as review.md.") : null, list.roles.map((role) => /* @__PURE__ */ h(RoleLine, {
-    role,
-    isCurrent: role.name === current,
-    enter
-  }))), /* @__PURE__ */ h(Box, {
-    flexDirection: "column"
-  }, /* @__PURE__ */ h(Text, null, `New sessions start in ${list.defaultRole === "" ? "the first role" : list.defaultRole}.`), /* @__PURE__ */ h(Text, {
-    dimColor: true,
-    wrap: "wrap"
-  }, "Change it under roles in /config, or for a project in .claude/cmods/roles/options.json.")), list.problems.length === 0 ? /* @__PURE__ */ h(Text, {
-    dimColor: true
-  }, "No problems.") : /* @__PURE__ */ h(Box, {
-    flexDirection: "column"
-  }, /* @__PURE__ */ h(Text, {
-    bold: true,
-    color: "red"
-  }, "Problems"), list.problems.map((problem) => /* @__PURE__ */ h(Text, {
-    color: "red"
-  }, `${problem.source}: ${problem.message}`))), /* @__PURE__ */ h(Box, {
-    flexDirection: "column"
-  }, /* @__PURE__ */ h(Text, {
-    bold: true
-  }, "Folders"), list.folders.map((folder) => /* @__PURE__ */ h(Text, {
-    dimColor: true,
-    wrap: "truncate-start"
-  }, folder)), /* @__PURE__ */ h(Text, {
-    dimColor: true
-  }, "A saved change applies to the next prompt.")));
-}
-function rolesView(enter) {
+function rolesView() {
   return {
     id: "roles",
     title: "Roles",
     render: (mod) => {
-      const tab = mod.state.memory.roleSession?.tab ?? null;
-      const shown = tab === null ? "settings" : mod.state.session.rolesTab;
-      const tabs = [...tab === null ? [] : [{ key: "role", label: tab.title }], { key: "settings", label: "Settings" }];
-      return /* @__PURE__ */ h(Tabs, {
-        tabs,
-        selected: shown,
-        onSelect: (key) => void (mod.state.session.rolesTab = key)
-      }, shown === "role" && tab !== null ? /* @__PURE__ */ h(Markdown, {
-        text: tab.markdown.slice(0, 1e4)
-      }) : /* @__PURE__ */ h(SettingsTab, {
-        list: mod.state.memory.roles,
-        failure: mod.state.memory.rolesFailure,
-        current: mod.state.memory.roleSession?.role ?? null,
-        enter
-      }));
+      const listed = mod.state.memory.roles;
+      if (listed === null)
+        return /* @__PURE__ */ h(Text, {
+          dimColor: true
+        }, "Loading the roles…");
+      return /* @__PURE__ */ h(Box, {
+        flexDirection: "column",
+        gap: 1
+      }, /* @__PURE__ */ h(Box, {
+        flexDirection: "column"
+      }, /* @__PURE__ */ h(Text, {
+        bold: true
+      }, "Roles"), listed.roles.length === 0 ? /* @__PURE__ */ h(Text, {
+        dimColor: true
+      }, "No roles yet. Add a Markdown file to one of the folders below, such as review.md.") : null, listed.roles.map((role) => /* @__PURE__ */ h(RoleLine, {
+        role
+      }))), listed.errors.length === 0 ? /* @__PURE__ */ h(Text, {
+        dimColor: true
+      }, "No problems.") : /* @__PURE__ */ h(Box, {
+        flexDirection: "column"
+      }, /* @__PURE__ */ h(Text, {
+        bold: true,
+        color: "red"
+      }, "Problems"), listed.errors.map((error) => /* @__PURE__ */ h(Text, {
+        color: "red",
+        wrap: "wrap"
+      }, error))), /* @__PURE__ */ h(Box, {
+        flexDirection: "column"
+      }, /* @__PURE__ */ h(Text, {
+        bold: true
+      }, "Folders"), listed.folders.map((folder) => /* @__PURE__ */ h(Text, {
+        dimColor: true,
+        wrap: "truncate-start"
+      }, folder))));
     }
   };
 }
-var ownCommands = new Set(["role", "roles"]);
-function rolesSection(mod, nextRole) {
-  let cycle;
-  mod.widgets.add(roleWidget(() => cycle?.()));
-  nextRole.onPress(() => cycle?.());
-  return (provider) => {
-    const failureOf = (error) => messageOf(error);
-    const roleCommands = new Map;
-    const syncCommands = (list) => {
-      const names = new Set(list.roles.map(({ name }) => name).filter((name) => !ownCommands.has(name)));
-      for (const [name, command] of roleCommands) {
-        if (names.has(name))
-          continue;
-        command.remove();
-        roleCommands.delete(name);
-      }
-      for (const role of list.roles) {
-        if (!names.has(role.name) || roleCommands.has(role.name))
-          continue;
-        try {
-          roleCommands.set(role.name, mod.use(slashCommand({
-            name: role.name,
-            description: role.description === "" ? `Switch to the ${role.name} role` : `Switch to the ${role.name} role: ${role.description}`,
-            immediate: true,
-            reply: () => provider.enter(role.name).then(() => {
-              return;
-            }, (error) => `/${role.name} failed: ${failureOf(error)}`)
-          })));
-        } catch (error) {
-          mod.log(`/${role.name} is not added: ${failureOf(error)}`, { level: "warning" });
-        }
-      }
-    };
-    const readRoles = () => void provider.roles().then((list) => {
-      mod.state.memory.roles = list;
-      mod.state.memory.rolesFailure = "";
-      syncCommands(list);
-    }, (error) => void (mod.state.memory.rolesFailure = `Roles could not read the roles: ${failureOf(error)}`));
-    const readCurrent = () => void provider.current().then((read) => void (mod.state.memory.roleSession = read), () => {
+function rolesOf(mod) {
+  mod.widgets.add(roleWidget());
+  const view = mod.views.add(rolesView());
+  mod.use(slashCommand({
+    name: "roles",
+    description: "Show or hide the Roles view: the roles, their rules, and their problems",
+    immediate: true,
+    reply: () => void view.toggle({ focus: true })
+  }));
+  const { refresh } = reader(mod, "roles", async () => {
+    const project = await engineOf(mod).claude.session.root();
+    mod.state.memory.sessionRoles = (await sessions.get(sessions.current.id)).roles;
+    const [catalog] = await providers("cmod/Agents");
+    if (catalog === undefined)
       return;
-    });
-    const act = (what, run) => void run().catch((error) => mod.toast.error(`Roles could not enter ${what}`, { description: failureOf(error) }));
-    const listening = provider.onChange(() => {
-      readRoles();
-      readCurrent();
-    });
-    cycle = () => act("the next role", () => provider.cycle());
-    const view = mod.views.add(rolesView((role) => act(role, () => provider.enter(role))));
-    const commands = [
-      mod.use(slashCommand({
-        name: "roles",
-        description: "Show or hide the Roles view: the roles and their problems",
-        immediate: true,
-        reply: () => void view.toggle({ focus: true })
-      })),
-      mod.use(slashCommand({
-        name: "role",
-        description: "Switch to the next role, or to the role you name",
-        argumentHint: "[role]",
-        immediate: true,
-        reply: ({ args }) => {
-          const named = args.trim();
-          return (named === "" ? provider.cycle() : provider.enter(named)).then(() => {
-            return;
-          }, (error) => `/role failed: ${failureOf(error)}`);
-        }
-      }))
-    ];
-    readRoles();
-    readCurrent();
-    return () => {
-      listening.remove();
-      for (const command of [...commands, ...roleCommands.values()])
-        command.remove();
-      view.remove();
-      cycle = undefined;
-      mod.state.memory.roles = null;
-      mod.state.memory.roleSession = null;
-    };
-  };
+    const { roles: found, errors } = await catalog.list(project);
+    mod.state.memory.roles = { roles: found, errors, folders: ["~/.agents/roles", `${project}/.agents/roles`] };
+  });
+  sessions.current.onSessionStart(refresh);
+  sessions.current.onPrompt(refresh);
+  roles.onChange(refresh);
+  refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "pool unreachable",
   "plugin-off": "plugin off",
@@ -10806,7 +10725,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -10832,7 +10751,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -10931,7 +10850,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -11019,7 +10938,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11095,7 +11014,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -11597,7 +11516,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/pool.tsx
 var MINUTE_MS = 60000;
 function poolSection(mod) {
   let actions;
@@ -11710,7 +11629,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -11746,7 +11665,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -11759,20 +11678,17 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/state.ts
 var initialState = {
-  session: { ...rolesSession, ...buttonsSession, ...postsSession },
+  session: { ...buttonsSession, ...postsSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...postsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
-  hotkeys: {
-    nextRole: { title: "Switch to the next role", default: "shift+tab" }
-  },
   setup(mod) {
     mod.use(program({ command: ["cmod-claude-code", "serve"], singleInstance: true }));
     harnessSession(mod);
@@ -11781,7 +11697,7 @@ var cmodClaudeCode = defineMod({
     contextWidget(mod);
     agentWidget(mod);
     const recall = recallSection(mod);
-    const roles = rolesSection(mod, mod.hotkeys.nextRole);
+    rolesOf(mod);
     messageRows(mod);
     referencesIn(mod);
     emphasis(mod);
@@ -11794,12 +11710,11 @@ var cmodClaudeCode = defineMod({
     readCommands();
     sessions.current.onPrompt(readCommands);
     follow(mod, "totalrecall/Recall", recall);
-    follow(mod, "roles/Roles", roles);
     follow(mod, "oneclaude/Pool", pool);
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-7IEGJE/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-FybGq1/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   registerMod(addHook, cmodClaudeCode, options);
