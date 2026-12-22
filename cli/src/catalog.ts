@@ -1,20 +1,24 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Stats } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { AgentDefinition, CatalogItems, Hook, HookEvent, SkillDefinition, Tool } from '@cmodjs/core/agent.js'
-import { isObject, type JsonValue } from '@cmodjs/core/records.js'
+import { cacheFolder, isObject, type JsonValue } from '@cmodjs/core/records.js'
 import { toolsOf } from '@cmodjs/core/runtime/agents.js'
 import { bunYaml } from '@cmodjs/core/runtime/bun.js'
 import { processEvents } from '@cmodjs/core/session/session.js'
 import { MetadataError, readMetadata } from '@cmodjs/core/utils/metadata.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
 import { home } from './cmod/files.js'
+import type { KeptSkills } from '../../src/skills.js'
 import { configRoot } from './cmod/settings.js'
 
 type Plugin = { readonly name: string; readonly root: string }
 
+type Command = { readonly path: string; readonly name: string }
+
 type Places = {
   readonly agents: readonly string[]
   readonly skills: readonly string[]
+  readonly commands: readonly string[]
   readonly settings: readonly string[]
   readonly instructions: readonly string[]
   readonly rules: readonly string[]
@@ -93,6 +97,8 @@ const namedOf = (value: unknown): { readonly name: string } | null => {
 
 const settingsIn = (folder: string) => ['settings.json', 'settings.local.json'].map((name) => join(folder, name))
 
+const keptSkillsPath = () => join(cacheFolder(process.env, 'cmod-claude-code'), 'skills.json')
+
 const installedPluginsPath = () => join(configRoot(), 'plugins', 'installed_plugins.json')
 
 function enabledIn(settings: readonly string[]): ReadonlySet<string> {
@@ -113,7 +119,7 @@ function pluginsOf(ids: ReadonlySet<string>): Plugin[] {
 function personPlaces(): Places {
   const root = configRoot()
   const settings = settingsIn(root)
-  return { agents: [join(root, 'agents')], skills: [join(root, 'skills')], settings, instructions: [join(root, 'CLAUDE.md')], rules: [join(root, 'rules')], plugins: pluginsOf(enabledIn(settings)) }
+  return { agents: [join(root, 'agents')], skills: [join(root, 'skills')], commands: [join(root, 'commands')], settings, instructions: [join(root, 'CLAUDE.md')], rules: [join(root, 'rules')], plugins: pluginsOf(enabledIn(settings)) }
 }
 
 function projectPlaces(project: string): Places {
@@ -124,10 +130,10 @@ function projectPlaces(project: string): Places {
     if (dirname(at) === at) break
   }
   const instructions = folders.flatMap((folder) => [join(folder, 'CLAUDE.md'), join(folder, '.claude', 'CLAUDE.md'), join(folder, 'CLAUDE.local.md')]).filter((path) => dirname(path) !== configRoot())
-  if (own === configRoot()) return { agents: [], skills: [], settings: [], instructions, rules: [], plugins: [] }
+  if (own === configRoot()) return { agents: [], skills: [], commands: [], settings: [], instructions, rules: [], plugins: [] }
   const settings = settingsIn(own)
   const persons = enabledIn(settingsIn(configRoot()))
-  return { agents: [join(own, 'agents')], skills: [join(own, 'skills')], settings, instructions, rules: [join(own, 'rules')], plugins: pluginsOf(new Set([...enabledIn(settings)].filter((id) => !persons.has(id)))) }
+  return { agents: [join(own, 'agents')], skills: [join(own, 'skills')], commands: [join(own, 'commands')], settings, instructions, rules: [join(own, 'rules')], plugins: pluginsOf(new Set([...enabledIn(settings)].filter((id) => !persons.has(id)))) }
 }
 
 const agentsIn = (path: string): string[] => (isFolder(path) ? entriesOf(path).map((name) => join(path, name.endsWith('.md') ? name : `${name}/AGENT.md`)) : [path]).filter(isFile)
@@ -167,16 +173,35 @@ function agentAt(path: string, prefix: string): AgentDefinition | undefined {
   }
 }
 
-function skillAt(path: string, prefix: string, report: Report): SkillDefinition {
-  const skill = { name: `${prefix}${basename(dirname(path))}`, description: '', folder: { path: dirname(path) } }
+function commandsIn(path: string): Command[] {
+  if (isFile(path)) return [{ path, name: basename(path, '.md') }]
+  return markdownUnder(path).map((file) => ({ path: file, name: relative(path, file).slice(0, -'.md'.length).split(sep).join(':') }))
+}
+
+function skillAt(path: string, name: string, report: Report): SkillDefinition {
+  const text = readFileSync(path, 'utf8')
+  const skill = (description: string | undefined, isUserInvocable: boolean): SkillDefinition => ({ name, description: description ?? '', folder: { path: dirname(path) }, ...(isUserInvocable ? {} : { isUserInvocable }) })
   try {
-    const { description = '' } = readMetadata(readFileSync(path, 'utf8'), { type: 'frontmatter' }, bunYaml)
-    return { ...skill, description }
+    const { data, description } = readMetadata(text, { type: 'frontmatter' }, bunYaml)
+    return skill(description, data['user-invocable'] !== false)
   } catch (error) {
     if (!(error instanceof MetadataError)) throw error
-    report(new Error(`${path} lists with no description: ${error.message}`))
-    return skill
+    report(new Error(`${path} lists with the description on its own line: ${error.message}`))
+    const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] ?? ''
+    const lineOf = (key: string) => textOf(new RegExp(`^${key}:(.*)$`, 'm').exec(head)?.[1])
+    return skill(lineOf('description'), lineOf('user-invocable') !== 'false')
   }
+}
+
+const onePerName = (skills: readonly SkillDefinition[]): SkillDefinition[] => {
+  const first = new Map<string, SkillDefinition>()
+  for (const skill of skills) if (!first.has(skill.name)) first.set(skill.name, skill)
+  return [...first.values()]
+}
+
+function keptSkills(): SkillDefinition[] {
+  const { skills = [] } = jsonAt(keptSkillsPath()) as Partial<KeptSkills>
+  return skills.map((skill) => ({ ...skill, folder: null }))
 }
 
 function matchedBy(event: string, matcher: unknown): Tool[] | null {
@@ -219,26 +244,27 @@ function read(places: Places, report: Report): Catalog {
       inlineHooks: manifest['hooks'],
       agents: (manifest['agents'] === undefined ? [join(root, 'agents')] : named('agents')).flatMap(agentsIn),
       skills: [...new Set([join(root, 'skills'), ...named('skills')].flatMap(skillsIn))],
+      commands: [join(root, 'commands'), ...named('commands')].flatMap(commandsIn),
       hooks: [join(root, 'hooks', 'hooks.json'), ...named('hooks')],
     }
   })
   const agents = [{ prefix: '', agents: places.agents.flatMap(agentsIn) }, ...plugins]
-  const skills = [{ prefix: '', skills: places.skills.flatMap(skillsIn) }, ...plugins]
+  const skills = [{ prefix: '', skills: places.skills.flatMap(skillsIn), commands: places.commands.flatMap(commandsIn) }, ...plugins].flatMap(({ prefix, skills: paths, commands }) => [...paths.map((path) => ({ path, name: `${prefix}${basename(dirname(path))}` })), ...commands.map(({ path, name }) => ({ path, name: `${prefix}${name}` }))])
   const hookFiles = [...new Set([...places.settings, ...plugins.flatMap(({ hooks }) => hooks)])].filter(isFile)
   const instructions = [...new Set([...places.instructions, ...places.rules.flatMap((folder) => markdownUnder(folder))].flatMap((path) => withImports(path)))]
   return {
     agents: agents.flatMap(({ prefix, agents: paths }) => paths.flatMap((path) => kept(path, () => agentAt(path, prefix)))),
-    skills: skills.flatMap(({ prefix, skills: paths }) => paths.flatMap((path) => kept(path, () => skillAt(path, prefix, report)))),
+    skills: onePerName(skills.flatMap(({ path, name }) => kept(path, () => skillAt(path, name, report)))),
     hooks: [...hookFiles.flatMap((path) => kept(path, () => hooksIn(jsonAt(path)['hooks'], path, report)).flat()), ...plugins.flatMap(({ inlineHooks, manifestPath }) => hooksIn(inlineHooks, manifestPath, report))],
     instructions: instructions.map((path) => ({ path })),
-    files: [...new Set([...agents.flatMap(({ agents: paths }) => paths), ...skills.flatMap(({ skills: paths }) => paths), ...hookFiles, ...instructions])],
-    folders: [...new Set([...[...places.agents, ...places.skills, ...places.rules].filter(isFolder), ...[...places.settings, ...instructions].filter(isFile).map((path) => dirname(realpathSync(path)))])],
+    files: [...new Set([...agents.flatMap(({ agents: paths }) => paths), ...skills.map(({ path }) => path), ...hookFiles, ...instructions])],
+    folders: [...new Set([...[...places.agents, ...places.skills, ...places.commands, ...places.rules].filter(isFolder), ...[...places.settings, ...instructions].filter(isFile).map((path) => dirname(realpathSync(path)))])],
   }
 }
 
 export function personCatalog(report: Report): Catalog {
   const catalog = read(personPlaces(), report)
-  return { ...catalog, files: [...catalog.files, installedPluginsPath()] }
+  return { ...catalog, skills: onePerName([...catalog.skills, ...keptSkills()]), files: [...catalog.files, installedPluginsPath(), keptSkillsPath()] }
 }
 
 export function projectCatalog(project: string, report: Report): Catalog {

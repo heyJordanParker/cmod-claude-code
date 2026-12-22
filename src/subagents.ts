@@ -54,7 +54,7 @@ export function subagentsOf(mod: Mod<object>): void {
       ...(typeof input['model'] === 'string' ? { model: input['model'] } : {}),
     }
     const cwd = input['isolation'] === 'worktree' ? await worktreeOf(sessions.current.cwd, id) : undefined
-    await sessions.start({ id, title, prompt, parent, ...(input['run_in_background'] === true ? {} : { isForeground: true as const }), ...(type === forkType ? { fork: { source: parent } } : settings), ...(cwd === undefined ? {} : { cwd }) })
+    await sessions.start({ id, title, prompt, parent, openedBy: call.callId, ...(input['run_in_background'] === true ? {} : { isForeground: true as const }), ...(type === forkType ? { fork: { source: parent } } : settings), ...(cwd === undefined ? {} : { cwd }) })
     turnStarted = [...turnStarted, { id, title }]
     const waiting = await stillWaiting()
     const short = id.slice(0, 8)

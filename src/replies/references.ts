@@ -45,6 +45,7 @@ export function timeLabel(iso: string, now: Date): string {
 
 function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefined {
   if (kind === 'time') return timeLabel(id, new Date())
+  if (kind === 'person') return id
   const mod = shownIn
   if (mod === undefined) return undefined
   const { labels } = mod.state.memory
@@ -62,7 +63,7 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
 
 export function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | undefined {
   const mod = shownIn
-  if (mod === undefined || reference.kind === 'agent' || reference.kind === 'time') return undefined
+  if (mod === undefined || reference.kind === 'agent' || reference.kind === 'person' || reference.kind === 'time') return undefined
   const key = keyOf(reference)
   const known = mod.state.memory.hrefs[key]
   if (known !== undefined) return known ?? undefined

@@ -9,11 +9,15 @@ import { serveCatalog } from '../src/serve-catalog.ts'
 
 const given = process.env['CLAUDE_CONFIG_DIR']
 
+const givenCache = process.env['XDG_CACHE_HOME']
+
 const closing: (() => void)[] = []
 
 afterEach(() => {
   if (given === undefined) delete process.env['CLAUDE_CONFIG_DIR']
   else process.env['CLAUDE_CONFIG_DIR'] = given
+  if (givenCache === undefined) delete process.env['XDG_CACHE_HOME']
+  else process.env['XDG_CACHE_HOME'] = givenCache
   for (const close of closing.splice(0)) close()
 })
 
@@ -35,6 +39,7 @@ function written(files: Readonly<Record<string, string>>) {
   }
   for (const [path, text] of Object.entries(files)) write(path, text.replaceAll('$ROOT', root))
   process.env['CLAUDE_CONFIG_DIR'] = join(root, 'home/.claude')
+  process.env['XDG_CACHE_HOME'] = join(root, 'cache')
   return { root, write, project: join(root, 'project') }
 }
 
@@ -106,12 +111,40 @@ test("a project catalog holds the project's own files and each CLAUDE.md above i
   expect(catalog.instructions.map(({ path }) => path).filter((path) => path.startsWith(root))).toEqual([join(root, 'CLAUDE.md'), join(project, 'CLAUDE.md'), join(project, '.claude/CLAUDE.md'), join(project, '.claude/rules/tests.md')])
 })
 
-test('a Skill whose front matter is broken lists with no description, and the program names the file', () => {
+test('a Skill whose front matter is broken lists with the description on its line, and the program names the file', () => {
   const { root } = written({ 'home/.claude/skills/plan/SKILL.md': '---\nname: plan\ndescription: Two: parts: here\n---\nSteps.\n' })
   const reports: string[] = []
 
-  expect(personCatalog((error) => void reports.push(String(error))).skills).toEqual([{ name: 'plan', description: '', folder: { path: join(root, 'home/.claude/skills/plan') } }])
+  expect(personCatalog((error) => void reports.push(String(error))).skills).toEqual([{ name: 'plan', description: 'Two: parts: here', folder: { path: join(root, 'home/.claude/skills/plan') } }])
   expect(reports.join()).toContain('skills/plan/SKILL.md')
+})
+
+test('the Skills a session kept list with no folder, and one with a file wins over one of its name', () => {
+  const { root } = written({
+    'home/.claude/skills/run/SKILL.md': skill('run'),
+    'cache/cmod/cmod-claude-code/skills.json': JSON.stringify({ version: '2.1.355', readAt: 0, skills: [{ name: 'loop', description: 'on an interval' }, { name: 'run', description: 'bundled' }, { name: 'guide', description: '', isUserInvocable: false }] }),
+  })
+
+  expect(personCatalog(refuse).skills).toEqual([
+    { name: 'run', description: 'how to run', folder: { path: join(root, 'home/.claude/skills/run') } },
+    { name: 'loop', description: 'on an interval', folder: null },
+    { name: 'guide', description: '', folder: null, isUserInvocable: false },
+  ])
+})
+
+test('each file in a commands folder lists as a Skill, and one only Claude may call says so', () => {
+  const { root, project } = written({
+    'home/.claude/commands/copy.md': '---\ndescription: copies\n---\nCopy.\n',
+    'home/.claude/skills/principle/SKILL.md': '---\ndescription: a belief\nuser-invocable: false\n---\nBelieve.\n',
+    'project/.git/HEAD': '',
+    'project/.claude/commands/db/reset.md': '---\ndescription: resets\n---\nReset.\n',
+  })
+
+  expect(personCatalog(refuse).skills).toEqual([
+    { name: 'principle', description: 'a belief', folder: { path: join(root, 'home/.claude/skills/principle') }, isUserInvocable: false },
+    { name: 'copy', description: 'copies', folder: { path: join(root, 'home/.claude/commands') } },
+  ])
+  expect(projectCatalog(project, refuse).skills).toEqual([{ name: 'db:reset', description: 'resets', folder: { path: join(project, '.claude/commands/db') } }])
 })
 
 function served(folders: () => readonly string[]) {
