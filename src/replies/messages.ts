@@ -1,4 +1,4 @@
-import { fs, Prompt, sessions, type BoardAttachment, type Mod, type Session } from '../../node_modules/@cmodjs/core/mod.js'
+import { fs, Prompt, sessions, type BoardAttachment, type BoardMessage, type Mod, type Session } from '../../node_modules/@cmodjs/core/mod.js'
 import { cmodPluginName } from '../../node_modules/@cmodjs/core/runtime/dependencies.js'
 import { mailLineOf } from '../../node_modules/@cmodjs/core/records.js'
 import { boardPostOf, subjectOf } from './mail.js'
@@ -9,7 +9,7 @@ import { agentBadge, agentLook, type AgentLook } from './agents.js'
 import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
 import { runsOf } from './emphasis.js'
 import { iconNamed } from './icons.js'
-import { hasReference, referencesOf } from './references.js'
+import { hasReference, keepTitles, referencesOf } from './references.js'
 import { storeOf } from '../store.js'
 
 export type ModLook = { readonly icon?: string; readonly color?: string }
@@ -26,13 +26,14 @@ const keptPosts = 64
 
 const pictureColumns = 80
 
-function picturesOf(event: string): readonly BoardAttachment[] {
+function messageIn(event: string): Partial<BoardMessage> {
   const opening = event.indexOf('<board-event>')
   const end = event.lastIndexOf('</board-event>')
-  if (opening === -1 || end < opening) return []
-  const parsed = JSON.parse(event.slice(opening + '<board-event>'.length, end)) as { readonly message?: { readonly attachments?: readonly BoardAttachment[] } }
-  return (parsed.message?.attachments ?? []).filter((file) => file.type.startsWith('image/'))
+  if (opening === -1 || end < opening) return {}
+  return (JSON.parse(event.slice(opening + '<board-event>'.length, end)) as { readonly message?: Partial<BoardMessage> }).message ?? {}
 }
+
+const picturesOf = ({ attachments = [] }: Partial<BoardMessage>): readonly BoardAttachment[] => attachments.filter((file) => file.type.startsWith('image/'))
 
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
 
@@ -102,7 +103,9 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
   }
 
   sessions.current.beforeMail((mail) => {
-    const pictures = picturesOf(mail.text)
+    const message = messageIn(mail.text)
+    keepTitles(message.references ?? [])
+    const pictures = picturesOf(message)
     if (pictures.length === 0) return undefined
     for (const picture of pictures) loadAttachment(mod, picture.id)
     const id = String(mail.id)
@@ -129,7 +132,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
       const mail = line === undefined ? null : mailLine.exec(line)
       if (mail !== null) {
         const [, id, titled, hex, person, channel, subject = ''] = mail
-        const pictures = channel === undefined || id === undefined ? [] : wrapped === undefined ? (mod.state.memory.pictures[id] ?? []) : picturesOf(text)
+        const pictures = channel === undefined || id === undefined ? [] : wrapped === undefined ? (mod.state.memory.pictures[id] ?? []) : picturesOf(messageIn(text))
         if (person !== undefined) return withPictures(row(person, subject, false, channel), pictures)
         const sender = titled ?? hex
         return withPictures(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), pictures)
@@ -138,7 +141,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
       if (origin.kind === 'composer' && hasReference(text)) return typed(text)
       if (from === undefined) return Default({})
       const posted = boardPostOf(text)
-      return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf(posted.text), true, posted.channel), picturesOf(text))
+      return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf(posted.text), true, posted.channel), picturesOf(messageIn(text)))
     },
   })
 }

@@ -4,6 +4,16 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.42]
+
+### Fixed
+
+- Typing no longer stalls when a title changes on the Board. A session holds the titles of the threads and agents it shows, and no longer downloads every title on the Board.
+
+### Changed
+
+- A thread or an agent a session shows for the first time in a reply draws its id until cmod answers its title. After a resume or a reload its title draws at once.
+
 ## [0.1.41]
 
 ### Fixed
