@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.35]
+
+### Fixed
+- Sessions start, list, and end while macOS holds a file of one project behind a permission prompt. Before, one such file stopped cmod-claude-code's program, and no session started on that computer until the program restarted.
+
 ## [0.1.34]
 
 ### Added
