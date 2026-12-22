@@ -135,7 +135,7 @@ function served(folders: () => readonly string[]) {
     await observer.look()
     await observer.settled()
   }
-  return { registered, first, look, settled: observer.settled, changes: () => changes, ask: (path: string) => answer?.({ project: { path } }) as CatalogAnswer }
+  return { registered, first, look, settled: observer.settled, changes: () => changes, ask: async (path: string) => (await answer?.({ project: { path } })) as CatalogAnswer }
 }
 
 test('an edit to an agent of the person registers the agents again', async () => {
@@ -145,6 +145,7 @@ test('an edit to an agent of the person registers the agents again', async () =>
   await look()
   write('home/.claude/agents/tester.md', agent('tester'))
   await look()
+  while (registered.length < 2) await Bun.sleep(5)
 
   expect(registered).toEqual([['cto'], ['cto', 'tester']])
 })
@@ -165,7 +166,7 @@ test("a project's edit is told while a session runs in it, and read at the next 
   let running = [join(project, 'src')]
   const { look, changes, ask } = served(() => running)
   await look()
-  expect(ask(project).agents?.map(({ name }) => name)).toEqual(['builder'])
+  expect((await ask(project)).agents?.map(({ name }) => name)).toEqual(['builder'])
 
   write('project/.claude/agents/tester.md', agent('tester'))
   await look()
@@ -176,7 +177,7 @@ test("a project's edit is told while a session runs in it, and read at the next 
   write('project/.claude/agents/writer.md', agent('writer'))
   await look()
   expect(changes()).toBe(1)
-  expect(ask(project).agents?.map(({ name }) => name)).toEqual(['builder', 'tester', 'writer'])
+  expect((await ask(project)).agents?.map(({ name }) => name)).toEqual(['builder', 'tester', 'writer'])
 })
 
 test('a session that starts in another project tells no change', async () => {

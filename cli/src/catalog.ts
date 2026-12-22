@@ -27,6 +27,12 @@ type Fields = Readonly<Record<string, JsonValue>>
 
 export type Catalog = Required<CatalogItems> & { readonly files: readonly string[]; readonly folders: readonly string[] }
 
+export type CatalogAsk = { readonly kind: 'person' } | { readonly kind: 'project' | 'root'; readonly folder: string }
+
+export type CatalogAnswered = { readonly value?: Catalog | string; readonly error?: string; readonly reports: readonly string[] }
+
+export type Watched = ReadonlyMap<string, Catalog>
+
 const importDepth = 5
 
 const ownKeys = new Set(['name', 'description', 'model', 'effort', 'color', 'tools'])
@@ -244,4 +250,9 @@ export function projectOf(folder: string): string {
     if (existsSync(join(at, '.git')) || existsSync(join(at, '.agents'))) return at
     if (dirname(at) === at) return folder
   }
+}
+
+export function answerOf(ask: CatalogAsk, report: Report): Catalog | string {
+  if (ask.kind === 'person') return personCatalog(report)
+  return ask.kind === 'project' ? projectCatalog(ask.folder, report) : projectOf(ask.folder)
 }

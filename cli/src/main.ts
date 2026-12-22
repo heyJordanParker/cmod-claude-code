@@ -87,7 +87,7 @@ async function serve(): Promise<void> {
   const [catalog] = await providers('cmod/Agents')
   if (catalog === undefined) throw new Error('No cmod/Agents provider runs, so cmod cannot list the agents and Skills Claude Code reads.')
   const served = serveCatalog(catalog, () => list().map(({ cwd }) => cwd), report)
-  await served.registered
+  await served.registered.catch(report)
   await new Promise(() => undefined)
 }
 
