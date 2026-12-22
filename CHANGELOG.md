@@ -4,6 +4,13 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.41]
+
+### Fixed
+
+- An agent defined in `.agents/agents` shows its color and icon below the prompt and on its messages, as one in `.claude/agents` does.
+- An agent whose color is outside Claude Code's eight, such as magenta, shows in that color.
+
 ## [0.1.40]
 
 ### Changed
