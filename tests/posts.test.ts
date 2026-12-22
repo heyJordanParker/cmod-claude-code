@@ -27,7 +27,14 @@ function tested(newestWrites: Readonly<Record<string, string>> = {}) {
     return render()
   }
   const drawn = async (callId: string, command: string, stdout: string, isErrored = false) => rowsOf(await element(callId, command, stdout, isErrored), 80).join('\n')
-  return { mod, drawn, element }
+  const group = async (calls: readonly { readonly id: string; readonly command: string; readonly stdout: string }[], isExpanded = false) => {
+    const props = { calls: calls.map(({ id, command, stdout }) => ({ tool_use_id: id, tool: 'Bash', input: { command }, output: { stdout, stderr: '' }, isRunning: false, isErrored: false, isInterrupted: false })), isActive: false, isExpanded }
+    const render = () => mod.fire('ui.render', { surface: 'terminal', component: 'ToolGroup', requestId: 'group', props, viewport: { columns: 80, rows: 24 } } as never, { type: 'Text', children: [`Ran ${calls.length} shell commands`] } as never)
+    await render()
+    await mod.settle()
+    return rowsOf((await render()) as never, 80).join('\n')
+  }
+  return { mod, drawn, element, group }
 }
 
 test('a cmod board reply call draws its post as a card in place of the command', async () => {
@@ -47,6 +54,37 @@ test('earlier writes of a post fold to one line and the newest write draws the c
   expect(first).toContain('updated below')
   expect(first).not.toContain('Two steps left')
   expect(newest).toContain('Two steps left')
+})
+
+const run = [
+  { id: 'call_1', command: 'ls', stdout: 'src\n' },
+  { id: 'call_2', command: 'cmod board reply th_card "Build"', stdout: '#th_card-abc\n' },
+  { id: 'call_3', command: 'cmod board edit th_card-abc "Build"', stdout: 'edited #th_card-abc\n' },
+]
+
+test('a run of calls that writes a post stays one line, with one card of the post under it', async () => {
+  const { group } = tested()
+  const drawn = await group(run)
+
+  expect(drawn).toContain('Ran 3 shell commands')
+  expect(drawn.split('Two steps left')).toHaveLength(2)
+  expect(drawn).not.toContain('updated below')
+})
+
+test('a run whose post a later call wrote again draws no card', async () => {
+  const { group } = tested({ 'th_card-abc': 'call_9' })
+  const drawn = await group(run)
+
+  expect(drawn).toContain('Ran 3 shell commands')
+  expect(drawn).not.toContain('Two steps left')
+})
+
+test('an opened run shows its calls, and no second card under them', async () => {
+  const { group } = tested()
+  const drawn = await group(run, true)
+
+  expect(drawn).toContain('Ran 3 shell commands')
+  expect(drawn).not.toContain('Two steps left')
 })
 
 test("an edit of the post redraws the card's text", async () => {
