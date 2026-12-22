@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { appendFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,9 +11,12 @@ test('a file that never opens holds only its own project, and the project reads 
   Bun.spawnSync(['mkfifo', pipe])
   writeFileSync(
     join(root, 'thread.ts'),
-    `import { existsSync, readFileSync } from 'node:fs'
+    `import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 self.onmessage = ({ data: { folder } }) => {
-  if (folder === '/guarded' && !existsSync(${JSON.stringify(join(root, 'opened'))})) readFileSync(${JSON.stringify(pipe)})
+  if (folder === '/guarded' && !existsSync(${JSON.stringify(join(root, 'opened'))})) {
+    writeFileSync(${JSON.stringify(join(root, 'opening'))}, '')
+    readFileSync(${JSON.stringify(pipe)})
+  }
   self.postMessage({ value: folder, reports: [] })
 }`,
   )
@@ -25,6 +28,7 @@ self.onmessage = ({ data: { folder } }) => {
   expect(other).toBe('/other')
   expect(await project('/guarded')).toContain('/guarded did not open')
 
+  while (!existsSync(join(root, 'opening'))) await Bun.sleep(5)
   writeFileSync(join(root, 'opened'), '')
   await appendFile(pipe, 'opened')
   while ((await project('/guarded')) !== '/guarded') await Bun.sleep(5)

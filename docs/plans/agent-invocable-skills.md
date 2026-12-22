@@ -1,6 +1,6 @@
 # The Skill list says which Skills an agent cannot call by itself
 
-Board thread th_gty3ytbqevwy. Revision 3.
+Board thread th_gty3ytbqevwy. Revision 4.
 
 ## Problem
 
@@ -35,11 +35,10 @@ Claude Code's own front matter, which holds the pair: `user-invocable: false` an
 ## Architecture
 
 1. `cli/src/catalog.ts`: `disable-model-invocation: true` becomes `isAgentInvocable: false`, also from the line of a file whose front matter is not YAML. Every other Skill leaves the field out.
-2. `src/skills.ts`: each of the six bundled Skills only a person runs is kept with `isAgentInvocable: false`.
-3. The kept file names the mod's version, from its `plugin.json`, beside Claude Code's, so a session reads the Skills again after an update of either. Without it, the marks would arrive up to a day late.
-4. `@cmodjs/core` moves to 33.3.0 in all three packages, and the manifest to cmod 33.3.0.
+2. `src/person-only.ts` names the six bundled Skills only a person runs. `src/skills.ts` keeps them, and `cli/src/catalog.ts` marks them as it reads the kept file. The program runs as one copy, where sessions of several versions write that file, so the mark is the program's.
+3. `@cmodjs/core` moves to 33.3.0 in all three packages, and the manifest to cmod 33.3.0.
 
-Tests: a file with `disable-model-invocation: true`, one without; /verify kept with the mark and /loop without; a kept file of an older mod version read again.
+Tests: a file with `disable-model-invocation: true`, one without; /verify of the kept file with the mark and /loop without.
 
 ## Verification
 

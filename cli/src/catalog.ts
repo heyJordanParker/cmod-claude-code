@@ -8,6 +8,7 @@ import { processEvents } from '@cmodjs/core/session/session.js'
 import { MetadataError, readMetadata } from '@cmodjs/core/utils/metadata.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
 import { home } from './cmod/files.js'
+import { personOnly } from '../../src/person-only.js'
 import type { KeptSkills } from '../../src/skills.js'
 import { configRoot } from './cmod/settings.js'
 
@@ -201,7 +202,7 @@ const onePerName = (skills: readonly SkillDefinition[]): SkillDefinition[] => {
 
 function keptSkills(): SkillDefinition[] {
   const { skills = [] } = jsonAt(keptSkillsPath()) as Partial<KeptSkills>
-  return skills.map((skill) => ({ ...skill, folder: null }))
+  return skills.map((skill) => ({ ...skill, folder: null, ...(personOnly.has(skill.name) ? { isAgentInvocable: false } : {}) }))
 }
 
 function matchedBy(event: string, matcher: unknown): Tool[] | null {

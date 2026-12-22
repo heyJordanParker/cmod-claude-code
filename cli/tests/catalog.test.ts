@@ -122,12 +122,13 @@ test('a Skill whose front matter is broken lists with the description on its lin
 test('the Skills a session kept list with no folder, and one with a file wins over one of its name', () => {
   const { root } = written({
     'home/.claude/skills/run/SKILL.md': skill('run'),
-    'cache/cmod/cmod-claude-code/skills.json': JSON.stringify({ version: '2.1.355', readAt: 0, skills: [{ name: 'loop', description: 'on an interval' }, { name: 'run', description: 'bundled' }, { name: 'guide', description: '', isUserInvocable: false }] }),
+    'cache/cmod/cmod-claude-code/skills.json': JSON.stringify({ version: '2.1.355', readAt: 0, skills: [{ name: 'loop', description: 'on an interval' }, { name: 'run', description: 'bundled' }, { name: 'verify', description: 'runs the change' }, { name: 'guide', description: '', isUserInvocable: false }] }),
   })
 
   expect(personCatalog(refuse).skills).toEqual([
     { name: 'run', description: 'how to run', folder: { path: join(root, 'home/.claude/skills/run') } },
     { name: 'loop', description: 'on an interval', folder: null },
+    { name: 'verify', description: 'runs the change', folder: null, isAgentInvocable: false },
     { name: 'guide', description: '', folder: null, isUserInvocable: false },
   ])
 })

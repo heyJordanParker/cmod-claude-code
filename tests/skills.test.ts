@@ -6,7 +6,7 @@ import { cmodClaudeCode } from '../src/mod.js'
 const path = '/test/home/.cache/cmod/cmod-claude-code/skills.json'
 
 function sessionOf(files: Readonly<Record<string, string>> = {}) {
-  const tested = testMod(cmodClaudeCode, { files: { '/test/plugins/cmod-claude-code/.claude-plugin/plugin.json': '{"version":"1.0.0"}', ...files } })
+  const tested = testMod(cmodClaudeCode, { files })
   const read = { count: 0 }
   tested.fakes.session.usage = async (args?: { readonly breakdown?: string }) => {
     if (args?.breakdown !== undefined) read.count += 1
@@ -33,18 +33,18 @@ test('a session keeps the bundled and account Skills it lists, and no command th
   await turn()
 
   expect(JSON.parse(await fs.read(path))).toEqual({
-    version: '2.1.317 1.0.0',
+    version: '2.1.317',
     readAt: expect.any(Number),
     skills: [
       { name: 'loop', description: 'on an interval' },
       { name: 'pdf', description: 'reads a PDF' },
       { name: 'guide', description: '', isUserInvocable: false },
-      { name: 'verify', description: 'runs the change', isAgentInvocable: false },
+      { name: 'verify', description: 'runs the change' },
     ],
   })
 })
 
-test('a session reads the Skills again only for another version of Claude Code or the mod, or after a day', async () => {
+test('a session reads the Skills again only for another Claude Code version or after a day', async () => {
   const kept = (version: string, readAt: number) => ({ [path]: JSON.stringify({ version, readAt, skills: [] }) })
   const readsAfter = async (files: Readonly<Record<string, string>>) => {
     const { tested, read, turn } = sessionOf(files)
@@ -55,8 +55,7 @@ test('a session reads the Skills again only for another version of Claude Code o
     return read.count - before
   }
 
-  expect(await readsAfter(kept('2.1.317 1.0.0', Date.now()))).toBe(0)
-  expect(await readsAfter(kept('2.1.316 1.0.0', Date.now()))).toBe(1)
-  expect(await readsAfter(kept('2.1.317 0.9.0', Date.now()))).toBe(1)
-  expect(await readsAfter(kept('2.1.317 1.0.0', Date.now() - 86_400_001))).toBe(1)
+  expect(await readsAfter(kept('2.1.317', Date.now()))).toBe(0)
+  expect(await readsAfter(kept('2.1.316', Date.now()))).toBe(1)
+  expect(await readsAfter(kept('2.1.317', Date.now() - 86_400_001))).toBe(1)
 })
