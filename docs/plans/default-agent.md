@@ -1,10 +1,12 @@
 # cmod knows which agent Claude Code starts when none is named
 
-Board thread th_octukppq6ote. Revision 1.
+Board thread th_octukppq6ote. Revision 2.
 
 ## Problem
 
 Claude Code starts a session with no agent named as the one its settings name under `agent`. On Jordans-M2-MBP that is `cto`. Only this mod reads those settings, and it does not tell cmod. The web app's coming agent menu (#th_7ze74cluikz7) must show that name, and cannot without reading Claude Code's own files.
+
+The menu is this Plan's one reader. So the build waits for Jordan's yes to it in #th_7ze74cluikz7-2zywpj, and on a no this work is canceled.
 
 ## Modules
 
@@ -30,18 +32,21 @@ Claude Code's own settings order: `.claude/settings.local.json` of the project, 
 ## Architecture
 
 1. `cli/src/catalog.ts`: a project's catalog reads `agent` from those files in that order, and answers `defaultAgent: { name }`, or `null` when none names one.
-2. `cli/src/serve-catalog.ts` passes it in the `beforeList` answer. The program already watches the settings files of the person and of each project a session runs in. A changed one makes it tell cmod, so the list reads again.
+2. `cli/src/serve-catalog.ts` passes it in the `beforeList` answer. cmod asks the program at each list, and the program reads the settings files at each ask and keeps no answer, so a folder no session runs in is as current as any other. For a list already open, the program watches the settings of the person and of each project a session runs in, and tells cmod of a change. A list open for a folder no session runs in reads again when it is next asked for, as its agents do today.
 3. `@cmodjs/core` moves to 33.4.0 in all three packages for the type. The manifest keeps its cmod version, because an older cmod ignores the field.
 
 Tests: the person's setting; a project's over the person's; the local file over both; none.
 
 ## Verification
 
-On Jordans-M2-MBP, on cmod 33.4.0 after the release, in a temporary project:
+On Jordans-M2-MBP, on cmod 33.4.0 after the release, in a temporary project no session has run in:
 
-1. cmod's list marks `cto`, and a hidden session started there with no agent named runs as `cto`.
-2. With `"agent": "explorer"` in the project's `.claude/settings.json`, the list marks `explorer`, and a hidden session started there runs as `explorer`.
-3. With the project's file changed to `engineer`, the list marks `engineer` with no restart of the program.
+1. cmod's list marks `cto`.
+2. With `"agent": "explorer"` written to the project's `.claude/settings.json`, the next list marks `explorer`, with no session there and no restart of the program.
+3. A hidden session started there with no agent named runs as `explorer`. It is ended.
+4. With that session ended and the file changed to `engineer`, the next list marks `engineer`, and a new hidden session runs as `engineer`.
+
+The read at each ask is live for agents today: on 2026-12-22 an agent file added to such a folder was in the next `cmod roles --cwd`.
 
 ## Done when
 
