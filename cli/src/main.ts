@@ -10,6 +10,7 @@ import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
 import { onExportsThread } from './exports-thread.js'
 import { install } from './install.js'
+import { keepLogin } from './trial.js'
 import { servePlugins } from './serve-plugins.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
@@ -90,9 +91,10 @@ async function serve(): Promise<void> {
     capabilities: () => capabilities,
     launch: timed('launch', async (intent) => {
       const spec = launch(intent)
+      const login = intent.trial === undefined ? {} : await keepLogin(intent.trial.settingsFrom.path)
       await trustFolder(spec.cwd)
       if (intent.kind === 'resume') await openFromLastCompaction(NativeId.parse(intent.native), intent.cwd)
-      return { ...spec, args: [...spec.args], env: { ...spec.env } }
+      return { ...spec, args: [...spec.args], env: { ...spec.env, ...login } }
     }),
     fork: timed('fork', (source, options) => fork(NativeId.parse(source), options ?? {})),
     end: timed('end', ({ id }) => end(nativeOf(claudeCodeHarness, SessionId.parse(id)).id)),
