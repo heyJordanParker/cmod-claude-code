@@ -1,7 +1,7 @@
 import { SHARE_ENV } from 'node:worker_threads'
 import type { Catalog, CatalogAsk, CatalogAnswered, Watched } from './catalog.js'
 
-export type CatalogThread = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((event: MessageEvent<CatalogAnswered>) => void) | null; onerror: ((event: ErrorEvent) => void) | null }
+export type CatalogThread = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((event: MessageEvent<CatalogAnswered>) => void) | null; onerror: ((event: ErrorEvent) => void) | null; addEventListener(type: 'open', listener: () => void): void }
 
 export type CatalogReader = {
   person(): Promise<Catalog>
@@ -18,6 +18,7 @@ export function catalogReader(report: (error: unknown) => void, { start = startT
   const queue: Waiting[] = []
   const held = new Set<string>()
   let thread: CatalogThread | undefined
+  let isOpen: Promise<void> = Promise.resolve()
   let isReading = false
 
   const next = () => {
@@ -30,19 +31,30 @@ export function catalogReader(report: (error: unknown) => void, { start = startT
       next()
       return
     }
-    const reading = (thread ??= start())
+    if (thread === undefined) {
+      const started = (thread = start())
+      isOpen = new Promise((resolve) => started.addEventListener('open', resolve))
+    }
+    const reading = thread
     isReading = true
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let isDone = false
     const done = () => {
+      isDone = true
       clearTimeout(deadline)
       isReading = false
       next()
     }
-    const deadline = setTimeout(() => {
+    const giveUp = () => {
       held.add(waiting.key)
       thread = undefined
       refuse()
       done()
-    }, deadlineMs)
+    }
+    // A full Mac starts a thread late, and only a file that does not open holds one.
+    void isOpen.then(() => {
+      if (!isDone) deadline = setTimeout(giveUp, deadlineMs)
+    })
     reading.onmessage = ({ data: { value, error, reports } }) => {
       if (thread !== reading) {
         held.delete(waiting.key)
