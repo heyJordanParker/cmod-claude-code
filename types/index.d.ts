@@ -114,12 +114,36 @@ export type PoolView = { readonly reading: Reading | null; readonly problem: Pro
 
 export type PanelPage = 'dashboard' | 'sign-in'
 
+export type Machine = {
+  readonly id: string
+  readonly name: string
+  readonly os: string
+  readonly arch: string
+  readonly isReached: boolean
+  readonly seenAt: string
+  readonly isHere: boolean
+}
+
+export type Candidate = { readonly target: string; readonly os: string; readonly isOnline: boolean }
+
+export type Adding = { readonly target: string; readonly error?: string }
+
 declare module 'claude-code' {
   interface AgentSettings {
     readonly icon?: string
   }
 
   interface CmodInterfaces {
+    'anyhost/Machines': {
+      methods: {
+        machines(): readonly Machine[]
+        candidates(): readonly Candidate[]
+        adding(): readonly Adding[]
+        add(target: string): void
+        remove(machine: string): void
+      }
+      events: { Change: { readonly part: 'machines' | 'adding' } }
+    }
     'oneclaude/Pool': {
       methods: {
         status(): PoolView
