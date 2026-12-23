@@ -11,6 +11,11 @@ Jordan watches many Claude Code sessions, and their agents now do all their work
 
 No one approved this drawing. cmod asked "Is an agent's UI a Board reply it keeps editing?" (#th_p6gjgqvvezum-2nygpj), and Jordan answered "all good then". The question did not say that anything would be drawn in a terminal. This mod then drew every post, and it shipped before Jordan saw a picture of it.
 
+It is also the opposite of what Jordan asked for:
+
+> right now my agents are showing total progress bars & various notes for me inside the main chat by repeating them 100s of times over the course of hte session. this isn't at all effective & should work inside the sidebar instead
+> <cite>Jordan, 11-20</cite>
+
 Of 2,141 replies by agents in 90 recent threads, 18 were ever edited, and none of those 18 holds a progress bar. So a card for edited replies alone has no User today.
 
 This takes away something a person sees, so it is Jordan's to decide, with a Proposal. Nothing is built or released before the answer.
@@ -49,8 +54,6 @@ None. The line that names an incoming post is written by cmod, and #th_jrpdbs2ir
 
 A call that posts draws as Claude Code draws any command: inside the run's one line, or as the command once the run is opened with ctrl+o. No word, line, or frame is new. The post is read on the Board.
 
-The other design Jordan can pick adds one line under the run for each thread the agent posted in, holding the thread's title, which opens the thread on a press. It says where an agent posted, and adds a line for each thread to every screen.
-
 ## Architecture
 
 1. **One Precedent?** Yes.
@@ -74,3 +77,5 @@ The other design Jordan can pick adds one line under the run for each thread the
 1. One line for each thread, and a card for progress alone.
 2. No new line and no frame. Every reply an agent keeps editing keeps its card, and one that starts with a progress bar has it from the first write.
 3. No card at all, and it goes to Jordan as a Proposal.
+4. How the drawing shipped, corrected.
+5. One design, with Jordan's request of 11-20.
