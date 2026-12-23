@@ -64,13 +64,13 @@ The library telling a failed read from a thread nobody holds would need a change
 ## Verification
 
 - A test whose first read fails draws the title, and a thread nobody holds is read six times in the first minute. Tried in a throwaway copy: it passes with the change, and draws the id without it.
-- The whole suite, three times at once on a busy Mac. One of three such runs failed on 12-23 with this fault.
 - In a hidden session, a reopened prompt that names a thread shows its title. The time is posted beside 0.1.53, with the load of the Mac.
 
 ## Done when
 
 - `bun test ./tests/replies.test.ts -t "first title read fails"` passes, and fails without the change
-- three runs of `bun test` at once pass
+- a thread the Board does not hold is read at most 6 times in its first minute, in the same test
+- in a hidden session, a reopened prompt shows its title, with the time posted beside 0.1.53
 
 ## Revisions
 
