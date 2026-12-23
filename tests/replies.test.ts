@@ -928,7 +928,11 @@ test('a chip cmod could not name asks again a minute later', async () => {
   const threads: Record<string, string> = {}
   const tested = testMod(cmodClaudeCode, { providers: [boardOf(threads)] })
   const minutes: (() => unknown)[] = []
-  tested.fakes.clock.after = (ms, run) => (ms === 60_000 ? minutes.push(run) : setTimeout(run, ms), { cancel: () => undefined })
+  tested.fakes.clock.after = (ms, run) => {
+    if (ms === 60_000) return minutes.push(run), { cancel: () => undefined }
+    const timer = setTimeout(run, ms)
+    return { cancel: () => clearTimeout(timer) }
+  }
   const reply = { text: 'See #th_u433li6gtpsc.' }
   await tested.lines(Reply, reply as never)
   await tested.settle()
