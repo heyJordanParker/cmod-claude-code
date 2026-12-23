@@ -19,7 +19,7 @@ No line changes. Every command stays as it is.
 
 ### Precedent
 
-`Precedent.md` copies Docker's runtimes for the adapter. This adds what runc has no part in:
+`Precedent.md` copies Docker's runtimes for the adapter. This adds:
 
 ```diff
 + - Deviation: the adapter also installs, links, and configures plugins, which runc does not <- Claude Code keeps its own plugins, and only its adapter may know how.
@@ -74,7 +74,7 @@ None.
 1. **One Precedent?** Yes, Docker's runtimes, with the deviation above.
 2. **Does it still hold?** Yes. cmod asks, and only the adapter touches Claude Code.
 3. **Which facts, each stored once?** What each mod changed, so it can be put back. Everything else is read from Claude Code.
-4. **Does today's Architecture support it?** Yes. cmod's store already holds that fact, in the files below.
+4. **Does today's Architecture support it?** Yes. The files below already hold that fact.
 5. **One simple call per action?** Yes, the 15 typed methods.
 
 ### One record of each change
@@ -99,11 +99,11 @@ Until step 3, each program can undo what the other changed:
 - **`changePlugin`** answers the plugin from a new list. `update` takes away the hold on one release first.
 - **`configurePlugin`** takes a `null` out of `settings.json`, and refuses it for a secret, as `cmod options unset` does.
 - **`linkRules`** starts no process. cmod names every mod it has set up and itself, on or off, and gives a folder only for one a session loads from it. This mod finds the copy that runs in Claude Code's files, picking as `cmod setup` does. Those files also say where it is on, and so where its link goes, as today: for every project, for this one, or nowhere, with an exclusion where a project turned it off. A mod not named loses its link.
-- **`types`** loads Claude Code once in a temporary folder with the mod's manifest, and answers the files it writes there. A trial wrote all four in 1.6 s.
+- **`types`** loads Claude Code once in a temporary folder with the mod's manifest, and answers the files it writes there. That took 1.6 s.
 - **`pluginFiles`** answers `plugin.json` with the version of `package.json`, the declared options, and the dependency on `cmod-claude-code`, or on `cmod` for this mod itself. For a release it adds the bundled hooks module and `hooks.json`.
 - **`releaseFiles`** answers the `marketplace.json` that lists the finished release and the plugins it depends on.
 - **`autoUpdate`** changes nothing where the person turned updates off.
-- **A linked checkout's marketplace** also lists `cmod-claude-code` once a checkout in it depends on it.
+- **A linked checkout's marketplace** also lists `cmod-claude-code` when a checkout needs it.
 
 ### Every command, and what answers it after step 3
 
@@ -152,7 +152,7 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 
 ## Verification
 
-- `bun cli/tests/same-files.ts ~/Developer/cmod` passes for install, link, configure, hotkeys, rules, and remove. Times and the home's path are left out.
+- `bun cli/tests/same-files.ts ~/Developer/cmod` passes for install, link, configure, hotkeys, rules, and remove. Times and paths of the home are left out.
 - A setting changed by `cmod settings update` goes back through `changeSettings` with no changes. The other way round, `cmod teardown` does it. A value the person changed since stays.
 - Each of the two unlinks a checkout the other linked.
 - The real `claude` runs the above once, in a temporary home.
@@ -163,7 +163,7 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 - `changed('plugins')` is called when each of the four watched files changes.
 - A checkout in `CLAUDE_CODE_PLUGIN_DIRS` is linked once the program started.
 - A release holds the main thread under 50 ms.
-- `cmod check` passes, with the suite under 90 s.
+- `cmod check` passes, the suite under 90 s.
 
 ## Done when
 
@@ -175,4 +175,4 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 
 - 1: the first.
 - 2, 3: the cost after step 3, cmod's new types, a check for later fixes of cmod, the table of commands, and one owner of the record files.
-- 4: the last form of `linkRules`, and who keeps the list of plugins.
+- 4, 5: the last `linkRules`, and who keeps the list of plugins.
