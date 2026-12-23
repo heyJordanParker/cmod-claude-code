@@ -1,16 +1,18 @@
+import { applyEdits, modify } from 'jsonc-parser'
+import { cmodTypes } from './cmod-types.js'
 import { existsSync, readlinkSync } from 'node:fs'
-import { mkdtemp, readdir, rm, rmdir } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile, rm, rmdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
-import { isObject, withMetadataEntry, type JsonValue, type Metadata } from '@cmodjs/core/records.js'
+import { isObject, readCmodVersion, storeFolder, withMetadataEntry, type JsonValue, type Metadata } from '@cmodjs/core/records.js'
 import { ifMissing } from '@cmodjs/core/utils/paths.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
 import { cmodVersion } from './export.js'
-import { home, readJson, readText, tilde, writeAtomically } from './files.js'
+import { home, listFiles, readJson, readText, tilde, writeAtomically } from './files.js'
 import { readPlugin, type Plugin } from './plugin.js'
 import { capture, run, runAttached, spawn, type Captured } from './process.js'
-import { linkedEntries, linkedMarketplaceFile, linkedPlugins, pluginFolders, removePluginFolder, type LinkedEntry } from './settings.js'
-import { changeLinks, storePath } from './store.js'
+import { configRoot, indentation, linkedEntries, linkedMarketplaceFile, linkedPlugins, pluginFolders, removePluginFolder, type LinkedEntry } from './settings.js'
+import { changeLinks, storePath, type LinksChange } from './store.js'
 
 export type InstalledPlugin = { id: string; name: string; version: string; scope: string; projectPath?: string; enabled: boolean; isLinked: boolean; installPath: string; errors: string[]; unsatisfied: string[] }
 
@@ -28,7 +30,17 @@ export const cmodPluginEntry = {
   source: { source: 'url', url: 'https://github.com/heyJordanParker/cmod.git', ref: 'release' },
 }
 
-const claudeApiMs = 60_000
+export const adapterPluginEntry = {
+  name: 'cmod-claude-code',
+  description: "cmod's Claude Code adapter and UI",
+  source: { source: 'url', url: 'https://github.com/heyJordanParker/cmod-claude-code.git', ref: 'release' },
+}
+
+const claudeApiMs = 600_000
+
+const unfinished = /couldn't finish within the time or memory limit/
+
+const validateTries = 10
 
 let startedBy: string | undefined
 
@@ -56,12 +68,25 @@ function readlinkOf(path: string): string | undefined {
   }
 }
 
-export async function listPlugins(): Promise<InstalledPlugin[]> {
-  return (await readPluginList()).installed
+export async function listPlugins(folder?: string): Promise<InstalledPlugin[]> {
+  return (await readPluginList(folder)).installed
 }
 
-export async function readPluginList(): Promise<{ installed: InstalledPlugin[]; builtIn: BuiltInPlugin[] }> {
-  const entries = parse(await run([claudeCode(), 'plugin', 'list', '--json']), 'claude plugin list --json')
+export async function installedCopyFromFiles(name: string): Promise<string | undefined> {
+  const checkout = (await linkedPlugins()).find((plugin) => nameOf(plugin.id) === name)
+  if (checkout !== undefined) return checkout.folder
+  const installed = await readJson(join(configRoot(), 'plugins', 'installed_plugins.json'))
+  const settings = await readJson(join(configRoot(), 'settings.json'))
+  const plugins = isObject(installed) && isObject(installed['plugins']) ? installed['plugins'] : {}
+  const enabled = isObject(settings) && isObject(settings['enabledPlugins']) ? settings['enabledPlugins'] : {}
+  const copies = Object.entries(plugins)
+    .filter(([id]) => nameOf(id) === name)
+    .flatMap(([id, entries]) => (Array.isArray(entries) ? entries.filter(isObject).flatMap((entry) => (typeof entry['installPath'] === 'string' ? [{ id, installPath: entry['installPath'] }] : [])) : []))
+  return (copies.find((copy) => enabled[copy.id] === true) ?? copies[0])?.installPath
+}
+
+export async function readPluginList(folder?: string): Promise<{ installed: InstalledPlugin[]; builtIn: BuiltInPlugin[] }> {
+  const entries = parse(await run([claudeCode(), 'plugin', 'list', '--json'], folder === undefined ? {} : { cwd: folder }), 'claude plugin list --json')
   if (!Array.isArray(entries)) throw new Error('claude plugin list --json printed no list. Update Claude Code to 2.1.289 or later.')
   const linked = new Map((await linkedPlugins()).map((plugin) => [plugin.id, plugin.folder]))
   const isBuiltIn = (entry: Record<string, unknown>) => typeof entry['installPath'] !== 'string' && !linked.has(String(entry['id']))
@@ -84,7 +109,7 @@ export async function readPluginList(): Promise<{ installed: InstalledPlugin[]; 
   return { installed, builtIn }
 }
 
-function nameOf(id: string): string {
+export function nameOf(id: string): string {
   return id.slice(0, id.lastIndexOf('@'))
 }
 
@@ -103,55 +128,130 @@ export async function addMarketplace(source: string): Promise<void> {
   await excludeFromGit(source, ['.claude/settings.local.json'], true)
 }
 
-export async function linkPlugin(plugin: Plugin): Promise<string> {
+export async function dependencyNames(folder: string): Promise<string[]> {
+  const manifest = await readJson(join(folder, '.claude-plugin', 'plugin.json'))
+  const dependencies: unknown[] = isObject(manifest) && Array.isArray(manifest['dependencies']) ? manifest['dependencies'] : []
+  return dependencies.flatMap((each) => (typeof each === 'string' ? [each] : isObject(each) && typeof each['name'] === 'string' ? [each['name']] : []))
+}
+
+async function linkedDependents(plugin: Plugin): Promise<Plugin[]> {
   const parent = dirname(plugin.root)
-  const file = linkedMarketplaceFile(parent)
+  const found: Plugin[] = []
+  for (const entry of await linkedEntries(parent)) {
+    const folder = resolve(parent, entry.source)
+    if (entry.name !== plugin.name && (await dependencyNames(folder)).includes(plugin.name)) found.push(await readPlugin(folder))
+  }
+  return found
+}
+
+async function hasPublishedRelease(plugin: Plugin, linkedId: string): Promise<boolean> {
+  if ((await listPlugins()).some((each) => each.name === plugin.name && each.id !== linkedId)) return true
+  const repository = githubOf(plugin.repository)
+  return repository !== undefined && (await capture(['git', 'ls-remote', '--exit-code', `https://github.com/${repository}.git`, 'refs/heads/release'])).exitCode === 0
+}
+
+export async function linkPlugin(plugin: Plugin): Promise<{ readonly id: string; readonly isEverywhere: boolean }> {
   return changeLinks(async (links) => {
-    const owned = Object.keys(links.marketplaces).find((name) => links.marketplaces[name] === parent)
-    if (owned === undefined && existsSync(file)) throw new Error(`${tilde(file)} is a marketplace cmod did not write, so cmod cannot list ${plugin.name} beside it. Move ${tilde(plugin.root)} into a folder with no .claude-plugin/marketplace.json, then run cmod link again.`)
-    const marketplaces = await listMarketplaces()
-    const name = owned ?? freeName(`${basename(parent).replace(/[^\w.-]+/g, '-')}-linked`, [...Object.keys(links.marketplaces), ...marketplaces.map((marketplace) => marketplace.name)])
-    const entry = { name: plugin.name, source: `./${basename(plugin.root)}`, description: plugin.description ?? plugin.name }
-    await writeLinkedMarketplace(parent, name, [...(await linkedEntries(parent)).filter((each) => each.name !== plugin.name), entry])
-    links.marketplaces[name] = parent
-    if (owned === undefined) await excludeFromGit(parent, ['.claude-plugin/marketplace.json'], true)
-    if (marketplaces.some((marketplace) => marketplace.name === name)) await run([claudeCode(), 'plugin', 'marketplace', 'update', name])
-    else await addMarketplace(parent)
-    const id = `${plugin.name}@${name}`
-    await changePlugin('install', id)
-    const published = (await listPlugins()).filter((each) => each.name === plugin.name && each.id !== id && each.enabled)
-    for (const each of published) await changePlugin('disable', each.id)
-    links.turnedOff[plugin.name] = [...new Set([...(links.turnedOff[plugin.name] ?? []), ...published.map((each) => each.id)])]
-    return id
+    const marketplace = Object.keys(links.marketplaces).find((name) => links.marketplaces[name] === dirname(plugin.root))
+    const dependents = await linkedDependents(plugin)
+    const everywhere = new Set(dependents.length === 0 ? [] : (await listPlugins()).filter((each) => each.scope !== 'local').map((each) => each.id))
+    for (const dependent of dependents) {
+      const id = `${dependent.name}@${marketplace}`
+      if (everywhere.has(id) && !(await hasPublishedRelease(dependent, id))) throw new Error(`${dependent.name} depends on ${plugin.name} and every Claude Code session loads it from ${tilde(dependent.root)}, and ${dependent.name} publishes no release for them to run instead. Linking ${plugin.name} would leave them without ${plugin.name} for ${dependent.name}. Publish ${dependent.name}, or run cmod unlink ${tilde(dependent.root)}.`)
+    }
+    const linked = await linkIn(links, plugin)
+    for (const dependent of dependents) await linkIn(links, dependent)
+    return linked
   })
 }
 
-export async function unlinkPlugin(plugin: Plugin): Promise<boolean> {
+async function linkIn(links: LinksChange, plugin: Plugin): Promise<{ readonly id: string; readonly isEverywhere: boolean }> {
   const parent = dirname(plugin.root)
+  const file = linkedMarketplaceFile(parent)
+  const owned = Object.keys(links.marketplaces).find((name) => links.marketplaces[name] === parent)
+  if (owned === undefined && existsSync(file)) throw new Error(`${tilde(file)} is a marketplace cmod did not write, so cmod cannot list ${plugin.name} beside it. Move ${tilde(plugin.root)} into a folder with no .claude-plugin/marketplace.json, then run cmod link again.`)
+  const marketplaces = await listMarketplaces()
+  const name = owned ?? freeName(`${basename(parent).replace(/[^\w.-]+/g, '-')}-linked`, [...Object.keys(links.marketplaces), ...marketplaces.map((marketplace) => marketplace.name)])
+  const entry = { name: plugin.name, source: `./${basename(plugin.root)}`, description: plugin.description ?? plugin.name }
+  await writeLinkedMarketplace(parent, name, [...(await linkedEntries(parent)).filter((each) => each.name !== plugin.name), entry])
+  links.marketplaces[name] = parent
+  if (owned === undefined) await excludeFromGit(parent, ['.claude-plugin/marketplace.json'], true)
+  if (marketplaces.some((marketplace) => marketplace.name === name)) await run([claudeCode(), 'plugin', 'marketplace', 'update', name])
+  else await addMarketplace(parent)
+  const id = `${plugin.name}@${name}`
+  const everywhere = (await listPlugins(plugin.root)).filter((each) => each.id === id && each.scope !== 'local')
+  await changePlugin('install', id, { folder: plugin.root })
+  if (everywhere.length > 0) {
+    await changePlugin('uninstall', id, 'user')
+    for (const turnedOff of links.turnedOff[plugin.name] ?? []) await changePlugin('enable', turnedOff)
+  }
+  const copiesOf = async () => (await listPlugins(plugin.root)).filter((each) => each.name === plugin.name && each.id !== id)
+  let copies = await copiesOf()
+  if (copies.length === 0 && (await installPublishedRelease(plugin))) copies = await copiesOf()
+  const hasRelease = copies.length > 0
+  if (!hasRelease && everywhere.length === 0) await changePlugin('install', id, 'user')
+  const published = copies.filter((each) => each.enabled)
+  for (const each of published) await changePlugin('disable', each.id, { folder: plugin.root })
+  links.turnedOff[plugin.name] = [...new Set([...(links.turnedOff[plugin.name] ?? []), ...published.map((each) => each.id)])]
+  const linkedNames = new Set((await linkedEntries(parent)).map((entry) => entry.name))
+  for (const provider of (await dependencyNames(plugin.root)).filter((each) => linkedNames.has(each))) await changePlugin('install', `${provider}@${name}`, { folder: plugin.root })
+  return { id, isEverywhere: !hasRelease }
+}
+
+async function installPublishedRelease(plugin: Plugin): Promise<boolean> {
+  const repository = githubOf(plugin.repository)
+  if (repository === undefined || (await capture(['git', 'ls-remote', '--exit-code', `https://github.com/${repository}.git`, 'refs/heads/release'])).exitCode !== 0) return false
+  await addMarketplace(repository)
+  const marketplace = (await listMarketplaces()).find((each) => each.repo === repository)
+  if (marketplace === undefined) throw new Error(`Claude Code added ${repository} but claude plugin marketplace list does not show it.`)
+  await changePlugin('install', `${plugin.name}@${marketplace.name}`)
+  return true
+}
+
+export async function unlinkPlugin(plugin: Plugin): Promise<boolean> {
   return changeLinks(async (links) => {
-    const name = Object.keys(links.marketplaces).find((each) => links.marketplaces[each] === parent)
-    const entries = name === undefined ? [] : await linkedEntries(parent)
-    const kept = entries.filter((entry) => join(parent, entry.source) !== plugin.root)
-    if (name === undefined || kept.length === entries.length) return false
-    await changePlugin('uninstall', `${plugin.name}@${name}`)
-    if (kept.length > 0) {
-      await writeLinkedMarketplace(parent, name, kept)
-      await run([claudeCode(), 'plugin', 'marketplace', 'update', name])
-    } else {
-      const dependency = `${cmodPluginEntry.name}@${name}`
-      if ((await listPlugins()).some((each) => each.id === dependency)) await changePlugin('uninstall', dependency)
-      await run([claudeCode(), 'plugin', 'marketplace', 'remove', name], { cwd: parent })
-      const file = linkedMarketplaceFile(parent)
-      await rm(file, { force: true })
-      if ((await readdir(dirname(file))).length === 0) await rmdir(dirname(file))
-      await excludeFromGit(parent, ['.claude-plugin/marketplace.json', '.claude/settings.local.json'], false)
-      delete links.marketplaces[name]
-    }
-    const installed = new Set((await listPlugins()).map((each) => each.id))
-    for (const id of links.turnedOff[plugin.name] ?? []) if (installed.has(id)) await changePlugin('enable', id)
-    delete links.turnedOff[plugin.name]
-    return true
+    let isUnlinked = false
+    for (const dependent of await linkedDependents(plugin)) isUnlinked = (await unlinkIn(links, dependent)) || isUnlinked
+    return (await unlinkIn(links, plugin)) || isUnlinked
   })
+}
+
+async function unlinkIn(links: LinksChange, plugin: Plugin): Promise<boolean> {
+  const parent = dirname(plugin.root)
+  const name = Object.keys(links.marketplaces).find((each) => links.marketplaces[each] === parent)
+  const entries = name === undefined ? [] : await linkedEntries(parent)
+  const kept = entries.filter((entry) => join(parent, entry.source) !== plugin.root)
+  if (name === undefined || kept.length === entries.length) return false
+  const linkedId = `${plugin.name}@${name}`
+  for (const provider of (await dependencyNames(plugin.root)).filter((each) => entries.some((entry) => entry.name === each))) {
+    const id = `${provider}@${name}`
+    if ((await listPlugins(plugin.root)).some((each) => each.id === id && each.scope === 'local' && loadsIn(each, plugin.root))) await changePlugin('uninstall', id, { folder: plugin.root })
+  }
+  const isEverywhere = (await listPlugins(plugin.root)).some((each) => each.id === linkedId && each.scope !== 'local')
+  await changePlugin('uninstall', linkedId, isEverywhere ? 'user' : { folder: plugin.root })
+  if (kept.length > 0) {
+    await writeLinkedMarketplace(parent, name, kept)
+    await run([claudeCode(), 'plugin', 'marketplace', 'update', name])
+  } else {
+    await uninstallPublished(name)
+    await run([claudeCode(), 'plugin', 'marketplace', 'remove', name], { cwd: parent })
+    const file = linkedMarketplaceFile(parent)
+    await rm(file, { force: true })
+    if ((await readdir(dirname(file))).length === 0) await rmdir(dirname(file))
+    await excludeFromGit(parent, ['.claude-plugin/marketplace.json', '.claude/settings.local.json'], false)
+    delete links.marketplaces[name]
+  }
+  const turnedOff = links.turnedOff[plugin.name] ?? []
+  await dropLocalOverrides(plugin.root, turnedOff)
+  for (const each of await listPlugins(plugin.root)) if (turnedOff.includes(each.id) && !each.enabled) await changePlugin('enable', each.id)
+  delete links.turnedOff[plugin.name]
+  return true
+}
+
+async function uninstallPublished(marketplace: string): Promise<void> {
+  const published = [adapterPluginEntry, cmodPluginEntry].map((entry) => `${entry.name}@${marketplace}`)
+  const installed = new Set((await listPlugins()).map((each) => each.id))
+  for (const id of published) if (installed.has(id)) await changePlugin('uninstall', id)
 }
 
 export const releasesMarketplace = 'cmod-releases'
@@ -160,13 +260,13 @@ type ReleaseEntry = { readonly name: string; readonly description: string; reado
 
 export async function installRelease(mod: string, version: string): Promise<string> {
   const id = `${mod}@${releasesMarketplace}`
-  const { url, description } = await releaseOf(mod)
+  const { url, description, needsAdapter } = await releaseOf(mod)
   const tag = `${mod}--v${version}`
   await requireTag(url, mod, tag)
   const folder = storePath('releases')
   return changeLinks(async (links) => {
     const entries = (await releaseEntries(folder)).filter((entry) => entry.name !== mod)
-    await writeReleases(folder, [...entries, { name: mod, description, source: { source: 'url', url, ref: tag } }])
+    await writeReleases(folder, [...entries, { name: mod, description, source: { source: 'url', url, ref: tag } }], needsAdapter)
     const isPinned = (await listPlugins()).some((each) => each.id === id)
     if ((await listMarketplaces()).some((marketplace) => marketplace.name === releasesMarketplace)) await run([claudeCode(), 'plugin', 'marketplace', 'update', releasesMarketplace])
     else await addMarketplace(folder)
@@ -187,8 +287,7 @@ export async function removeRelease(mod: string): Promise<void> {
       await writeReleases(folder, kept)
       await run([claudeCode(), 'plugin', 'marketplace', 'update', releasesMarketplace])
     } else {
-      const dependency = `${cmodPluginEntry.name}@${releasesMarketplace}`
-      if ((await listPlugins()).some((each) => each.id === dependency)) await changePlugin('uninstall', dependency)
+      await uninstallPublished(releasesMarketplace)
       await run([claudeCode(), 'plugin', 'marketplace', 'remove', releasesMarketplace], { cwd: folder })
       await rm(folder, { recursive: true, force: true })
     }
@@ -198,16 +297,23 @@ export async function removeRelease(mod: string): Promise<void> {
   })
 }
 
-async function releaseOf(mod: string): Promise<{ url: string; description: string }> {
+const githubPattern = /^(?:github:|(?:git\+)?https?:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/
+
+export function githubOf(text: string | undefined): string | undefined {
+  const match = text === undefined ? null : githubPattern.exec(text)
+  return match === null ? undefined : `${match[1]}/${match[2]}`
+}
+
+async function releaseOf(mod: string): Promise<{ url: string; description: string; needsAdapter: boolean }> {
   const copies = (await listPlugins()).filter((each) => each.name === mod)
   const copy = copies.find((each) => each.id !== `${mod}@${releasesMarketplace}`) ?? copies[0]
   if (copy === undefined) throw new Error(`Claude Code holds no plugin named ${mod}, so cmod cannot tell where its releases live. Install it first, then run cmod install ${mod}@<version>.`)
   const manifest = await readJson(join(copy.installPath, '.claude-plugin', 'plugin.json'))
   const repository = isObject(manifest) ? manifest['repository'] : undefined
   const text = isObject(repository) ? repository['url'] : repository
-  const match = typeof text === 'string' ? /^(?:github:|(?:git\+)?https?:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(text) : null
+  const match = typeof text === 'string' ? githubPattern.exec(text) : null
   if (match === null) throw new Error(`${mod} names no GitHub repository in its .claude-plugin/plugin.json, so cmod cannot find its release tags. Add "repository": "https://github.com/<owner>/<repo>" to it, publish, then run cmod install ${mod}@<version> again.`)
-  return { url: `https://github.com/${match[1]}/${match[2]}.git`, description: isObject(manifest) && typeof manifest['description'] === 'string' ? manifest['description'] : mod }
+  return { url: `https://github.com/${match[1]}/${match[2]}.git`, description: isObject(manifest) && typeof manifest['description'] === 'string' ? manifest['description'] : mod, needsAdapter: (await dependencyNames(copy.installPath)).includes(adapterPluginEntry.name) }
 }
 
 async function requireTag(url: string, mod: string, tag: string): Promise<void> {
@@ -223,14 +329,21 @@ async function tagsOf(url: string, pattern: string): Promise<string[]> {
   return [...new Set(listed.stdout.split('\n').flatMap((line) => (line.includes('refs/tags/') ? [line.slice(line.indexOf('refs/tags/') + 'refs/tags/'.length).replace(/\^\{\}$/, '')] : [])))]
 }
 
-async function releaseEntries(folder: string): Promise<ReleaseEntry[]> {
+async function listedReleases(folder: string): Promise<ReleaseEntry[]> {
   const manifest = await readJson(linkedMarketplaceFile(folder))
   const plugins: unknown[] = isObject(manifest) && Array.isArray(manifest['plugins']) ? manifest['plugins'] : []
   return plugins.filter((plugin): plugin is ReleaseEntry => isObject(plugin) && typeof plugin['name'] === 'string' && plugin['name'] !== cmodPluginEntry.name)
 }
 
-async function writeReleases(folder: string, entries: readonly ReleaseEntry[]): Promise<void> {
-  await writeAtomically(linkedMarketplaceFile(folder), `${JSON.stringify({ name: releasesMarketplace, owner: { name: 'cmod install' }, plugins: [...entries, cmodPluginEntry] }, null, 2)}\n`)
+const isAdapterEntry = (entry: ReleaseEntry) => entry.name === adapterPluginEntry.name && entry.source.ref === adapterPluginEntry.source.ref
+
+async function releaseEntries(folder: string): Promise<ReleaseEntry[]> {
+  return (await listedReleases(folder)).filter((entry) => !isAdapterEntry(entry))
+}
+
+async function writeReleases(folder: string, entries: readonly ReleaseEntry[], needsAdapter = false): Promise<void> {
+  const listsAdapter = (needsAdapter || (await listedReleases(folder)).some(isAdapterEntry)) && !entries.some((entry) => entry.name === adapterPluginEntry.name)
+  await writeAtomically(linkedMarketplaceFile(folder), `${JSON.stringify({ name: releasesMarketplace, owner: { name: 'cmod install' }, plugins: [...entries, cmodPluginEntry, ...(listsAdapter ? [adapterPluginEntry] : [])] }, null, 2)}\n`)
 }
 
 export async function relinkPluginFolders(): Promise<void> {
@@ -251,7 +364,9 @@ function freeName(wanted: string, taken: readonly string[]): string {
 }
 
 async function writeLinkedMarketplace(folder: string, name: string, checkouts: readonly LinkedEntry[]): Promise<void> {
-  const plugins = checkouts.some((checkout) => checkout.name === cmodPluginEntry.name) ? checkouts : [...checkouts, cmodPluginEntry]
+  const needed = (await Promise.all(checkouts.map((checkout) => dependencyNames(resolve(folder, checkout.source))))).flat()
+  const published = [cmodPluginEntry, ...(needed.includes(adapterPluginEntry.name) ? [adapterPluginEntry] : [])]
+  const plugins = [...checkouts, ...published.filter((entry) => !checkouts.some((checkout) => checkout.name === entry.name))]
   await writeAtomically(linkedMarketplaceFile(folder), `${JSON.stringify({ name, owner: { name: 'cmod link' }, plugins }, null, 2)}\n`)
 }
 
@@ -269,29 +384,37 @@ async function excludeFromGit(folder: string, files: readonly string[], isExclud
   if (!isExcluded && gone.some((line) => lines.includes(line))) await writeAtomically(path, lines.filter((each) => !gone.includes(each)).join('\n'))
 }
 
-export async function addClaudeApi(plugin: Plugin): Promise<void> {
-  const folder = join(plugin.root, '.claude-plugin', 'types')
-  const types = join(folder, 'tsconfig.json')
-  if (existsSync(types) && (await readdir(folder, { recursive: true })).every((entry) => existsSync(join(folder, entry)))) return
-  await rm(folder, { recursive: true, force: true })
+// The API types Claude Code writes for a mod, from a copy that holds only its
+// manifest and types, so the checkout stays as it is.
+export async function claudeApi(plugin: Plugin): Promise<{ readonly path: string; readonly text: string }[]> {
   const scratch = await mkdtemp(join(tmpdir(), 'cmod-claude-'))
   try {
     const cmodPlugin = join(scratch, 'cmod')
-    await writeAtomically(join(cmodPlugin, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'cmod', version: cmodVersion })}\n`)
-    const pluginDirs = plugin.name === 'cmod' ? [plugin.root] : [cmodPlugin, plugin.root]
+    const version = (await readCmodVersion({ list: (folder) => readdir(folder).catch(ifMissing([])), exists: async (path) => existsSync(path) }, storeFolder(process.env))) ?? cmodVersion
+    await writeAtomically(join(cmodPlugin, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'cmod', version, types: './types/index.d.ts' })}\n`)
+    await writeAtomically(join(cmodPlugin, 'types', 'index.d.ts'), cmodTypes)
+    const copy = join(scratch, 'mod')
+    const manifest = (await readJson(join(plugin.root, '.claude-plugin', 'plugin.json'))) as Record<string, unknown>
+    const dependencies: unknown[] = Array.isArray(manifest['dependencies']) ? manifest['dependencies'] : []
+    await writeAtomically(join(copy, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ ...manifest, dependencies: dependencies.filter((each) => each === 'cmod' || (isObject(each) && each['name'] === 'cmod')) })}\n`)
+    if (typeof manifest['types'] === 'string') await cp(join(plugin.root, dirname(manifest['types'])), join(copy, dirname(manifest['types'])), { recursive: true })
+    await writeAtomically(join(copy, 'hooks', 'hooks.json'), `${JSON.stringify({ modules: ['./register.js'] })}\n`)
+    await writeAtomically(join(copy, 'hooks', 'register.js'), 'export function register() {}\n')
     const env = { ...process.env, CLAUDE_CONFIG_DIR: join(scratch, 'config'), CLAUDE_CODE_PLUGIN_DIR_WATCH: '1', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', ANTHROPIC_API_KEY: undefined, ANTHROPIC_AUTH_TOKEN: undefined, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
-    const claude = spawn([claudeCode(), ...pluginDirArguments(pluginDirs), '-p', 'ok'], { cwd: plugin.root, env, stdout: 'ignore', stderr: 'ignore' })
+    const claude = spawn([claudeCode(), ...pluginDirArguments(plugin.name === 'cmod' ? [copy] : [cmodPlugin, copy]), '-p', 'ok'], { cwd: copy, env, stdout: 'ignore', stderr: 'ignore' })
     const timeout = setTimeout(() => claude.kill(), claudeApiMs)
     await claude.exited
     clearTimeout(timeout)
+    const types = join(copy, '.claude-plugin', 'types')
+    if (!existsSync(join(types, 'tsconfig.json'))) throw new Error(`Claude Code wrote no API types when it loaded the manifest of ${plugin.name} with claude --plugin-dir. Fix what claude plugin validate ${tilde(plugin.root)} names, then run the command again.`)
+    return await Promise.all((await listFiles(types)).map(async (path) => ({ path, text: await readFile(join(types, path), 'utf8') })))
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
-  if (!existsSync(types)) throw new Error(`Claude Code wrote no .claude-plugin/types/ when cmod loaded ${plugin.name} with claude --plugin-dir. Run cmod link, start claude once, then run cmod check again.`)
 }
 
-export async function changePlugin(action: 'install' | 'uninstall' | 'update' | 'enable' | 'disable', id: string): Promise<void> {
-  const result = await capture([claudeCode(), 'plugin', action, id, '--json'])
+export async function changePlugin(action: 'install' | 'uninstall' | 'update' | 'enable' | 'disable', id: string, where?: { readonly folder: string } | 'user'): Promise<void> {
+  const result = await capture([claudeCode(), 'plugin', action, id, ...(where === undefined ? [] : ['--scope', where === 'user' ? 'user' : 'local']), '--json'], where === undefined || where === 'user' ? {} : { cwd: where.folder })
   const lastLine = result.stdout.trim().split('\n').at(-1) ?? ''
   const outcome = lastLine.startsWith('{') ? parse(lastLine, `claude plugin ${action} --json`) : undefined
   if (result.exitCode !== 0 || !isObject(outcome) || outcome['outcome'] !== 'ok') {
@@ -319,18 +442,29 @@ async function failsOnlyForItsName(manifest: string): Promise<boolean> {
   return findings.length > 0 && findings.every((finding) => isObject(finding) && typeof finding['path'] === 'string' && namePath.test(finding['path']) && typeof finding['message'] === 'string' && anthropicNameWarning.test(finding['message']))
 }
 
+export class ValidatorUnfinished extends Error {}
+
+// Claude Code stops a validate at its own time or memory limit, which a loaded computer reaches, and answers that it did not finish, not that it refuses the mod.
+async function validated(argv: string[]): Promise<Captured> {
+  for (let tried = 1; ; tried += 1) {
+    const result = await capture(argv)
+    if (result.exitCode === 0 || !unfinished.test(result.stdout + result.stderr)) return result
+    if (tried === validateTries) throw new ValidatorUnfinished(`claude plugin validate did not finish in ${tried} tries, because Claude Code stops it at its own time or memory limit, which a loaded computer reaches.`)
+  }
+}
+
 export async function validatePlugin(root: string): Promise<string | undefined> {
   const marketplace = join(root, '.claude-plugin', 'marketplace.json')
   const failures: string[] = []
   for (const manifest of [join(root, '.claude-plugin', 'plugin.json'), ...(existsSync(marketplace) ? [marketplace] : [])]) {
-    const { exitCode, stdout, stderr } = await capture([claudeCode(), 'plugin', 'validate', manifest, '--strict'])
+    const { exitCode, stdout, stderr } = await validated([claudeCode(), 'plugin', 'validate', manifest, '--strict'])
     if (exitCode !== 0 && !(await failsOnlyForItsName(manifest))) failures.push(`claude plugin validate ${manifest} --strict exited ${exitCode}:\n${[stdout.trimEnd(), stderr.trimEnd()].filter((text) => text !== '').join('\n')}`)
   }
   return failures.length === 0 ? undefined : failures.join('\n\n')
 }
 
 export async function loadRefusal(root: string): Promise<string | undefined> {
-  const { exitCode, stdout, stderr } = await capture([claudeCode(), 'plugin', 'validate', root])
+  const { exitCode, stdout, stderr } = await validated([claudeCode(), 'plugin', 'validate', root])
   if (exitCode === 0) return undefined
   const lines = stdout.split('\n')
   const block = lines.slice(lines.findIndex((line) => /^✘ Found \d+ errors?:/.test(line)) + 2)
@@ -396,10 +530,6 @@ export async function backgroundAgents(): Promise<{ readonly id: string; readonl
   return (await listAgents('--all')).flatMap((entry) => (typeof entry['sessionId'] === 'string' ? [{ id: String(entry['id']), sessionId: entry['sessionId'], status: String(entry['status']) }] : []))
 }
 
-export async function activeSessions(): Promise<ReadonlySet<string>> {
-  return new Set((await listAgents()).flatMap((entry) => (typeof entry['sessionId'] === 'string' ? [entry['sessionId']] : [])))
-}
-
 export function pluginDirArguments(pluginDirs: readonly string[]): string[] {
   return pluginDirs.flatMap((dir) => ['--plugin-dir', dir])
 }
@@ -422,4 +552,12 @@ function parse(text: string, command: string): unknown {
   } catch (error) {
     throw new Error(`${command} printed text that is not JSON:\n${text.trim().split('\n').slice(0, 5).join('\n')}`, { cause: error })
   }
+}
+
+async function dropLocalOverrides(folder: string, ids: readonly string[]): Promise<void> {
+  const path = join(folder, '.claude', 'settings.local.json')
+  const text = await readText(path)
+  if (text === undefined) return
+  const edited = ids.reduce((current, id) => applyEdits(current, modify(current, ['enabledPlugins', id], undefined, { formattingOptions: indentation(current) })), text)
+  if (edited !== text) await writeAtomically(path, edited)
 }
