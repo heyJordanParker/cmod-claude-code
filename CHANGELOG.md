@@ -14,6 +14,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Changed
 
 - A read of an exported session needs no index. The last messages of a session of 61 MB take half a second of processor time, where they took 19 s.
+- `@cmodjs/claude-code` builds against `@cmodjs/core` 33.19.0 or newer, whose mods read a part of a file.
 
 ## [0.1.56]
 
