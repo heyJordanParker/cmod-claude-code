@@ -134,7 +134,7 @@ I traced each caller of the three files. Three things have no method:
 ### What it costs
 
 - **A session start links its rules in about 10 ms.** That is today's code in a running program, at a load of 146. The command took 64 ms.
-- **`cmod list`, `setup`, `check`, `watch`, `update`, and a session start get faster.** They read the answer `cmod serve` keeps, where `claude plugin list` took 1.1 s here. Only a command with no `cmod serve` asks this mod.
+- **`cmod list`, `setup`, `check`, and `update` get faster.** They read the answer `cmod serve` keeps, as `watch` and a session start do. `claude plugin list` took 1.1 s here. Only a command with no `cmod serve` asks this mod.
 - **The whole suite stays under 90 s.** A test here calls the method itself and starts no `cmod`.
 
 ### No fix of cmod is lost before step 3
@@ -152,7 +152,7 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 
 ## Verification
 
-- `bun cli/tests/same-files.ts ~/Developer/cmod` passes for install, link, configure, hotkeys, rules, and remove. Times and paths of the home are left out.
+- `bun cli/tests/same-files.ts ~/Developer/cmod` passes for install, link, configure, hotkeys, rules, and remove. Times and home paths are left out.
 - A setting changed by `cmod settings update` goes back through `changeSettings` with no changes. The other way round, `cmod teardown` does it. A value the person changed since stays.
 - Each of the two unlinks a checkout the other linked.
 - The real `claude` runs the above once, in a temporary home.
@@ -175,4 +175,4 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 
 - 1: the first.
 - 2, 3: the cost after step 3, cmod's new types, a check for later fixes of cmod, the table of commands, and one owner of the record files.
-- 4, 5: the last `linkRules`, and who keeps the list of plugins.
+- 4 to 6: the last `linkRules`, and who keeps the list of plugins.
