@@ -13,7 +13,6 @@ In a reply:
 - A person can read the title of any thread, agent, channel, or project a message names.
 - A person can open a thread, a channel, or a project from the message that names it.
 - A person can read a time in their own time zone.
-- A person can read each Board post a session writes where it was written.
 - A person can tell who sent each message a session gets.
 
 Below the prompt:
