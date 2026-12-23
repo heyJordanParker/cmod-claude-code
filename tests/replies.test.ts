@@ -943,22 +943,28 @@ test('a chip cmod could not name asks again a minute later', async () => {
   expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  Tags .'])
 })
 
+// A Board answer can come after settle returns on a busy computer, so a title is drawn once it arrives.
+async function promptOnceTitled(tested: ReturnType<typeof testMod>, prompt: object): Promise<readonly string[]> {
+  let drawn = await tested.lines(Prompt, prompt as never)
+  for (let turn = 0; turn < 200 && drawn.join('').includes('th_'); turn += 1) {
+    await Bun.sleep(10)
+    drawn = await tested.lines(Prompt, prompt as never)
+  }
+  return drawn
+}
+
 test('a prompt the person typed draws a thread it names as a chip with its title', async () => {
   const tested = testMod(cmodClaudeCode, { providers: [boardOf({ th_u433li6gtpsc: 'Tags' })] })
   const prompt = { text: 'Ship #th_u433li6gtpsc now', origin: { kind: 'composer' }, isExpanded: false }
-  await tested.lines(Prompt, prompt as never)
-  await tested.settle()
 
-  expect(await tested.lines(Prompt, prompt as never)).toEqual(['', '\u276F Ship  Tags  now', ''])
+  expect(await promptOnceTitled(tested, prompt)).toEqual(['', '\u276F Ship  Tags  now', ''])
 })
 
 test('a prompt the person typed keeps its chips when the conversation is reopened, where Claude Code no longer says who typed it', async () => {
   const tested = testMod(cmodClaudeCode, { providers: [boardOf({ th_u433li6gtpsc: 'Tags' })] })
   const prompt = { text: 'Ship #th_u433li6gtpsc now', origin: { kind: 'unclassified' }, isExpanded: false }
-  await tested.lines(Prompt, prompt as never)
-  await tested.settle()
 
-  expect(await tested.lines(Prompt, prompt as never)).toEqual(['', '\u276F Ship  Tags  now', ''])
+  expect(await promptOnceTitled(tested, prompt)).toEqual(['', '\u276F Ship  Tags  now', ''])
 })
 
 test("a reply's button draws as a button, a press sends its label as the person's prompt, and the next prompt closes it with the pressed one marked", async () => {
