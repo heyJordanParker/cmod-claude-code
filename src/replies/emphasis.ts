@@ -28,7 +28,7 @@ let buttons: Buttons | undefined
 
 const drawnButtons = new Set<string>()
 
-const tagged = /<(mark|kbd|ins|del|small|icon|button)\b[^>]*>/i
+const tagged = /<(mark|kbd|ins|del|small|progress|icon|button)\b[^>]*>/i
 
 const iconTag = /^<icon\b([^>]*?)\/?>$/i
 
@@ -47,6 +47,8 @@ let commandNames: ReadonlySet<string> = new Set()
 export function setCommands(names: readonly string[]): void {
   commandNames = new Set(names.map((name) => name.replace(/^\//, '')))
 }
+
+const hiddenTag = /^<\/?progress\b[^>]*>$/i
 
 const openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i
 
@@ -162,6 +164,11 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
   const segments: Segment[] = []
   for (let at = 0; at < nodes.length; at += 1) {
     const node = nodes[at] as Node
+    if (node.type === 'html' && hiddenTag.test(node.value ?? '')) {
+      const before = segments.at(-1)
+      if (before !== undefined && before.element === undefined) segments.splice(-1, 1, { ...before, text: before.text.trimEnd() })
+      continue
+    }
     const open = node.type === 'html' ? openTag.exec(node.value ?? '') : null
     if (open !== null) {
       const tag = (open[1] ?? '').toLowerCase() as Tag | 'mark' | 'kbd' | 'button'
@@ -235,6 +242,7 @@ export function asMarkdown(source: string): string {
     .replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, '`$1`')
     .replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, '~~$1~~')
     .replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
+    .replace(/ ?<\/?progress\b[^>]*>/gi, '')
     .replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes: string) => iconNamed(iconName.exec(attributes)?.[1]) ?? tag)
     .replace(/\uE000(\d+)\uE000/g, (_placeholder, index: string) => spans[Number(index)] ?? '')
 }
