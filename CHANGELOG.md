@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.53]
+
+### Fixed
+
+- A session starts lighter. Each start used to read the saved values of every older session, and now it reads only its own. The values of older sessions move to one file for each session, five at each start.
+
 ## [0.1.52]
 
 ### Fixed
