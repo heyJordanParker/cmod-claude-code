@@ -1,4 +1,4 @@
-import { unwatchFile, watchFile } from 'node:fs'
+import { statSync } from 'node:fs'
 import { providers } from '@cmodjs/core/mod.js'
 import { storeInterface } from '@cmodjs/core/runtime/interfaces.js'
 import { relinkPluginFolders } from './cmod/claude.js'
@@ -42,8 +42,20 @@ const lookEveryMs = 2000
 // because cmod's store folder also holds files that change all the time.
 export function watchPlugins(changed: (part: Part) => Promise<void>, report: (error: unknown) => void, everyMs = lookEveryMs): { close(): void } {
   const files: readonly (readonly [string, Part])[] = [[installedPluginsPath(), 'plugins'], [knownMarketplacesPath(), 'links'], [storePath('links.json'), 'links']]
-  for (const [path, part] of files) watchFile(path, { interval: everyMs, persistent: false }, (now, before) => {
-    if (now.mtimeMs !== before.mtimeMs || now.size !== before.size) void changed(part).catch(report)
-  })
-  return { close: () => files.forEach(([path]) => unwatchFile(path)) }
+  const stamps = files.map(([path]) => stampOf(path))
+  const looking = setInterval(() => {
+    for (const [index, [path, part]] of files.entries()) {
+      const stamp = stampOf(path)
+      if (stamp === stamps[index]) continue
+      stamps[index] = stamp
+      void changed(part).catch(report)
+    }
+  }, everyMs)
+  looking.unref()
+  return { close: () => clearInterval(looking) }
+}
+
+function stampOf(path: string): string {
+  const found = statSync(path, { throwIfNoEntry: false })
+  return found === undefined ? '' : `${found.mtimeMs} ${found.size} ${found.ino}`
 }
