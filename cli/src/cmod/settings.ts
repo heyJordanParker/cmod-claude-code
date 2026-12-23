@@ -72,23 +72,40 @@ const keptState = ['oauthAccount', 'customApiKeyResponses']
 
 export type KeptSettings = { readonly settings: Record<string, unknown>; readonly state: Record<string, unknown> }
 
-export async function keptSettings(): Promise<KeptSettings> {
-  const own = settingsObject((await readSettings()).text)
+export async function keptSettings(folder: string, ownHome: string): Promise<KeptSettings> {
+  const own = await readConfig(join(folder, 'settings.json'))
+  const from = settingsObject(own.text)
   const settings: Record<string, unknown> = {}
   for (const key of keptKeys) {
-    const value = own[key]
-    if (value !== undefined) settings[key] = typeof value === 'string' ? expand(value) : value
+    const value = from[key]
+    if (value !== undefined) settings[key] = typeof value === 'string' ? value.replace(/^~(?=\/|$)/, ownHome) : value
   }
-  const permissions = own['permissions']
+  const permissions = from['permissions']
   if (isObject(permissions) && Array.isArray(permissions['deny'])) settings['permissions'] = { deny: permissions['deny'] }
-  const { path, text } = await readConfig(statePath())
+  const { path, text } = await readConfig(isInHome(folder) ? join(dirname(folder), '.claude.json') : join(folder, '.claude.json'))
   const ownState = configObject(text, path)
   return { settings, state: Object.fromEntries(keptState.flatMap((key) => (ownState[key] === undefined ? [] : [[key, ownState[key]]]))) }
 }
 
 export async function keepSettings(kept: KeptSettings): Promise<void> {
-  if (Object.keys(kept.settings).length > 0) await writeValues(settingsPath(), '{}\n', kept.settings)
-  await writeValues(statePath(), `${JSON.stringify({ hasCompletedOnboarding: true }, null, 2)}\n`, kept.state)
+  const { text } = await readSettings()
+  await writeValues(settingsPath(), '{}\n', joined(kept.settings, settingsObject(text)))
+  await writeValues(statePath(), '{}\n', { hasCompletedOnboarding: true, ...kept.state })
+}
+
+export function isInHome(folder: string): boolean {
+  return basename(folder) === '.claude' && existsSync(join(dirname(folder), '.claude.json'))
+}
+
+function joined(kept: Readonly<Record<string, unknown>>, present: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(kept).map(([key, value]) => {
+      const here = present[key]
+      if (isObject(value) && isObject(here)) return [key, { ...here, ...joined(value, here) }]
+      if (Array.isArray(value) && Array.isArray(here)) return [key, [...new Set([...value, ...here])]]
+      return [key, here ?? value]
+    }),
+  )
 }
 
 async function writeValues(link: string, fresh: string, values: Record<string, unknown>): Promise<void> {
