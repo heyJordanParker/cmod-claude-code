@@ -9,6 +9,7 @@ import { capabilities, detach, end, exportSession, followClaudeCode, fork, impor
 import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
 import { onExportsThread } from './exports-thread.js'
+import { install } from './install.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
 import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
@@ -16,13 +17,17 @@ import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
 const help = `Usage: cmod-claude-code serve
        cmod-claude-code detach -- <claude arguments>
+       cmod-claude-code install
        cmod-claude-code --version
 
 serve provides cmod/Harness for Claude Code to cmod serve, and tells a Change
 for each session whose record or transcript changed.
 
 detach runs claude --bg with the arguments, and prints the id of the session
-Claude Code started as its last line, for a launch with isBackground.`
+Claude Code started as its last line, for a launch with isBackground.
+
+install registers this program with cmod as the adapter of Claude Code, on a
+computer without the plugin, such as a mod's publish workflow.`
 
 const snapshotAboveBytes = 300 * 1024 * 1024
 
@@ -115,7 +120,8 @@ async function main(argv: readonly string[]): Promise<number> {
     process.stdout.write(`${await detach(rest[0] === '--' ? rest.slice(1) : rest, process.cwd())}\n`)
     return 0
   }
-  process.stderr.write(`cmod-claude-code takes serve or detach, not ${verb ?? 'nothing'}.\n\n${help}\n`)
+  if (verb === 'install' && rest.length === 0) return install()
+  process.stderr.write(`cmod-claude-code takes serve, detach, or install, not ${verb ?? 'nothing'}.\n\n${help}\n`)
   return 2
 }
 
