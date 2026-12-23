@@ -4,6 +4,14 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Added
+
+- The mod names Claude Code as its harness, and its program tells cmod what each session holds, so a later cmod reads Claude Code's sessions through this mod.
+
+### Changed
+
+- A read of an exported session needs no index. The last messages of a session of 61 MB take half a second of processor time, where they took 19 s.
+
 ## [0.1.55]
 
 ### Removed
