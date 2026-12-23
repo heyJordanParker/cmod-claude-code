@@ -57,3 +57,7 @@ Sessions:
 - A person can see what each session did and cost.
 - A person can see every agent, Skill, hook, and instruction file Claude Code uses.
 - A person can see which Skills only they can run.
+
+Releases:
+
+- A mod's author can release a mod from a workflow with no plugin installed.

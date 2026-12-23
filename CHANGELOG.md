@@ -7,6 +7,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Added
 
 - The mod names Claude Code as its harness, and its program tells cmod what each session holds, so a later cmod reads Claude Code's sessions through this mod.
+- `cmod-claude-code install` registers this mod with cmod on a computer without the plugin, such as a mod's publish workflow.
 
 ### Changed
 

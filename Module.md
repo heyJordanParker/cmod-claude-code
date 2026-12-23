@@ -4,14 +4,15 @@ cmod-claude-code draws everything our mods show inside Claude Code, and holds th
 
 It copies Lens and k9s, clients of the Kubernetes API: each mod serves its data and actions through a cmod interface, and this mod draws them for one app. The harness adapter copies Docker's runtimes: `cmod serve` is `dockerd`, and this mod's program is the `runc` for Claude Code.
 
-# Public API
+## Public API
 
 - Its program, `cmod-claude-code serve`, provides `cmod/Harness` for claude-code. Its `sessions`, `changes`, and `messages` answer what each session holds, its `list` names the session a process carries, and its `capabilities` name the variable that holds a session's id.
+- `cmod-claude-code install` registers the program with cmod where no plugin is installed.
 - Its mod in each session provides `cmod/HarnessSession`: `abort`, `compact`, `reload`, and `callTool` for that session.
 - The `@cmodjs/claude-code` npm package, built from `claude-code/`: `registerMod`, `registerCmodPlugin`, `serveCmodPlugin`, `registerPermissionCheck`, and `registeredMod`, which every mod registers with Claude Code through, and the Claude Code test kit in `testing/`.
 - It offers no methods to other mods.
 
-# Depends on
+## Depends on
 
 - cmod, for the session, `cmod serve`, its `cmod/Agents` catalog, each session's `roles`, and the Board's `references`, `describe`, and `open`.
 - Whichever mod provides `cmod/Opener` for a thread, a channel, or a project, as cmod-web-ui does, to open a reference a person presses.
