@@ -3,7 +3,7 @@ import type { Color } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { Account, Block, Blocks, Codex, Family, Problem, Status } from '../../types/index.js'
 
 export const PROBLEMS: Readonly<Record<Problem, string>> = {
-  'proxy-down': 'pool unreachable',
+  'proxy-down': 'proxy unreachable',
   'plugin-off': 'plugin off',
   unreadable: 'status unreadable',
 }

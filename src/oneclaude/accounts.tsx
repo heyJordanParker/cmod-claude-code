@@ -294,7 +294,7 @@ function UsageSection({ mod, pool, table, view, columns }: { readonly mod: Mod<P
           {layout.rows.map((line) => <TableRow line={line} />)}
           <TableRow line={layout.total} isTotal />
         </Box>,
-        ...(isUnrecorded ? [<Text dimColor wrap="wrap">Not recorded: requests from before oneclaude recorded agent types and projects, and from conversations whose record never reached the pool.</Text>] : []),
+        ...(isUnrecorded ? [<Text dimColor wrap="wrap">Not recorded: requests from before oneclaude recorded agent types and projects, and from conversations whose record never reached the proxy.</Text>] : []),
         <Optimize mod={mod} pool={pool} />,
       ]}
     </Section>
