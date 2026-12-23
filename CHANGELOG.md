@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.61]
+
 ### Changed
 
 - The line of your accounts under the prompt is named `Combined usage` in Settings, as in Accounts. It reads `proxy unreachable` when nothing answers.
