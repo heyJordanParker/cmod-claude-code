@@ -48,15 +48,13 @@ The types are cmod's. It adds one method and changes another before this build s
 
 `changePlugin`, `link`, `unlink`, `test`, and `types` get 600 s to answer. The others keep 30 s.
 
-`Module.md` gains one line that names the methods.
-
 ### Depends on
 
 - cmod and the `claude` command, as today.
 
 ## Overlaps
 
-Both cmod and this mod write Claude Code's plugins, settings, hotkeys, and rules until step 3 of the Plan. Then only this mod does. The four record files below have one owner at a time:
+Both cmod and this mod write Claude Code's plugins, settings, hotkeys, and rules until step 3 of the Plan. The four record files below have one owner at a time:
 
 - **Until step 3, cmod owns them and their form.** This mod reads and writes that form, under cmod's locks.
 - **From step 3, this mod owns them.** cmod reads and writes none. Their paths stay, because Claude Code knows `releases/` by its path.
@@ -71,7 +69,7 @@ None.
 
 ### The five questions
 
-1. **One Precedent?** Yes, Docker's runtimes, with the deviation above.
+1. **One Precedent?** Yes, Docker's runtimes, with that deviation.
 2. **Does it still hold?** Yes. cmod asks, and only the adapter touches Claude Code.
 3. **Which facts, each stored once?** What each mod changed, so it can be put back. Everything else is read from Claude Code.
 4. **Does today's Architecture support it?** Yes. The files below already hold that fact.
@@ -125,23 +123,23 @@ Until step 3, each program can undo what the other changed:
 | `watch` | `plugins`, `validate` |
 | `try` | `launch` with `trial`, in #th_ddgjnnf7w2au |
 
-I traced each caller of the three files. Three things have no method:
+I traced each caller. Three things have no method:
 
 - **Checkouts still in `CLAUDE_CODE_PLUGIN_DIRS`.** This program calls its own `link` for each when it starts, and `link` takes it out of the variable.
-- **A plugin changed outside cmod.** `cmod serve` will keep the last answer of `plugins` until this program calls `changed('plugins')` of `cmod/Store`. It calls it when `installed_plugins.json`, `known_marketplaces.json`, the person's `settings.json`, or `links.json` changes.
-- **The home of a trial.** Its settings, options, and hotkeys go to that home. #th_ddgjnnf7w2au holds this, and step 3 waits for it.
+- **A change made outside cmod.** This program calls `changed` of `cmod/Store`: `plugins` when `installed_plugins.json` changes, which `cmod serve` watches today, and `links` when `links.json` or `known_marketplaces.json` does.
+- **The home of a trial.** #th_ddgjnnf7w2au holds it, and step 3 waits for that thread.
 
 ### What it costs
 
-- **A session start links its rules in about 10 ms.** That is today's code in a running program, at a load of 146. The command took 64 ms.
-- **`cmod list`, `setup`, `check`, and `update` get faster.** They read the answer `cmod serve` keeps, as `watch` and a session start do. `claude plugin list` took 1.1 s here. Only a command with no `cmod serve` asks this mod.
-- **The whole suite stays under 90 s.** A test here calls the method itself and starts no `cmod`.
+- **A session start links its rules in about 10 ms.** The command took 64 ms, both at a load of 146.
+- **`cmod list`, `setup`, `check`, and `update` keep their time.** Each asks `plugins`, which starts `claude` once, as today. No answer is kept: a mod can be on in one folder and off in the next, and turning one off changes the errors of those that need it.
+- **A session start and `cmod watch` start no `claude`.** They need only which checkouts are linked. That is the same in every folder, so `cmod serve` keeps it from `plugins` until `changed('links')`.
 
 ### No fix of cmod is lost before step 3
 
 cmod changes its own copies until it deletes them. `cli/tests/same-files.ts <cmod checkout>` says whether this mod still does the same:
 
-1. It fails and names each commit that changed a copied file since the cmod commit this mod last took over. This also finds a speed fix, which changes no file in a home.
+1. It fails and names each commit that changed a copied file since the cmod commit this mod last took over. This also finds a fix that only makes it faster.
 2. It runs cmod's commands in one new home and the methods in another, and compares every file.
 
 Step 3 runs it on its last commit before the deletion, and deletes nothing while it fails.
@@ -155,12 +153,13 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 - `bun cli/tests/same-files.ts ~/Developer/cmod` passes for install, link, configure, hotkeys, rules, and remove. Times and home paths are left out.
 - A setting changed by `cmod settings update` goes back through `changeSettings` with no changes. The other way round, `cmod teardown` does it. A value the person changed since stays.
 - Each of the two unlinks a checkout the other linked.
-- The real `claude` runs the above once, in a temporary home.
+- The real `claude` runs the above once, in a new home.
 - `types` answers what `cmod check` writes, for one mod.
-- For this mod, `pluginFiles` and `releaseFiles` give the bundle and the `marketplace.json` that `cmod publish --dry-run` builds, with the `cmod-claude-code` dependency as the one difference, and `validate` passes on them.
-- `linkRules` starts no process and takes under 50 ms. `plugins` starts `claude` once. A stand-in counts the starts.
+- For this mod, `pluginFiles` and `releaseFiles` give the bundle and the `marketplace.json` that `cmod publish --dry-run` builds, except the `cmod-claude-code` dependency, and `validate` passes on them.
+- `linkRules` starts no process and takes under 50 ms. `plugins` starts `claude` once.
 - A mod turned off, for one project or for all, loads no rules, and the cmod plugin's rules come from its installed copy.
-- `changed('plugins')` is called when each of the four watched files changes.
+- After the real `claude plugin disable`, for all or for one project, the next `plugins` says off there, and on in a folder beside that project.
+- `changed` is called when each of the three watched files changes.
 - A checkout in `CLAUDE_CODE_PLUGIN_DIRS` is linked once the program started.
 - A release holds the main thread under 50 ms.
 - `cmod check` passes, the suite under 90 s.
@@ -175,4 +174,4 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 
 - 1: the first.
 - 2, 3: the cost after step 3, cmod's new types, a check for later fixes of cmod, the table of commands, and one owner of the record files.
-- 4 to 6: the last `linkRules`, and who keeps the list of plugins.
+- 4 to 7: the last `linkRules`, and no kept list of plugins, only of linked checkouts.
