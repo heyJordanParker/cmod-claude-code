@@ -952,6 +952,15 @@ test('a prompt the person typed draws a thread it names as a chip with its title
   expect(await tested.lines(Prompt, prompt as never)).toEqual(['', '\u276F Ship  Tags  now', ''])
 })
 
+test('a prompt the person typed keeps its chips when the conversation is reopened, where Claude Code no longer says who typed it', async () => {
+  const tested = testMod(cmodClaudeCode, { providers: [boardOf({ th_u433li6gtpsc: 'Tags' })] })
+  const prompt = { text: 'Ship #th_u433li6gtpsc now', origin: { kind: 'unclassified' }, isExpanded: false }
+  await tested.lines(Prompt, prompt as never)
+  await tested.settle()
+
+  expect(await tested.lines(Prompt, prompt as never)).toEqual(['', '\u276F Ship  Tags  now', ''])
+})
+
 test("a reply's button draws as a button, a press sends its label as the person's prompt, and the next prompt closes it with the pressed one marked", async () => {
   const tested = testMod(cmodClaudeCode)
   const submitted: unknown[] = []
