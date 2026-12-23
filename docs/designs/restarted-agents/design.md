@@ -1,25 +1,33 @@
-# After a restart, a person reads what came of each agent
+# A restart says nothing of the agents it did not end
 
 Board thread th_2anrit5uvxdb.
 
 ## Problem
 
-An agent starts cmod subagents. Its session restarts, and Claude Code writes "9 background agents didn't finish before the previous session ended". Five of the nine had answered, and four still ran. Jordan took them for Claude Code's own agents, and the agent that reads the message is told to launch them again.
+A session starts cmod agents, and Jordan restarts it. Claude Code writes in red "9 background agents didn't finish before the previous session ended", and tells the agent in that session to launch them again. None of it was true on 12-23: five had answered, and four worked on through the restart and answered 5 to 30 minutes later.
 
-This mod answers each Agent call with `status: 'async_launched'`, the mark of Claude Code's own background agents. A cmod subagent is a session, and it leaves no record of its end in the transcript of the session that started it. So Claude Code calls each one unfinished at every restart.
+> Why the fuck do I need a red line at all? Shouldn’t my agents just resume with zero loss? That’s the fucking point of cmod
+> <cite>Jordan, 12-23, #th_2anrit5uvxdb-4vkupj</cite>
+
+### Cause
+
+This mod answers each Agent call with `status: 'async_launched'`, the mark of Claude Code's own background agents, which end with its process. A cmod agent is a session with a process of its own. Claude Code finds no record of its end in the transcript, and calls it unfinished at each restart.
+
+With the message left out, a restarted session in the real Claude Code shows no line, and the request to the model holds no order to launch an agent again. Without the change, both are there.
 
 ## cmod-claude-code
 
 ### Capabilities
 
 ```diff
+ - An agent can hand work to a subagent.
  - A person can drive a subagent like any other session.
-+- A person can see after a restart which agents still run and which have answered.
++- A person can restart a session while its agents work on.
 ```
 
 ### Precedent
 
-Docker's live restore, as this mod's adapter copies Docker. Containers run on while the daemon restarts, and the daemon then asks each container's shim for its state instead of calling it exited.
+Docker's live restore, as this mod's adapter copies Docker: containers run on while the daemon restarts, and it reports nothing about them.
 
 ### API changes
 
@@ -27,45 +35,44 @@ None.
 
 ### Depends on
 
-cmod's `sessions.get` and a session's `messages`, which this mod uses already.
+No change.
 
 ## Overlaps
 
-None. Claude Code stays the writer of the message. This mod corrects it before it is stored.
+cmod owns what happens to an agent. It starts a crashed one again and continues its turn, and wakes the session that started it when it stays down. This mod repeats none of that.
 
 ## UX changes
 
-The line keeps its place, and its red dot is white unless an agent stopped:
-
 ```diff
--⏺ 3 background agents didn't finish before the previous session ended: "Audit Prompts for the
--  process" (29cc928e-41ed-4563-8ddb-20d0bc4c3309), "Compare /cc with the guides" (f0243bff-…
-+⏺ 1 agent still runs: "cmod-claude-code". 2 agents have answered: "Audit Prompts for the
-+  process", "Compare /cc with the guides".
+-⏺ 2 background agents didn't finish before the previous session ended: "Audit Prompts for the
+-  process" (29cc928e-…), "Compare /cc with the guides" (f0243bff-…).
 ```
-
-An agent that ended with no answer adds `1 agent stopped before it answered: "<title>".`, and then the dot stays red.
 
 ## Architecture
 
-- `src/restarted-agents.ts` adds one hook on `session.append`, as `followTurns` in `src/harness.ts` adds its own. It leaves every message alone but Claude Code's own one about agents it calls unfinished.
-- cmod's `beforeNote` is no way to do it. Its answer replaces only the summary, and the order to launch the agents again stays.
-- Each agent named by a session id is asked for at cmod. It runs while a turn or its background work runs. Otherwise it answered when its last message is a reply, and it stopped when it is not.
-- The agent reads each one's id and state, that a running one's answer arrives as a message, and to start no running one again.
-- Another status in the Agent call's answer is no way out. `remote_launched` says that the work runs in the cloud, and `completed` draws a running agent as done.
+1. **One Precedent?** Yes.
+2. **Do the Modules' Precedents hold?** Yes.
+3. **First principles?** Whether an agent runs is one fact, and cmod holds it. A restart of another session does not change it, so there is nothing to say.
+4. **Does today's Architecture support it?** Not fully. Claude Code offers no status for an agent that outlives its process: `completed` draws a running one as done, and `remote_launched` says that it runs in the cloud. So its message is taken out where it is stored.
+5. **One simple call?** No call.
 
-| What happens | What the person sees |
-| --- | --- |
-| The message names a background command or one of Claude Code's own agents | Claude Code's line, unchanged |
-| cmod does not answer, or no longer has the session | Claude Code's line, unchanged |
+- One hook on `session.append` in `src/restarted-agents.ts`, for the rows a task notification causes. It keeps Claude Code's message about unfinished agents with no content when each agent it names has the id of a cmod session.
+- The screen draws nothing for such a row. The model reads an empty notice, `(no content)`, once.
+- A background command, or an agent of Claude Code's own, does end with a restart, so its line stays.
+- `prompt.submit` is no way to do it: Claude Code does not raise it for this message.
+- The hook reads a short text, and only for task notifications. It asks cmod nothing.
 
 ## Verification
 
-- A test gives the hook a running, an answered, and a stopped session, and reads the stored message. A second one gives it a background command's message, and finds it unchanged.
-- A recorded session with a running, an answered, and a stopped agent is reopened in a hidden terminal, with and without the change. The line comes no later with it: 21 and 30 seconds after Claude Code wrote it with the change, and 53 without, on a Mac at a load of about 100.
-
-Undo: revert the one commit. It stores nothing.
+- `bun test tests/restarted-agents.test.ts`: the message about cmod agents is emptied, one that names a command or an agent of Claude Code's own stays, and an agent's answer stays.
+- A session with two cmod agents is reopened in the real Claude Code, in a home of its own, with and without the change.
 
 ## Done when
 
-- A session that started agents is restarted, and the person reads no message that calls a finished or running one failed.
+- A restarted session shows no line about its cmod agents, and its next request to the model does not say to launch them again.
+
+## Revisions
+
+1. The line says which agents run, answered, or stopped.
+2. Its dot is red only when one stopped.
+3. No line at all, as Jordan asked.
