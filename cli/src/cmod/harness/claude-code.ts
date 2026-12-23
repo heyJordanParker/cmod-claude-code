@@ -10,23 +10,28 @@ import { claudeCodeProcess, type ClaudeCodeStatus } from '@cmodjs/core/runtime/c
 import type { TaskData } from '@cmodjs/core/session/conversation.js'
 import type { HarnessCapabilities, HarnessChange, HarnessRunning, LaunchIntent, LaunchSpec } from '@cmodjs/core/session/session.js'
 import { backgroundAgents, claudeCode, pluginDirArguments } from '../claude.js'
-import { count, folderOf, indexPaths, leadingJson, openHistory, projectsFolder, readContexts, readGoal, readMessages, readState, readTasks, readTurns, readUsage, refreshSession, sessionTranscripts, taskOf, text, transcriptPaths } from '../history.js'
+import { folderOf, leadingJson, projectsFolder, sessionTranscripts, transcriptPaths } from '../history.js'
 import { exportFormat, exportVersion } from '../export.js'
 import { observe, quietAfterMs, quietScanMs, type ObserverWork } from '../observer.js'
 import { writeAtomically } from '../files.js'
+import { readPart } from '../../exports.js'
 import { onExportsThread } from '../../exports-thread.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
-import { macStartOf } from '../mac-process.js'
+import { macEnvironmentOf, macStartOf } from '../mac-process.js'
 import { configRoot } from '../settings.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
 import { followTranscript, moveSummarized } from './summarized.js'
 
-export const capabilities: HarnessCapabilities = { harness: claudeCodeHarness, canFork: true, canResume: true }
+const sessionVariable = 'CLAUDE_CODE_SESSION_ID'
+
+export const capabilities: HarnessCapabilities & { readonly sessionVariable: string } = { harness: claudeCodeHarness, canFork: true, canResume: true, sessionVariable }
+
+export type Running = HarnessRunning & { readonly carries?: HarnessRunning['native'] }
 
 const sdkEntrypoint = 'sdk-cli'
 
 export function currentSession(env: Readonly<Record<string, string | undefined>>): SessionId | undefined {
-  const id = env['CLAUDE_CODE_SESSION_ID']
+  const id = env[sessionVariable]
   return id === undefined || id === '' ? undefined : SessionId.parse(id)
 }
 
@@ -130,10 +135,35 @@ function startTimes(pids: readonly number[]): Map<number, string> {
   }))
 }
 
-export function list(): HarnessRunning[] {
-  return runningEntries()
+type Carried = { readonly session: SessionId; readonly pid: number }
+
+const carriedBy = new Map<string, { readonly told: Carried | undefined; readonly starter?: SessionId }>()
+
+function carriedIn(pid: number): Carried | undefined {
+  const environment = process.platform === 'linux' ? readIfPresent(`/proc/${pid}/environ`) : macEnvironmentOf(pid)
+  const valueOf = (name: string) => new RegExp(`(?:^|\\0)${name}=([^\\0]+)`).exec(environment ?? '')?.[1]
+  const session = valueOf(sessionVariable)
+  const starter = Number(valueOf('CLAUDE_PID'))
+  return SessionId.is(session) && Number.isInteger(starter) && starter > 0 ? { session, pid: starter } : undefined
+}
+
+function starterOf(entry: RunningEntry, entries: readonly RunningEntry[]): SessionId | undefined {
+  const key = `${entry.pid} ${entry.startedAt}`
+  const { told, starter } = carriedBy.get(key) ?? { told: carriedIn(entry.pid) }
+  const isRecorded = told !== undefined && told.pid !== entry.pid && entries.some(({ pid, session }) => pid === told.pid && session === told.session)
+  const found = starter ?? (isRecorded ? told.session : undefined)
+  carriedBy.set(key, { told, ...(found === undefined ? {} : { starter: found }) })
+  return found === entry.session ? undefined : found
+}
+
+export function list(): Running[] {
+  const entries = runningEntries()
+  const running = new Set(entries.map((entry) => `${entry.pid} ${entry.startedAt}`))
+  for (const key of carriedBy.keys()) if (!running.has(key)) carriedBy.delete(key)
+  return entries
     .filter((entry) => entry.entrypoint !== sdkEntrypoint)
-    .map((entry): HarnessRunning => {
+    .map((entry): Running => {
+      const starter = starterOf(entry, entries)
       const { status, hasBackgroundWork } = claudeCodeProcess(entry.status)
       return {
         native: { harness: claudeCodeHarness, id: NativeId.parse(entry.session) },
@@ -146,6 +176,7 @@ export function list(): HarnessRunning[] {
         cwd: entry.cwd,
         ...(entry.name === undefined ? {} : { title: entry.name }),
         isHosted: entry.kind === 'bg',
+        ...(starter === undefined ? {} : { carries: { harness: claudeCodeHarness, id: NativeId.parse(starter) } }),
       }
     })
 }
@@ -362,35 +393,13 @@ export function readExports(exports: readonly string[], part: string, options: R
     const { native } = importSession({ paths: exports }, machine)
     process.env['CLAUDE_CONFIG_DIR'] = machine.claude
     process.env['XDG_DATA_HOME'] = join(folder, 'share')
-    return readImported(indexedAs(native), part, options)
+    return readPart(indexedAs(native), part, options)
   } finally {
     for (const [name, value] of Object.entries(before)) {
       if (value === undefined) delete process.env[name]
       else process.env[name] = value
     }
     rmSync(folder, { recursive: true, force: true })
-  }
-}
-
-function readImported(session: SessionId, part: string, options: Readonly<Record<string, unknown>>): unknown {
-  const [main] = sessionTranscripts(session, '')
-  if (main === undefined) throw new Error(`No Claude Code transcript is named ${session}.jsonl under ${join(configRoot(), 'projects')}.`)
-  const project = cwdOf(main.path)
-  const history = openHistory({ isInMemory: true })
-  try {
-    indexPaths(history, sessionTranscripts(session, project).map((transcript) => transcript.path))
-    refreshSession(history, session, project)
-    const request = { session, project, ...taskOf(options) }
-    if (part === 'messages') return readMessages(history, { ...request, ...text('turn', options), ...text('after', options), ...count('last', options), ...text('around', options), ...count('surrounding', options) })
-    if (part === 'turns') return readTurns(history, { ...request, ...count('context', options), ...count('last', options) })
-    if (part === 'contexts') return readContexts(history, request)
-    if (part === 'tasks') return readTasks(history, { ...request, ...(options['all'] === true ? { isNested: true } : {}) })
-    if (part === 'goal') return readGoal(history, request)
-    if (part === 'usage') return readUsage(request)
-    if (part === 'state') return readState(history, { session, project })
-    throw new Error(`An export holds no part ${part}. Read messages, turns, contexts, tasks, goal, usage, or state.`)
-  } finally {
-    history.close()
   }
 }
 
@@ -791,7 +800,7 @@ const followTranscriptMs = 30_000
 
 const exitCheckMs = 1000
 
-export function followClaudeCode(tell: (change: HarnessChange) => void, report: (error: unknown) => void): { work(): string; close(): void } {
+export function followClaudeCode(tell: (change: HarnessChange) => void, report: (error: unknown) => void, onDeleted: (natives: readonly string[]) => void = () => undefined): { work(): string; close(): void } {
   const pending = new Map<NativeId, Set<HarnessChange['part']>>()
   const pendingPaths = new Map<NativeId, Set<string> | undefined>()
   let flush: ReturnType<typeof setTimeout> | undefined
@@ -894,6 +903,8 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
         const now = transcriptNames(folder)
         const before = listed.get(folder) ?? new Set()
         for (const name of now) if (!before.has(name)) told(name.slice(0, -'.jsonl'.length), 'messages', join(folder, name))
+        const deleted = [...before].filter((name) => !now.has(name)).map((name) => name.slice(0, -'.jsonl'.length))
+        if (deleted.length > 0) onDeleted(deleted)
         listed.set(folder, now)
       }
     },

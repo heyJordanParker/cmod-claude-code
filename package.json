@@ -1,5 +1,6 @@
 {
   "name": "cmod-claude-code",
+  "version": "0.1.55",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +18,7 @@
   ],
   "cmod": {
     "program": "cmod-claude-code",
+    "harness": "claude-code",
     "agentSettings": {
       "icon": {
         "type": "string",

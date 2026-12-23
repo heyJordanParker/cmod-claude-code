@@ -1,0 +1,154 @@
+import { afterAll, expect, test } from 'bun:test'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createConversation, emptyConversation } from '@cmodjs/core/session/conversation.js'
+import { SessionId } from '@cmodjs/core/ids.js'
+import { changes, forgetDeleted, messages, sessions, type ChangePage, type PlacedChange } from '../src/reads.ts'
+
+const session = 'e0000000-0000-4000-8000-000000000000'
+const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-reads-'))
+process.env['XDG_DATA_HOME'] = join(home, 'share')
+process.env['CLAUDE_CONFIG_DIR'] = join(home, 'claude')
+afterAll(() => rmSync(home, { recursive: true, force: true }))
+const project = join(home, 'claude', 'projects', '-work-app')
+const transcript = join(project, `${session}.jsonl`)
+const subagents = join(project, session, 'subagents')
+
+const lines = (rows: readonly object[]) => rows.map((each) => `${JSON.stringify(each)}\n`).join('')
+const uuid = (index: number) => `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+const row = (type: string, index: number, content: unknown, extra: object = {}) => ({ type, uuid: uuid(index), sessionId: session, cwd: '/work/app', timestamp: `2026-12-22T02:00:${String(index).padStart(2, '0')}.000Z`, message: { role: type, content, ...(type === 'assistant' ? { id: `msg_${index}`, model: 'claude-opus-5-6', usage: { input_tokens: 10, output_tokens: index, cache_read_input_tokens: 3 } } : {}) }, ...extra })
+const typedModel = '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>'
+
+const main = [
+  row('user', 1, 'Find the slow query.'),
+  row('assistant', 2, [{ type: 'text', text: 'I look.' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'explain' } }]),
+  row('user', 3, [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'A full scan.' }]),
+  row('assistant', 4, [{ type: 'tool_use', id: 'toolu_2', name: 'Agent', input: { prompt: 'Read the schema.' } }]),
+  row('user', 5, [{ type: 'tool_result', tool_use_id: 'toolu_2', content: 'The index is missing.' }]),
+  { ...row('system', 6, ''), subtype: 'compact_boundary', content: 'Conversation compacted', message: undefined },
+  row('user', 7, 'The summary.', { isCompactSummary: true }),
+  row('user', 8, typedModel),
+  row('assistant', 9, [{ type: 'text', text: 'Add the index.' }]),
+]
+const subagent = [row('user', 20, 'Read the schema.', { isSidechain: true }), row('assistant', 21, [{ type: 'text', text: 'No index on email.' }], { isSidechain: true })]
+
+function newSession(): string {
+  rmSync(project, { recursive: true, force: true })
+  mkdirSync(subagents, { recursive: true })
+  writeFileSync(transcript, lines(main))
+  writeFileSync(join(subagents, 'agent-a1.jsonl'), lines(subagent))
+  writeFileSync(join(subagents, 'agent-a1.meta.json'), JSON.stringify({ toolUseId: 'toolu_2', description: 'Read the schema', agentType: 'explorer' }))
+  return mkdtempSync(join(home, 'kept-'))
+}
+
+function readFrom(folder: string, after: string | null, limit?: number): { readonly changes: readonly PlacedChange[]; readonly last: ChangePage; readonly pages: number } {
+  const read: PlacedChange[] = []
+  let last = changes(session, { after }, folder, limit)
+  let pages = 1
+  for (read.push(...last.changes); !last.isLast; read.push(...last.changes)) {
+    last = changes(session, { after: last.cursor }, folder, limit)
+    pages += 1
+  }
+  return { changes: read, last, pages }
+}
+
+const said = (read: readonly PlacedChange[]) => read.flatMap(({ change }) => (change.type === 'message' && 'text' in change.message ? [change.message.text] : []))
+
+test('a session reads as its messages, turns, contexts, and subagents, with what it says of itself', () => {
+  const { changes: read, last } = readFrom(newSession(), null)
+
+  expect(said(read)).toEqual(['Find the slow query.', 'I look.', '/model opus', 'Add the index.', 'Read the schema.', 'No index on email.'])
+  expect(read.filter(({ change }) => change.type === 'taskStart').map(({ change }) => 'task' in change && change.task.title)).toEqual(['Read the schema'])
+  expect(read.filter(({ change }) => change.type === 'contextStart').length).toBe(2)
+  expect(last.session).toEqual({ title: 'Find the slow query.', model: 'opus', color: null, agentType: null, cwd: '/work/app', forkedFrom: null } as never)
+  expect([last.isLast, last.isRestart]).toEqual([true, false])
+})
+
+test('each model reply tells its tokens once', () => {
+  const { changes: read } = readFrom(newSession(), null)
+
+  expect(read.flatMap(({ request }) => (request === undefined ? [] : [[request.kind, request.output]]))).toEqual([['turn', 2], ['turn', 4], ['turn', 9], ['subagent', 21]])
+})
+
+test('a session read one line at a time tells the same as one read whole', () => {
+  const whole = readFrom(newSession(), null)
+  const stepped = readFrom(newSession(), null, 1)
+
+  expect(stepped.pages).toBeGreaterThan(8)
+  expect(stepped.changes).toEqual(whole.changes)
+  expect(stepped.last.session).toEqual(whole.last.session)
+})
+
+test('a cursor reads only what came after it, and keeps the state of the last two', () => {
+  const folder = newSession()
+  const { cursor } = readFrom(folder, null).last
+  expect(changes(session, { after: cursor }, folder)).toMatchObject({ changes: [], cursor, isLast: true, isRestart: false })
+
+  appendFileSync(transcript, lines([row('assistant', 10, [{ type: 'text', text: 'The query is fast now.' }])]))
+  const next = changes(session, { after: cursor }, folder)
+
+  expect(said(next.changes)).toEqual(['The query is fast now.'])
+  expect(changes(session, { after: cursor }, folder)).toEqual(next)
+  expect(readdirSync(join(folder, session)).length).toBe(2)
+})
+
+test('a session starts again when its state is gone or its transcript got shorter', () => {
+  const folder = newSession()
+  const { last } = readFrom(folder, null)
+  const whole = readFrom(mkdtempSync(join(home, 'kept-')), null)
+
+  expect(changes(session, { after: last.cursor }, mkdtempSync(join(home, 'kept-')))).toMatchObject({ isRestart: true, changes: whole.changes as never })
+  writeFileSync(transcript, lines(main.slice(0, 2)))
+  expect(changes(session, { after: last.cursor }, folder).isRestart).toBe(true)
+})
+
+test('every place finds its message again, a tool result with the call it answers', () => {
+  const { changes: read } = readFrom(newSession(), null)
+  const placed = read.flatMap(({ change, place }) => (change.type === 'message' && place !== null ? [{ message: change.message, place }] : []))
+  const unplaced = placed.map(({ message: { session, context, turn, task, agentType, ...message } }) => message)
+
+  expect(messages(session, placed.map(({ place }) => place))).toEqual(unplaced as never)
+  expect(messages(session, placed.map(({ place }) => place.split(':').slice(0, 4).join(':')))).toEqual(unplaced as never)
+  expect(messages(session, [':900000:10:0', 'no place'])).toEqual([null, null])
+})
+
+test('what cmod indexed before is handed over once, and reads nothing again', () => {
+  const folder = newSession()
+  const { changes: read, last } = readFrom(folder, null)
+  const conversation = createConversation({ ...emptyConversation(SessionId.parse(session)), context: 2, contextOpenedAt: '2026-12-22T02:00:06.000Z' })
+  const placed = read.flatMap(({ change, place }) => (change.type === 'message' && place !== null ? [{ id: change.message.id as string, place: place.split(':').slice(0, 4) }] : []))
+  const files = [{ path: transcript, offset: Bun.file(transcript).size }, { path: join(subagents, 'agent-a1.jsonl'), offset: Bun.file(join(subagents, 'agent-a1.jsonl')).size }]
+  appendFileSync(transcript, lines([row('assistant', 10, [{ type: 'text', text: 'The query is fast now.' }])]))
+
+  const first = changes(session, { after: JSON.stringify({ files, state: conversation.state, session: last.session, messages: placed.map(({ place: [task, ...at] }) => [task === '' ? 0 : 1, ...at].join(':')).join('\n') }) }, folder)
+
+  expect(said(first.changes)).toEqual(['The query is fast now.'])
+  expect(first).toMatchObject({ isRestart: false, isLast: true, session: { title: 'Find the slow query.' } })
+  expect(messages(session, first.places?.split('\n') ?? []).map((message) => message?.id as string)).toEqual(placed.map(({ id }) => id))
+  expect(changes(session, { after: first.cursor }, folder).changes).toEqual([])
+})
+
+test("a session's revision changes with its transcript and with a subagent's", () => {
+  newSession()
+  const revision = () => sessions().find(({ native }) => native === session)?.revision
+  const before = revision()
+  expect(revision()).toBe(before as string)
+
+  appendFileSync(join(subagents, 'agent-a1.jsonl'), lines([row('assistant', 22, 'More.')]))
+  const after = revision()
+
+  expect(after).not.toBe(before)
+})
+
+test('a deleted session leaves no state behind', () => {
+  const folder = newSession()
+  readFrom(folder, null)
+  forgetDeleted(folder, undefined)
+  expect(existsSync(join(folder, session))).toBe(true)
+
+  rmSync(transcript)
+  forgetDeleted(folder, undefined)
+
+  expect(readdirSync(folder)).toEqual([])
+})

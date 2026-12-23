@@ -9,6 +9,7 @@ import { capabilities, detach, end, exportSession, followClaudeCode, fork, impor
 import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
 import { onExportsThread } from './exports-thread.js'
+import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
 import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
@@ -63,12 +64,19 @@ async function serve(): Promise<void> {
   whenParentEnds(() => process.exit(0))
   snapshotOnce(report)
   await connect()
+  const reads = startReads()
   let provided: ReturnType<typeof provide<'cmod/Harness'>> | undefined
   const followed = followClaudeCode((change) => {
     tally('Change')
     provided?.tell('Change', change)
-  }, report)
+  }, report, (natives) => void reads.forgetDeleted(natives).catch(report))
+  void reads.forgetDeleted().catch(report)
   reportWork(followed, report)
+  const transcriptReads = {
+    sessions: timed('sessions', () => reads.sessions()),
+    changes: timed('changes', (native: string, options: { readonly after: string | null }) => reads.changes(native, options)),
+    messages: timed('messages', (native: string, places: readonly string[]) => reads.messages(native, places)),
+  }
   provided = provide(harnessInterface, {
     capabilities: () => capabilities,
     launch: timed('launch', async (intent) => {
@@ -81,6 +89,7 @@ async function serve(): Promise<void> {
     end: timed('end', ({ id }) => end(nativeOf(claudeCodeHarness, SessionId.parse(id)).id)),
     translate,
     list: timed('list', list),
+    ...transcriptReads,
     exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),
