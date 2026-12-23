@@ -28,10 +28,14 @@ Roles:
 
 - A person can read every role and its rules.
 - A person can find what is wrong with a role or an agent.
+- A person can find the folder a role lives in.
 
 Accounts:
 
 - A person can see the usage of each Claude account.
+- A person can see when each Claude account resets.
+- A person can read the log of what happened to their accounts.
+- A person can open their usage dashboard.
 - A person can sign in to a Claude account.
 - A person can use a reset on a Claude account.
 - A person can retry a Claude account that failed.
