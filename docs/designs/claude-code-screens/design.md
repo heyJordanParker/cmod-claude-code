@@ -125,9 +125,9 @@ The screens keep their rows, labels, hotkeys, and commands, and Settings stays a
 
 **Drawing.** A tab, a press, and a redraw run inside the session, in this mod. None goes through `cmod serve`. Only an act outside the session waits, such as turning a mod off. The elements and widget rows move from cmod's library into `@cmodjs/claude-code` first.
 
-**Where a screen opens.** A session keeps the screens an app holds for it, told by this mod's program. A key or a command for one of those tells `Open`. Any other opens in Claude Code, and so does each once the app lapses or the program stops.
+**Where a screen opens.** A session keeps the screens an app holds for it, told by this mod's program. A key or command for one tells `Open`. Any other opens in Claude Code, as each does once the app lapses or the program stops.
 
-**Saved copies.** `cmod list --json` takes 1.1 to 1.6 s here and answers for one folder. So this mod keeps a copy per folder, which Settings draws while the command runs. A folder with no copy gets one in the background, and no start waits for it. The Log is one copy for the computer.
+**Saved copies.** `cmod list --json` takes 1.1 to 1.6 s here and answers for one folder. So this mod keeps a copy per folder, drawn while the command runs. A folder with no copy gets one in the background, and no start waits for it. The Log has one copy.
 
 **The list.** Settings keeps the rows with a `dataFolder`, and one row per name: the one linked for the session's folder, else the one on, else the newest.
 
@@ -155,7 +155,7 @@ The screens keep their rows, labels, hotkeys, and commands, and Settings stays a
 Each check runs before a release, in its own home, and the speed check in the review session.
 
 - `bun test ./tests/screens.test.ts`: each screen and toast draws from fakes, and each press runs its command. A start runs one only in a folder with no copy. Two folders each draw their own answer.
-- A screenshot of each screen equals cmod's own at the same width.
+- A screenshot of each screen equals cmod's at the same width.
 - 40 times each, in turns with cmod's screens: open Settings to every mod's state, switch a tab, press a button in Accounts, and redraw the Dashboard. The median difference is at most 16 ms, one frame. cmod's screens against themselves pass it first.
 - In a test Herdr, on the cmod before and after the switch: each key and command opens its screen once, in Herdr when Herdr holds it, else in Claude Code. With this mod's program stopped, each opens in Claude Code.
 - With `cmod serve` paused, on both: a new session has one Sidebar, Settings, Log, and History, and each tab, press, and redraw draws.
@@ -166,11 +166,11 @@ Each check runs before a release, in its own home, and the speed check in the re
 
 ## Done when
 
-- each `+` Capability works in the review session, with a screenshot
+- each `+` line works in the review session, with a screenshot
 - Jordan has approved the screens there
 - `rg "panes.add|views.add|mod.toast" src` finds nothing in the cmod build of that session
 
 ## Revisions
 
 1. to 5. Nothing is drawn through `cmod/UI`, each screen has an owner, and the switch asks inside the session.
-6. The keys work in sessions not reloaded, and Herdr tells both mods until cmod deletes `cmod/UI`.
+6. and 7. The keys work in sessions not reloaded, and Herdr tells both mods until cmod deletes `cmod/UI`.
