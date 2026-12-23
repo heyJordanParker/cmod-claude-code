@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.55]
+
 ### Removed
 
 - The text of the Board posts an agent writes no longer draws in its terminal. A run of calls that posts is Claude Code's one line again, and ctrl+o shows the commands.
