@@ -17,7 +17,7 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
   let actions: { readonly toggle: () => Promise<void>; readonly showTrouble: (key: string) => Promise<void> } | undefined
   mod.widgets.add({
     id: 'pool',
-    title: 'Pool usage',
+    title: 'Combined usage',
     areas: [BelowPrompt, Dashboard],
     render: (current) => {
       const { line } = current.state.memory
@@ -69,7 +69,7 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
       if (mod.state.memory.isOpen !== view.isOpen) mod.state.memory.isOpen = view.isOpen
       if (view.isOpen) await showUsage(mod, pool)
     }
-    const status = reader(mod, "oneclaude's pool status", read)
+    const status = reader(mod, "oneclaude's status", read)
     const toggle = async (): Promise<void> => {
       if (!view.isOpen) {
         mod.state.memory.isConfirming = false

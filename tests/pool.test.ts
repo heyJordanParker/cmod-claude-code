@@ -64,7 +64,7 @@ test('the line names the problem oneclaude reports while the pool answers nothin
   await tested.start()
   await tested.settle()
 
-  expect((await tested.lines(BelowPrompt)).join('\n')).toContain('oneclaude: pool unreachable')
+  expect((await tested.lines(BelowPrompt)).join('\n')).toContain('oneclaude: proxy unreachable')
 })
 
 test('the closed line reads the pool once for every change oneclaude tells within 30 s, and opening Accounts reads it at once', async () => {
@@ -180,7 +180,7 @@ test('a status oneclaude fails to answer while it starts is asked again, and the
   isStarting = false
   await retry()
 
-  expect(waiting).toContain('oneclaude: reading the pool')
+  expect(waiting).toContain('oneclaude: reading accounts')
   expect((await tested.lines(BelowPrompt)).join('\n')).toContain('58% · 9% under')
 })
 

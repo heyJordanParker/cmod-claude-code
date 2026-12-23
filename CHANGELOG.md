@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- The line of your accounts under the prompt is named `Combined usage` in Settings, as in Accounts. It reads `proxy unreachable` when nothing answers.
+
 ## [0.1.60]
 
 ### Fixed
@@ -326,18 +330,18 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ## [0.1.13]
 
 ### Fixed
-- The pool line keeps its reading, and an open Accounts view stays open, when cmod tells that a device was reached or lost. Before, each such change drew `oneclaude: reading the pool` until the next status arrived.
-- A new session draws the pool line from the last reading at once, as oneclaude's own line did, and updates it when oneclaude answers.
+- The combined usage line keeps its reading, and an open Accounts view stays open, when cmod tells that a device was reached or lost. Before, each such change drew the line as still reading until the next status arrived.
+- A new session draws the combined usage line from the last reading at once, as oneclaude's own line did, and updates it when oneclaude answers.
 
 ## [0.1.12]
 
 ### Fixed
-- The recall badge, the role pill, and the pool line show when their mod starts providing while cmod-claude-code still looks it up, as 0.1.11 could miss that start.
+- The recall badge, the role pill, and the combined usage line show when their mod starts providing while cmod-claude-code still looks it up, as 0.1.11 could miss that start.
 
 ## [0.1.11]
 
 ### Fixed
-- The recall badge, the role pill, and the pool line show once a lookup of their mod that timed out is asked again, after 1 to 16 s, instead of staying off until a reload.
+- The recall badge, the role pill, and the combined usage line show once a lookup of their mod that timed out is asked again, after 1 to 16 s, instead of staying off until a reload.
 
 ## [0.1.10]
 
@@ -403,4 +407,4 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 - Reply styling: marks, keys, callouts, details, framed and diffed code, Board files, sender badges, and the agent badge, as the cmod plugin draws them.
 - The role pill and the Roles view, while roles provides `roles/Roles`.
 - The recall badge, while totalrecall provides `totalrecall/Recall`.
-- The pool usage line and the Accounts view, while oneclaude provides `oneclaude/Pool`.
+- The combined usage line and the Accounts view, while oneclaude provides `oneclaude/Pool`.
