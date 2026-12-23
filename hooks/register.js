@@ -8162,7 +8162,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8208,7 +8208,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8528,7 +8528,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8566,7 +8566,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8624,7 +8624,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -8674,7 +8674,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -8725,7 +8725,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -8984,7 +8984,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/attachments.ts
 var attachmentsMemory = { attachments: {} };
 var shownTextMax = 200000;
 var keptFiles = 16;
@@ -9065,10 +9065,10 @@ function attachments(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/references.ts
 var referencesMemory = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var shownIn;
@@ -9274,7 +9274,7 @@ function referencesIn(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -9290,10 +9290,7 @@ var commandNames = new Set;
 function setCommands(names) {
   commandNames = new Set(names.map((name) => name.replace(/^\//, "")));
 }
-var progressTag = /^<progress\b([^>]*?)\/?>$/i;
-var progressClose = /^<\/progress\s*>$/i;
-var progressCells = 24;
-var progressTones = { success: "success", warning: "warning", danger: "critical", info: "info" };
+var hiddenTag = /^<\/?progress\b[^>]*>$/i;
 var openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i;
 var closeTag = /^<\/(mark|kbd|ins|del|small|button)\s*>$/i;
 var toneColors = { success: "success", warning: "warning", danger: "error", info: "suggestion" };
@@ -9378,17 +9375,6 @@ function plainOf(node) {
     return node.value;
   return (node.children ?? []).map(plainOf).join("");
 }
-function numberOf(attributes, name) {
-  const found = new RegExp(`\\b${name}\\s*=\\s*["']?([\\d.]+)`, "i").exec(attributes)?.[1];
-  return found === undefined ? undefined : Number(found);
-}
-function progressOf2(attributes) {
-  const value = numberOf(attributes, "value") ?? 0;
-  const max = numberOf(attributes, "max") ?? 1;
-  const named = /\bclass\s*=\s*["']?(success|warning|danger|info)\b/i.exec(attributes)?.[1]?.toLowerCase();
-  const percent = max > 0 ? Math.min(Math.max(value / max * 100, 0), 100) : 0;
-  return Progress({ value: percent, width: progressCells, ...named === undefined ? {} : { tone: progressTones[named] } });
-}
 var chip = (text) => ` ${text.trim()} `;
 function trimmedEnds(segments) {
   return segments.map((segment, index) => {
@@ -9451,12 +9437,10 @@ function segmentsOf(nodes, look = {}, inner = {}) {
   const segments = [];
   for (let at = 0;at < nodes.length; at += 1) {
     const node = nodes[at];
-    const progress = node.type === "html" ? progressTag.exec(node.value ?? "") : null;
-    if (progress !== null) {
-      segments.push({ text: " ".repeat(progressCells), look, element: progressOf2(progress[1] ?? "") });
-      const close = nodes.findIndex((each, index) => index > at && each.type === "html" && progressClose.test(each.value ?? ""));
-      if (close !== -1 && nodes.slice(at + 1, close).every((each) => plainOf(each).trim() === ""))
-        at = close;
+    if (node.type === "html" && hiddenTag.test(node.value ?? "")) {
+      const before = segments.at(-1);
+      if (before !== undefined && before.element === undefined)
+        segments.splice(-1, 1, { ...before, text: before.text.trimEnd() });
       continue;
     }
     const open = node.type === "html" ? openTag.exec(node.value ?? "") : null;
@@ -9536,7 +9520,7 @@ function hasTag(source) {
 }
 function asMarkdown(source) {
   const spans = [];
-  return source.replace(/`+[^`]*?`+/g, (span) => `${spans.push(span) - 1}`).replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, "**$1**").replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, "`$1`").replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, "~~$1~~").replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, "$2").replace(/<progress\b([^>]*?)\/?>(?:\s*<\/progress\s*>)?/gi, (_tag, attributes) => `${numberOf(attributes, "value") ?? 0}/${numberOf(attributes, "max") ?? 1}`).replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes) => iconNamed(iconName2.exec(attributes)?.[1]) ?? tag).replace(/\uE000(\d+)\uE000/g, (_placeholder, index) => spans[Number(index)] ?? "");
+  return source.replace(/`+[^`]*?`+/g, (span) => `${spans.push(span) - 1}`).replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, "**$1**").replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, "`$1`").replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, "~~$1~~").replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, "$2").replace(/ ?<\/?progress\b[^>]*>/gi, "").replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes) => iconNamed(iconName2.exec(attributes)?.[1]) ?? tag).replace(/\uE000(\d+)\uE000/g, (_placeholder, index) => spans[Number(index)] ?? "");
 }
 function paragraphOf(node, look = {}, inner = {}) {
   return wrappedOf(segmentsOf(node.children ?? [], look, inner));
@@ -9646,7 +9630,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -9799,7 +9783,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -9924,7 +9908,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/mail.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/mail.ts
 var subjectMax = 120;
 function boardPostOf2(body) {
   const opening = /^\s*<board-event>/.exec(body)?.[0];
@@ -9946,7 +9930,7 @@ function subjectOf2(body) {
   return first.length > subjectMax ? `${first.slice(0, subjectMax - 1)}…` : first;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -9955,7 +9939,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/replies/messages.ts
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, pictures: {} };
 var keptPosts = 64;
@@ -10367,10 +10351,10 @@ function addressOf(line) {
   return;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -10407,7 +10391,7 @@ function keepSkills(mod) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -10636,7 +10620,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -10746,7 +10730,7 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "pool unreachable",
   "plugin-off": "plugin off",
@@ -10875,7 +10859,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -10901,7 +10885,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -11000,7 +10984,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -11088,7 +11072,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11164,7 +11148,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -11666,7 +11650,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/pool.tsx
 var MINUTE_MS = 60000;
 var LINE_READ_MS = 30000;
 function poolSection(mod) {
@@ -11798,7 +11782,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -11834,7 +11818,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -11847,14 +11831,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/state.ts
 var initialState = {
   session: { ...buttonsSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -11882,7 +11866,7 @@ var cmodClaudeCode = defineMod({
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-IgRKgg/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-UCkFdU/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   registerMod(addHook, cmodClaudeCode, options);
