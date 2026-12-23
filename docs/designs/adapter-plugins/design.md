@@ -130,14 +130,14 @@ Until step 3, each program can undo what the other changed:
 
 I traced each caller of the three files. Three things have no method:
 
-- **Checkouts still in `CLAUDE_CODE_PLUGIN_DIRS`.** This program calls its own `link` for each when it starts, and `link` takes it out of the variable. So cmod calls nothing for them.
+- **Checkouts still in `CLAUDE_CODE_PLUGIN_DIRS`.** This program calls its own `link` for each when it starts, and `link` takes it out of the variable.
 - **A plugin changed outside cmod.** `cmod serve` watches `installed_plugins.json`. This program watches it instead, and calls `changed('plugins')` of `cmod/Store`.
 - **The home of a trial.** Its settings, options, and hotkeys go to that home. #th_ddgjnnf7w2au holds this, and step 3 waits for it.
 
 ### What it costs
 
 - **A session start links its rules in about 10 ms.** That is today's code in a running program, at a load of 146. The command took 64 ms.
-- **`cmod list` keeps its time.** It starts `claude` once, as today.
+- **`cmod list` keeps its time.** It starts `claude` once.
 - **No session start lists plugins.** The cmod plugin reads `links.json` there today to learn what is linked. `cmod serve` lists the plugins whenever they change, so it can give that answer.
 - **The whole suite stays under 90 s.** cmod's 72 tests of this took 104 s, because each starts `cmod`. Here a test calls the method itself.
 
