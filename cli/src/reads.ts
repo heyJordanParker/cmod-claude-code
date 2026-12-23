@@ -12,7 +12,7 @@ import { factsAfter, noFacts, placeReader, projectFolders, sessionTranscripts, s
 
 export type HeldSession = { readonly native: NativeId; readonly revision: string }
 
-export type SessionFacts = { readonly title: string | null; readonly model: string | null; readonly color: string | null; readonly agentType: string | null; readonly cwd: string | null; readonly forkedFrom: NativeId | null }
+export type SessionFacts = { readonly title: string | null; readonly model: string | null; readonly color: string | null; readonly agentType: string | null; readonly effort: string | null; readonly cwd: string | null; readonly forkedFrom: NativeId | null }
 
 export type PlacedChange = { readonly change: SessionChange; readonly place: string | null; readonly request?: Request }
 
@@ -152,8 +152,8 @@ function requestOf({ at, raw }: Step, requested: ReadonlyMap<string, string>): {
   return { id: message['id'], request: { model: usage.model, kind: at.task === undefined ? 'turn' : 'subagent', input: count('input_tokens'), output: count('output_tokens'), cacheRead: count('cache_read_input_tokens'), cacheCreation: count('cache_creation_input_tokens'), costUsd: null, durationMs: null } }
 }
 
-function sessionFacts({ title, customTitle, model, modelChoice, color, agentType, agentChoice, cwd, forkedFrom }: Facts): SessionFacts {
-  return { title: customTitle ?? title, model: modelChoice ?? model, color: color === 'default' ? null : color, agentType: agentChoice ?? agentType, cwd, forkedFrom: forkedFrom === null ? null : NativeId.parse(forkedFrom) }
+function sessionFacts({ title, customTitle, model, modelChoice, color, agentType, agentChoice, effort, cwd, forkedFrom }: Facts): SessionFacts {
+  return { title: customTitle ?? title, model: modelChoice ?? model, color: color === 'default' ? null : color, agentType: agentChoice ?? agentType, effort, cwd, forkedFrom: forkedFrom === null ? null : NativeId.parse(forkedFrom) }
 }
 
 function isReadOn(kept: Kept, transcripts: readonly Transcript[]): boolean {
