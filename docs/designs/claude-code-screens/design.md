@@ -65,11 +65,11 @@ These eight lines leave the plugin's `Capabilities.md`, and the other 2 stay. cm
 
 ### Precedent
 
-VS Code's workbench, unchanged. The plugin still knows each mod's widgets, views, and pages.
+VS Code's workbench, unchanged.
 
 ### API changes
 
-These are the needs, and cmod's orchestrator decides the form of each. A person has each one on cmod's screens today, and no command or interface gives it to another app.
+cmod's orchestrator decides the form of each need. A person has each one on cmod's screens today, and no command or interface gives it to another app.
 
 | Need | What a person loses without it | What exists today |
 | --- | --- | --- |
@@ -144,3 +144,4 @@ Each check runs before a release, in a hidden test session that loads this mod f
 ## Revisions
 
 1. The screens read the `cmod` command and `cmod/UI` in place of `cmod/Mods` and `cmod/Log`.
+2. Shorter, with nothing else changed.
