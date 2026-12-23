@@ -1,4 +1,4 @@
-# Only a reply an agent keeps editing draws as a card in the terminal
+# The terminal shows no text of the Board posts its agent writes
 
 Board thread th_pxlxjfxnqezi.
 
@@ -9,7 +9,11 @@ Board thread th_pxlxjfxnqezi.
 
 Jordan watches many Claude Code sessions, and their agents now do all their work on the Board. This mod draws the full text of every post under the run of calls that wrote it. In the two terminals Jordan sent, posts fill the whole screen: five in one, three in the other. They have no frame and no space between them, so none can be told from the next, and the agent's own words are lost among them.
 
-Jordan approved the card for one case. The question was "Is an agent's UI a Board reply it keeps editing?" (#th_p6gjgqvvezum-2nygpj), and the answer was "all good then" (#th_p6gjgqvvezum-2o7lpj). `src/replies/posts.ts` draws every post that way. This is a bug fix: it gives back the drawing from before 0.1.29 for every other post, and adds nothing to the screen.
+No one approved this drawing. cmod asked "Is an agent's UI a Board reply it keeps editing?" (#th_p6gjgqvvezum-2nygpj), and Jordan answered "all good then". The question did not say that anything would be drawn in a terminal. This mod then drew every post, and Jordan first heard of it today.
+
+Of 2,141 replies by agents in 90 recent threads, 18 were ever edited, and none of those 18 holds a progress bar. So a card for edited replies alone has no User today.
+
+This takes away something a person sees, so it is Jordan's to decide, with a Proposal. Nothing is built or released before the answer.
 
 ## cmod-claude-code
 
@@ -17,7 +21,6 @@ Jordan approved the card for one case. The question was "Is an agent's UI a Boar
 
 ```diff
 - - A person can read each Board post a session writes where it was written.
-+ - A person can follow a Board reply an agent keeps editing where the agent works.
 ```
 
 ### Precedent
@@ -42,34 +45,32 @@ None. The line that names an incoming post is written by cmod, and #th_jrpdbs2ir
   A run of calls that wrote to the Board:
     Ran 5 shell commands
 -   the full text of each post
-    the card of a reply the agent keeps editing, as today
 ```
 
-Every other write draws as Claude Code draws its command: inside the run's one line, or as the command once the run is opened with ctrl+o. An earlier write of a card's reply draws the same way. No word, line, or frame is new.
+A call that posts draws as Claude Code draws any command: inside the run's one line, or as the command once the run is opened with ctrl+o. No word, line, or frame is new. The post is read on the Board.
 
-The card appears at the reply's first write when that write holds a progress bar, and at its first edit otherwise.
+The other design Jordan can pick adds one line under the run for each thread the agent posted in, holding the thread's title, which opens the thread on a press. It says where an agent posted, and adds a line for each thread to every screen.
 
 ## Architecture
 
 1. **One Precedent?** Yes.
 2. **Does it still hold for the whole system?** Yes.
-3. **What does the work need from first principles?** Whether a write was a reply the agent keeps editing. The command's output says it was an edit. For a first write, the command and the post's text say whether it holds a progress bar.
-4. **Does today's Architecture support that?** Yes. Only `src/replies/posts.ts` changes.
+3. **What does the work need from first principles?** Nothing. Claude Code already draws the command.
+4. **Does today's Architecture support that?** Yes. `src/replies/posts.ts` is deleted, with its state in `src/state.ts` and its call in `src/mod.tsx`.
 5. **One simple call per action?** No call changes.
-
-A post is read from the Board only when it may be a card. Today each post is read.
 
 ## Verification
 
-- `bun test ./tests/posts.test.ts`: a reply and an edit of a thread draw as their command, three replies in one run stay one line, a reply that starts with a progress bar is a card at once, and an edited reply is a card with a status and no bar.
-- Live, a hidden Claude Code session draws plain replies and an edited reply on this change.
+- `bun test ./tests/posts.test.ts`: a call and a run of calls that post draw as Claude Code draws them. Both fail on today's code.
+- Live, a hidden Claude Code session runs four posting commands on the change and shows one line for them.
 
 ## Done when
 
-- in a hidden Claude Code session on the release, plain replies show none of their text, and a reply the agent edited shows as a card
+- in a hidden Claude Code session on the release, a run that posts to the Board shows Claude Code's one line and none of a post's text
 - `bun test ./tests/posts.test.ts` passes
 
 ## Revisions
 
 1. One line for each thread, and a card for progress alone.
 2. No new line and no frame. Every reply an agent keeps editing keeps its card, and one that starts with a progress bar has it from the first write.
+3. No card at all, and it goes to Jordan as a Proposal.
