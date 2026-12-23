@@ -968,12 +968,9 @@ test('a chip cmod could not name asks again a minute later', async () => {
 
 // A Board answer can come after settle returns on a busy computer, so a title is drawn once it arrives.
 async function promptOnceTitled(tested: ReturnType<typeof testMod>, prompt: object): Promise<readonly string[]> {
-  let drawn = await tested.lines(Prompt, prompt as never)
-  for (let turn = 0; turn < 200 && drawn.join('').includes('th_'); turn += 1) {
-    await Bun.sleep(10)
-    drawn = await tested.lines(Prompt, prompt as never)
-  }
-  return drawn
+  await tested.lines(Prompt, prompt as never)
+  await tested.settle()
+  return tested.lines(Prompt, prompt as never)
 }
 
 test('a prompt the person typed draws a thread it names as a chip with its title', async () => {
