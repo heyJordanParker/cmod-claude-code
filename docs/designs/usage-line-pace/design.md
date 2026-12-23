@@ -36,11 +36,14 @@ None.
 
 ### Depends on
 
-`sessions.current.isActive` and `onActiveChange` of `@cmodjs/core`, in the release after 33.14.0. That library also lets a file be read by a range of bytes, so `ReadFile` in this mod's Claude Code binding, `claude-code/src/register.ts` and its test kit, takes the same range.
+- `sessions.current.isActive` and `onActiveChange` of `@cmodjs/core`, in the release after 33.14.0.
+- The one beat of th_uzz4mtw6dzki, in the same release: at rest, the library runs each `mod.every` of a minute or more, waits for the promise its listener returns, and then redraws once.
+
+That library also lets a file be read by a range of bytes, so `ReadFile` in this mod's Claude Code binding, `claude-code/src/register.ts` and its test kit, takes the same range.
 
 ## Overlaps
 
-None. cmod owns when a session rests and when it redraws. This mod owns when it reads the pool.
+None. cmod owns when a session rests, and runs its minute timers and its redraw together. This mod owns what it reads, and hands the library the promise of that read.
 
 ## UX changes
 
@@ -50,7 +53,8 @@ The accepted design of th_rtelxzairhmb holds them. This one adds none.
 | --- | --- | --- |
 | The one a person works in | a new number within 30 s, the bar glides | the same |
 | At rest | read every 30 s | read once a minute, the percent and the whole bar drawn together |
-| Looked at again | nothing | a waiting change is read at once, and the bar glides |
+| Looked at, pressed, scrolled, or sent a prompt after a rest | nothing | a waiting change is read at once, and the bar glides |
+| Only typed in after a rest | read every 30 s | the resting pace, until the prompt is sent |
 | Accounts open | each change at once | the same |
 
 ## Architecture
@@ -63,29 +67,33 @@ The accepted design of th_rtelxzairhmb holds them. This one adds none.
 All of it is in `src/oneclaude/pool.tsx`:
 
 - One timer replaces three: the wait after a read, the timer that wait starts, and the minute that moves the refill time. It runs every 30 s while the session is active and every 60 s at rest. Each time, it reads the pool if oneclaude told a change since the last read, and otherwise only moves the refill time.
-- The timer starts again when `onActiveChange` tells. cmod starts its own minute at the same moment, so a read at rest comes just after cmod may draw again, and is drawn at once.
+- The timer starts again when `onActiveChange` tells.
+- The timer's listener returns the promise of its read, so the library's redraw at rest waits for the new number. For that, `refresh` of `reader` in `src/follow.ts` returns its read's promise too.
 - When the session becomes active, a change that waited is read at once. With no change told, there is nothing to read.
 - At rest with Accounts closed, a bar takes its new length in one step.
 
-A session at rest that redraws another line between two reads, such as one that works unseen, draws the read up to a minute after it. So its usage line can be two minutes old, and it is up to date once a person looks.
+The time label in a reply needs no change. Its timer marks it as changed at a full minute, and the next beat draws it with the usage line, so it no longer takes the redraw the usage line needs.
 
 ## Verification
 
 Run on a copy of `main` with the library built from cmod's `main`:
 
 - Both new cases in `tests/pool.test.ts` fail on today's code and pass on the change.
-- The other tests pass: 149 with these.
+- The other tests pass, except the speed tests, which I did not run on this revision: 138 with these.
+
+The beat is not built yet, so no session has shown the minute at rest. Without it, two hidden sessions at rest showed numbers 119.9 s and 120.2 s old.
 
 ## Done when
 
 - `bun test ./tests/pool.test.ts` passes with a case for an active session and one for a session at rest
 
-Before the release, in a hidden test session with a small test mod that provides `oneclaude/Pool` and changes its usage every few seconds:
+Before the release, with cmod's beat, in a hidden test session with a time from the last hour in a reply, and a small test mod that provides `oneclaude/Pool` and changes its usage every few seconds:
 
 - active, the pool is read every 30 s
-- at rest, it is read once a minute, and a changed usage shows about a minute later at most, in its percent and in its bar
-- a key after the rest reads it at once
+- at rest for 10 minutes, it is read once a minute, and no number on the screen is older than 65 s, in the percent and in the bar
+- a press after the rest reads it at once
 
 ## Revisions
 
 1. First version.
+2. The read at rest goes on cmod's one beat, from th_uzz4mtw6dzki, because two timers that only start together drift apart. A typed key does not wake a session. The hidden check has a time label in it.
