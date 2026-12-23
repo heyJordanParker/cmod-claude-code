@@ -1,10 +1,12 @@
 import type { AgentSettings as ClaudeAgentSettings, CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
 import type { AgentDefinition, AgentRecord, File, Folder, Hook as HarnessHook, Listed, Project, SkillDefinition, Tool } from '../../node_modules/@cmodjs/core/agent.js'
 import type { BoardAttachment, BoardBlockedBy, BoardCall, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { Contact } from '../../node_modules/@cmodjs/core/records.js'
 import type { Change, DatabaseInfo, Document, DocumentWrite, Revision, RevisionsMissing, RevisionsOffered } from '../../node_modules/@cmodjs/core/store.js'
-import type { BoundKey, LinkedRules, Plugin, PluginChange, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
+import type { BoundKey, LinkedRules, Plugin, PluginChange, Release, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
 import type { Device } from '../../node_modules/@cmodjs/core/session/context/turn/device.js'
-import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, ProcessStatus, Refusal } from '../../node_modules/@cmodjs/core/session/session.js'
+import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, HeldSession, ChangePage, ProcessStatus, Refusal } from '../../node_modules/@cmodjs/core/session/session.js'
+import type { Unplaced } from '../../node_modules/@cmodjs/core/session/context/turn/message/message.js'
 import type { Attributes, Request } from '../../node_modules/@cmodjs/core/telemetry.js'
 import type { Workspace, WorkspaceAnswer, WorkspaceChange, WorkspaceChanged } from '../../node_modules/@cmodjs/core/workspace.js'
 
@@ -110,10 +112,13 @@ declare module 'claude-code' {
     }
     'cmod/Harness': {
       methods: {
-        capabilities(): { harness: string; canFork: boolean; canResume: boolean }
+        capabilities(): { harness: string; canFork: boolean; canResume: boolean; sessionVariable?: string }
         end(session: SessionWire): { isEnded: boolean }
         translate(record: Attributes): Request | null
         list(): HarnessRunning[]
+        sessions(): HeldSession[]
+        changes(native: string, options: { after: string | null }): ChangePage
+        messages(native: string, places: string[]): (Unplaced | null)[]
         launch(intent: LaunchIntent): { program: string; args: string[]; env: Record<string, string>; cwd: string; isDetached?: boolean }
         fork(source: string, options?: { at?: string; native?: string }): string
         exportSession(native: string, to: { path: string; since?: string; isAll?: boolean }): { cursor: string }
@@ -128,10 +133,11 @@ declare module 'claude-code' {
         test(checkout: Folder): Refusal | { hasTests: boolean }
         types(checkout: Folder): TextFile[]
         pluginFiles(checkout: Folder, use: 'link' | 'release'): TextFile[]
+        releaseFiles(release: Release): TextFile[]
         changeSettings(mod: Pick<Plugin, 'name'>, changes: SettingChange[]): File[]
         hotkeys(): BoundKey[]
         bindKeys(mod: Pick<Plugin, 'name'>, keys: BoundKey[]): { bound: BoundKey[]; kept: BoundKey[] }
-        linkRules(project: Project, mods: Plugin[]): LinkedRules[]
+        linkRules(project: Project, mods: { name: string; folder?: Folder }[]): { linked: LinkedRules[]; placed: string[]; removed: string[]; watched: (File | Folder)[] }
         configRoot(): Folder
       }
       events: { Change: { readonly native: string; readonly part: 'discovered' | 'messages' | 'status' | 'ended' | 'running' } }
@@ -174,6 +180,9 @@ declare module 'claude-code' {
         archived(): string[]
       }
       events: { Change: { readonly session: string; readonly isArchived: boolean } }
+    }
+    'cmod/Log': {
+      methods: { add(entry: { mod: string; id: string; level: 'error' | 'warning'; message: string; details: string; at: string; version?: string; contact?: Contact; session?: string }): null }
     }
     'cmod/Database': {
       methods: {

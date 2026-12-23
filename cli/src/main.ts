@@ -84,9 +84,6 @@ async function serve(): Promise<void> {
     changes: timed('changes', (native: string, options: { readonly after: string | null }) => reads.changes(native, options)),
     messages: timed('messages', (native: string, places: readonly string[]) => reads.messages(native, places)),
   }
-  // No released @cmodjs/core has the types of releaseFiles and of a linkRules
-  // that takes mod names yet, so these methods go untyped until one does.
-  const pluginMethods = servePlugins(report) as object
   provided = provide(harnessInterface, {
     capabilities: () => capabilities,
     launch: timed('launch', async (intent) => {
@@ -101,7 +98,7 @@ async function serve(): Promise<void> {
     translate,
     list: timed('list', list),
     ...transcriptReads,
-    ...pluginMethods,
+    ...servePlugins(report),
     exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),

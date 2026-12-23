@@ -8,7 +8,7 @@
     "speed": "bun test ./tests/speed.test.ts && cd cli && bun test ./tests/speed.test.ts"
   },
   "dependencies": {
-    "@cmodjs/core": "^33.13.0"
+    "@cmodjs/core": "^33.19.0"
   },
   "files": [
     "claude-code",
