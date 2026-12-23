@@ -4,6 +4,7 @@ import { engineOf } from '../../node_modules/@cmodjs/core/runtime/engine.js'
 import { Badge } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { reader } from '../follow.js'
+import { badgeColor } from '../replies/agents.js'
 
 export type RolesList = { readonly roles: readonly Role[]; readonly errors: readonly string[]; readonly folders: readonly string[] }
 
@@ -12,7 +13,7 @@ export type RolesState = { readonly memory: { roles: RolesList | null; sessionRo
 export const rolesMemory: RolesState['memory'] = { roles: null, sessionRoles: [] }
 
 function RoleBadge({ role }: { readonly role: Pick<Role, 'name' | 'color'> }): JSX.Element {
-  return role.color === '' ? <Badge>{role.name}</Badge> : <Badge color={role.color}>{role.name}</Badge>
+  return role.color === '' ? <Badge>{role.name}</Badge> : <Badge color={badgeColor(role.color)}>{role.name}</Badge>
 }
 
 function roleWidget<State extends RolesState>(): WidgetInit<State> {
@@ -37,7 +38,7 @@ function RoleLine({ role }: { readonly role: Role }): JSX.Element {
   return (
     <Box flexDirection="column">
       <Box gap={1}>
-        <RoleBadge role={role} />
+        <Box flexShrink={0}><RoleBadge role={role} /></Box>
         <Text dimColor wrap="truncate-end">{role.description}</Text>
       </Box>
       {role.permissions.deny.length === 0 ? null : <Text dimColor>{`    denies ${role.permissions.deny.join(', ')}`}</Text>}
