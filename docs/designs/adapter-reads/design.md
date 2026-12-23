@@ -47,16 +47,18 @@ No line changes. A person finds and reads their sessions as today.
 `cmod/Harness`, as this program provides it once this ships:
 
 ```diff
-  capabilities, launch, fork, end, translate, list
+  launch, fork, end, translate
   exportSession, importSession, readExports
+  capabilities(): harness, canFork, canResume
++   and `CLAUDE_CODE_SESSION_ID`, the variable that holds a session's id
 + sessions(): { native, revision }[]
 + changes(native, { after }): { changes, session, cursor, isRestart, isLast }
-+ messages(places): (Message | null)[]
++ messages(native, places): (Message | null)[]
   list(): each running process
 +   with `carries`, the session whose environment it was started in
 ```
 
-The types are cmod's, from `core/docs/session.md` on its `main`. `carries` is new there, so cmod adds it to the type of `list`. `Module.md` gains these three beside the ones it names.
+The types are cmod's. Three parts are not on its `main` yet, and cmod agreed in #th_p5liujbfhjvj-4aybpj to add them: `carries`, the name of the variable, and the session as the first argument of `messages`. The name is for a start command an agent runs inside tmux, which cmod reads from that process. `Module.md` gains these three beside the ones it names.
 
 ### Depends on
 
@@ -95,13 +97,21 @@ A real session of 345 MB steps through in 1.9 s of processor time, all pages tog
 - **The cursor** is a short text. It names how far each file was read, and the state kept with it.
 - **The state** is what the conversation is in the middle of, such as an open turn. It is 7 KB on average here, but 3.7 MB at most, so it does not travel in the cursor. The program keeps it in its own folder, for the last cursor asked and the one answered, as the Plan says.
 - **A restart** is answered with `isRestart` when the state is gone, a file got shorter, or a new version reads transcripts differently.
-- **The switch.** cmod holds an offset per file and the same state for every session. `changes` also takes those two in place of a cursor, written as JSON, so step 3 reads no session again from its start.
+- **The state ends with its session.** The program already watches the transcripts. It deletes a session's state when its transcript goes, and at its start the state of each session that has none.
+
+### The switch happens once for each session, and reads nothing again
+
+cmod holds an offset per file and the same state for every session. It also holds a file, an offset, a length, and a part for each of the 6,048,429 messages it indexed.
+
+- **What cmod hands over:** the first `changes` of a session takes all of that as JSON in place of a cursor.
+- **What it gets back:** the first page also holds a place for each message handed over, in the same order. Making them opens no transcript.
+- **Where it ends:** cmod drops this form in the version after step 3, and this mod drops it with that version.
 
 ### `messages` finds a message by its place alone
 
-A place holds the session, the subagent, the line's offset and length, and the message's number in that line. It also holds what the line does not say: the context, the turn, the agent, and for a tool's result the line of its call. Ids are written short, so a place takes about 90 bytes.
+A place says only where the message stands: which of the session's files, the line's offset and length, and the message's number in that line. The place of a tool's result adds the offset of the line that called the tool. cmod's index knows the session, the turn, the context, and the agent, so cmod adds those to the message itself.
 
-This Mac's index holds 6,048,429 messages in 5.7 GB. Places add about 0.5 GB to it, less the four number columns they replace. How cmod stores them is cmod's.
+A place made at the switch has no line of the call. Its read looks back through the transcript for it, as cmod's read looks back through its rows today.
 
 A place whose line now holds another message answers the message that is there, with its own id, and `null` when there is none. cmod compares the id, as it does today.
 
@@ -135,6 +145,8 @@ cli/src/
 - The same session read in one go, and read again after each page with the program restarted between, gives the same changes.
 - The JSON cmod holds for a session, handed in as the first cursor, reads only what came after it.
 - `messages` gives the same message as `changes` for every place of those three sessions.
+- The rows cmod holds for those three sessions, handed over at the switch, get places that give the same messages as cmod gives for them today.
+- After a session is deleted, the program's folder holds no state of it. The same holds for one deleted while the program was stopped.
 - A session started through tmux from another session lists with `carries` naming that one. A session started from a plain terminal lists without it.
 - `bun run speed` holds a page of `changes`, a `messages` of 50, and a `sessions` to 50 ms on the main thread.
 - With `harness` in `package.json`, a cmod that does not know it checks, sets up, and starts the mod as before. A cmod from `main` starts it from the record, with no name in cmod.
@@ -145,7 +157,8 @@ Undo: the previous version of the mod, which any cmod still starts by name.
 
 - The mod's `package.json` has its version and `"harness": "claude-code"`, and `cmod setup` records it.
 - Its program answers `sessions`, `changes`, and `messages` with the types on cmod's `main`.
-- `list` names the session a process carries.
+- `list` names the session a process carries, and `capabilities` names the variable that holds a session's id.
+- A message cmod indexed before the switch opens after it.
 - The last 50 messages of a session of about 328 MB take at most 0.05 s.
 - The read of an exported 61 MB session takes under 2 s of processor time, and the full suite stays under 90 s.
 - `history-worker.ts` and `shards.ts` are gone.
