@@ -6,7 +6,6 @@ import { blocks } from './replies/blocks.js'
 import { code } from './replies/code.js'
 import { emphasis, setCommands } from './replies/emphasis.js'
 import { messageRows } from './replies/messages.js'
-import { posts } from './replies/posts.js'
 import { referencesIn } from './replies/references.js'
 import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
@@ -36,7 +35,6 @@ export const cmodClaudeCode = defineMod({
     emphasis(mod)
     blocks(mod)
     attachments(mod)
-    posts(mod)
     code(mod)
     subagentsOf(mod)
     const readCommands = () =>

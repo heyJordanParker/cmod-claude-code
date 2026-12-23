@@ -6,7 +6,6 @@
 - A person sees a Board file a reply names drawn in place (`src/replies/attachments.ts`).
 - A person sees a thread, an agent, a channel, or a project a reply, a Board post, or the person's own prompt names in the Board's form drawn as a chip with its title, and opens a thread, channel, or project in the browser app by pressing it (`src/replies/references.ts`).
 - A person reads one time the same way in every app, and opens its date and clock time from the label (`src/replies/references.ts`).
-- A person sees each Board post the session writes, replies to, or edits as one card at its newest write in place of the command, or under the one line a run of calls folds to, drawn as the Board draws it and redrawn on each edit, and opens its thread in the browser app by pressing it (`src/replies/posts.ts`).
 - A person sees another session's message, cmod mail, a Board post, and another mod's prompt as one line with the sender's badge (`src/replies/messages.ts`).
 - A person sees how full the session's context is, toward its next compaction, as a bar below the prompt (`src/widgets/context.tsx`).
 - A person sees the agent the session runs as below the prompt (`src/replies/agents.ts`).
