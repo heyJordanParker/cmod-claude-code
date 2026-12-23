@@ -128,6 +128,25 @@ export type Candidate = { readonly target: string; readonly os: string; readonly
 
 export type Adding = { readonly target: string; readonly error?: string }
 
+export type RulebookFinding = {
+  readonly rule: string
+  readonly line: number
+  readonly level: 'error' | 'warning'
+  readonly message: string
+}
+
+export type RulebookReport = {
+  readonly path: string
+  readonly findings: readonly RulebookFinding[]
+  readonly failures: readonly { readonly rule: string; readonly reason: string }[]
+}
+
+export type RulebookResults =
+  | { readonly status: 'idle' }
+  | { readonly status: 'running'; readonly files: readonly string[] }
+  | { readonly status: 'done'; readonly reports: readonly RulebookReport[]; readonly failures: readonly string[] }
+  | { readonly status: 'failed'; readonly error: string }
+
 declare module 'claude-code' {
   interface AgentSettings {
     readonly icon?: string
@@ -154,6 +173,10 @@ declare module 'claude-code' {
         optimizePrompt(): { readonly text: string }
       }
       events: { Change: { readonly change?: number } }
+    }
+    'rulebook/Results': {
+      methods: { results(): RulebookResults }
+      events: { Change: Record<string, never> }
     }
     'totalrecall/Recall': {
       methods: { state(): Recall | null }
