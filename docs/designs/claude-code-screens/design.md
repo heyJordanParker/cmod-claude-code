@@ -4,11 +4,11 @@ Board thread th_xyvrjmudqg4r.
 
 ## Problem
 
-Jordan opens the Sidebar, Settings, the Log, and History in his Claude Code sessions. The cmod plugin draws them, so cmod can not run beside another harness without carrying Claude Code screens, and each change to a Claude Code screen is a cmod release. Nothing records how often he opens each one.
+Jordan opens the Sidebar, Settings, the Log, and History in his Claude Code sessions. The cmod plugin draws them, so cmod can not run beside another harness without carrying Claude Code screens, and each change to a Claude Code screen is a cmod release. How often is unknown.
 
 Source, Jordan, 12-20, as jarvis quotes him in the thread's first post: "cmod should stop drawing anything in claude code (it should stop knowing about claude code fundamentally - this logic all moves & gets redesigned in cmod-claude-code)".
 
-This design does it for the cmod plugin's own screens. th_tjel3u2ojqvt does it for the rest of cmod, with the widget rows by the prompt, which cmod's core draws.
+This design does it for the cmod plugin's own screens. th_tjel3u2ojqvt does the rest, with the widget rows by the prompt.
 
 The earlier design of this thread read two interfaces, `cmod/Mods` and `cmod/Log`. cmod never built them. The browser app and Herdr read the same data from the `cmod` command, and so will this mod.
 
@@ -144,4 +144,4 @@ Each check runs before a release, in a hidden test session that loads this mod f
 ## Revisions
 
 1. The screens read the `cmod` command and `cmod/UI` in place of `cmod/Mods` and `cmod/Log`.
-2. Shorter, with nothing else changed.
+2. and 3. Shorter, with nothing else changed.
