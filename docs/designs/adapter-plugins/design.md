@@ -1,6 +1,6 @@
 # cmod manages Claude Code's plugins through this mod
 
-Board thread th_7v77cxfy3wjg. It is the second half of step 2 of cmod's Plan "cmod names no harness". The first half was the reads of sessions, th_p5liujbfhjvj.
+Board thread th_7v77cxfy3wjg. It is the second half of step 2 of cmod's Plan "cmod names no harness". The first half is th_p5liujbfhjvj.
 
 ## Problem
 
@@ -42,12 +42,11 @@ The types are cmod's. It adds one method and changes another before this build s
 ```diff
 + releaseFiles({ plugin, repository, tag, archive: { url, sha256 }, dependencies }): TextFile[]
 - linkRules(project, mods: Plugin[]): LinkedRules[]
-+ linkRules(project, mods: { name, folder }[]): { linked: LinkedRules[], watched: (File | Folder)[] }
++ linkRules(project, mods: { name, folder? }[]):
++   { linked: LinkedRules[], placed: string[], removed: string[], watched: (File | Folder)[] }
 ```
 
 `changePlugin`, `link`, `unlink`, `test`, and `types` get 600 s to answer. The others keep 30 s.
-
-One part is still open with cmod: the answer of `linkRules` also needs `placed` and `removed`, as `cmod rules sync --json` has them. From these the cmod plugin tells the agent which rules began or stopped applying.
 
 `Module.md` gains one line that names the methods.
 
@@ -57,12 +56,10 @@ One part is still open with cmod: the answer of `linkRules` also needs `placed` 
 
 ## Overlaps
 
-Claude Code's plugins, settings, hotkeys, and rules are written by both cmod and this mod until step 3 of the Plan. From then on this mod alone writes them.
-
-The four record files below have one owner at a time:
+Both cmod and this mod write Claude Code's plugins, settings, hotkeys, and rules until step 3 of the Plan. Then only this mod does. The four record files below have one owner at a time:
 
 - **Until step 3, cmod owns them and their form.** This mod reads and writes that form, under cmod's locks.
-- **From step 3, this mod owns them.** cmod reads and writes none. They stay at the same paths, because Claude Code knows `releases/` by its path.
+- **From step 3, this mod owns them.** cmod reads and writes none. Their paths stay, because Claude Code knows `releases/` by its path.
 
 The install record, the install step, a mod's program, secrets, and data stay cmod's, and so does the combo a hotkey keeps when its mod is updated.
 
@@ -91,17 +88,17 @@ Until step 3, each program can undo what the other changed:
 
 ### The code moves, and one file maps it to the types
 
-- `cli/src/plugins.ts` is new: the 15 methods, in cmod's types.
-- `cli/src/bundle-worker.ts` is new: it bundles a release off the main thread.
+- `cli/src/plugins.ts` is new, with the 15 methods.
+- `cli/src/bundle-worker.ts` is new, and bundles a release off the main thread.
 - `claude.ts`, `settings.ts`, `store.ts`, and `plugin.ts` in `cli/src/cmod/` are brought up to cmod's `main`.
 - `rules.ts` and `bundle.ts` join them, from cmod's `rules.ts` and `publish.ts`.
 
 ### Where a method is more than today's code
 
-- **`plugins`** starts `claude plugin list` once, as `cmod list` does today. The source and the updates of a plugin come from `known_marketplaces.json` and `settings.json`, which named the same 17 marketplaces as `claude plugin marketplace list` here, in 1 ms. It adds a linked checkout Claude Code does not list, and leaves out sensitive options.
+- **`plugins`** starts `claude plugin list` once, as `cmod list` does today. The source and the updates of a plugin come from `known_marketplaces.json` and `settings.json`, which named the same 17 marketplaces as `claude plugin marketplace list` here, in 1 ms. It adds a linked checkout missing there, and leaves out sensitive options.
 - **`changePlugin`** answers the plugin from a new list. `update` takes away the hold on one release first.
 - **`configurePlugin`** takes a `null` out of `settings.json`, and refuses it for a secret, as `cmod options unset` does.
-- **`linkRules`** starts no process. cmod names every mod it has set up. From Claude Code's settings files this mod decides where each link goes, as today: for every project, for this one, or nowhere, with an exclusion where a project turned the mod off. A mod not named loses its link. The cmod plugin's folder is its installed copy, read from `installed_plugins.json`.
+- **`linkRules`** starts no process. cmod names every mod it has set up and itself, on or off, and gives a folder only for one a session loads from it. This mod finds the copy that runs in Claude Code's files, picking as `cmod setup` does. Those files also say where it is on, and so where its link goes, as today: for every project, for this one, or nowhere, with an exclusion where a project turned it off. A mod not named loses its link.
 - **`types`** loads Claude Code once in a temporary folder with the mod's manifest, and answers the files it writes there. A trial wrote all four in 1.6 s.
 - **`pluginFiles`** answers `plugin.json` with the version of `package.json`, the declared options, and the dependency on `cmod-claude-code`, or on `cmod` for this mod itself. For a release it adds the bundled hooks module and `hooks.json`.
 - **`releaseFiles`** answers the `marketplace.json` that lists the finished release and the plugins it depends on.
@@ -131,24 +128,23 @@ Until step 3, each program can undo what the other changed:
 I traced each caller of the three files. Three things have no method:
 
 - **Checkouts still in `CLAUDE_CODE_PLUGIN_DIRS`.** This program calls its own `link` for each when it starts, and `link` takes it out of the variable.
-- **A plugin changed outside cmod.** `cmod serve` watches `installed_plugins.json`. This program watches it instead, and calls `changed('plugins')` of `cmod/Store`.
+- **A plugin changed outside cmod.** `cmod serve` will keep the last answer of `plugins` until this program calls `changed('plugins')` of `cmod/Store`. It calls it when `installed_plugins.json`, `known_marketplaces.json`, the person's `settings.json`, or `links.json` changes.
 - **The home of a trial.** Its settings, options, and hotkeys go to that home. #th_ddgjnnf7w2au holds this, and step 3 waits for it.
 
 ### What it costs
 
 - **A session start links its rules in about 10 ms.** That is today's code in a running program, at a load of 146. The command took 64 ms.
-- **`cmod list` keeps its time.** It starts `claude` once.
-- **No session start lists plugins.** The cmod plugin reads `links.json` there today to learn what is linked. `cmod serve` lists the plugins whenever they change, so it can give that answer.
-- **The whole suite stays under 90 s.** cmod's 72 tests of this took 104 s, because each starts `cmod`. Here a test calls the method itself.
+- **`cmod list`, `setup`, `check`, `watch`, `update`, and a session start get faster.** They read the answer `cmod serve` keeps, where `claude plugin list` took 1.1 s here. Only a command with no `cmod serve` asks this mod.
+- **The whole suite stays under 90 s.** A test here calls the method itself and starts no `cmod`.
 
 ### No fix of cmod is lost before step 3
 
 cmod changes its own copies until it deletes them. `cli/tests/same-files.ts <cmod checkout>` says whether this mod still does the same:
 
-1. It fails and names each commit that changed a copied file since the cmod commit this mod last took over.
+1. It fails and names each commit that changed a copied file since the cmod commit this mod last took over. This also finds a speed fix, which changes no file in a home.
 2. It runs cmod's commands in one new home and the methods in another, and compares every file.
 
-Step 3 runs it on its last commit before the deletion, and deletes nothing while it fails. What it finds is fixed and released here first.
+Step 3 runs it on its last commit before the deletion, and deletes nothing while it fails.
 
 ### Not in this work
 
@@ -159,12 +155,14 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 - `bun cli/tests/same-files.ts ~/Developer/cmod` passes for install, link, configure, hotkeys, rules, and remove. Times and the home's path are left out.
 - A setting changed by `cmod settings update` goes back through `changeSettings` with no changes. The other way round, `cmod teardown` does it. A value the person changed since stays.
 - Each of the two unlinks a checkout the other linked.
-- The real `claude` runs all of the above once, in a temporary home.
+- The real `claude` runs the above once, in a temporary home.
 - `types` answers what `cmod check` writes, for one mod.
 - For this mod, `pluginFiles` and `releaseFiles` give the bundle and the `marketplace.json` that `cmod publish --dry-run` builds, with the `cmod-claude-code` dependency as the one difference, and `validate` passes on them.
-- `linkRules` starts no process and takes under 50 ms. `plugins` starts `claude` once. A stand-in for `claude` counts the starts.
+- `linkRules` starts no process and takes under 50 ms. `plugins` starts `claude` once. A stand-in counts the starts.
+- A mod turned off, for one project or for all, loads no rules, and the cmod plugin's rules come from its installed copy.
+- `changed('plugins')` is called when each of the four watched files changes.
 - A checkout in `CLAUDE_CODE_PLUGIN_DIRS` is linked once the program started.
-- Bundling a release holds the main thread under 50 ms.
+- A release holds the main thread under 50 ms.
 - `cmod check` passes, with the suite under 90 s.
 
 ## Done when
@@ -176,4 +174,5 @@ Step 3 runs it on its last commit before the deletion, and deletes nothing while
 ## Revisions
 
 - 1: the first.
-- 2: the cost after step 3, cmod's new types, a check for later fixes of cmod, each command matched to its methods, and one owner of the record files.
+- 2, 3: the cost after step 3, cmod's new types, a check for later fixes of cmod, the table of commands, and one owner of the record files.
+- 4: the last form of `linkRules`, and who keeps the list of plugins.
