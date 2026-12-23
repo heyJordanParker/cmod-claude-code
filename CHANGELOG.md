@@ -7,6 +7,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A restarted session no longer calls its agents unfinished, and no longer tells Claude to start them again. They work on through the restart.
+
+## [0.1.58]
+
+### Fixed
+
 - On a computer without Herdr, a session starts under the id cmod gave it, so an agent can start a copy of itself there.
 - A very long prompt that names a thread or a time is shown again. Claude Code left it out of the conversation.
 - A prompt that names a thread or a time keeps its blank lines.
