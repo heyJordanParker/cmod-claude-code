@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Fixed
+
+- A message from the Board reads as a sentence that names its thread, such as `Fix the build is ready for you`, where some showed as raw JSON. A link in it shows its text, and a long title ends at a whole word.
+
 ## [0.1.59]
 
 ### Fixed

@@ -5,6 +5,7 @@ import { isObject } from '../../../node_modules/@cmodjs/core/records.js'
 import type { ModSession } from '../../../node_modules/@cmodjs/core/harness.js'
 import { cmodPluginName } from '../../../node_modules/@cmodjs/core/runtime/dependencies.js'
 import type { Device } from '../../../node_modules/@cmodjs/core/session/context/turn/device.js'
+import { interfaceMethods } from '../../../node_modules/@cmodjs/core/runtime/interfaces.js'
 import { conversationMethods } from '../../../node_modules/@cmodjs/core/runtime/sessions.js'
 import { partMethods, type PartRequest } from '../../../node_modules/@cmodjs/core/runtime/ui.js'
 import { untagged } from '../../../node_modules/@cmodjs/core/session/context/turn/message/note.js'
@@ -171,7 +172,7 @@ export function fakeClaude(plugin: { readonly name: string; readonly root: strin
   }
 
   const cmodTakesParts: ModSession['cmod']['call'] = async (input) => {
-    if (input.to === cmodPluginName && (input.method === partMethods.changed || input.method === conversationMethods.currentSession)) return null
+    if (input.to === cmodPluginName && (input.method === partMethods.changed || input.method === conversationMethods.currentSession || input.method === interfaceMethods.started)) return null
     throw new Error(`cmod.call(${JSON.stringify(input)}) has no fake answer. Set fakes.cmod.call on the tested mod.`)
   }
 

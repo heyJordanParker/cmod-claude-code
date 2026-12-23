@@ -67,6 +67,21 @@ test("a Board post that reaches the session as a message from its poster draws a
   expect(await tested.lines(Prompt, message as never)).toEqual([' Independent orchestration audit  in #loops · Timer fired: time to check back.'])
 })
 
+test("a Board event that is not a post draws as a sentence that names its thread, and a link in a post as its text", async () => {
+  const { agentType: _agentType, ...plain } = auditor
+  const tested = testMod(cmodClaudeCode, { sessions: [plain] })
+  const drawn = async (type: string, text: string) => {
+    const event = { type, payload: { id: 'thread-2', thread: 'thread-2' }, message: { id: 'thread-2', channel: 'loops', text, author: { kind: 'agent', handle: 'a1b2c3d4', name: auditor.title, avatar: null } }, actor: { id: 'board', kind: 'system', handle: 'board', name: 'Board', avatar: null } }
+    const prompt = { text: `<board-event>${JSON.stringify(event)}</board-event>`, origin: { kind: 'peer' }, from: { name: auditor.title }, isExpanded: false } as const
+    await tested.lines(Prompt, prompt as never)
+    await tested.settle()
+    return tested.lines(Prompt, prompt as never)
+  }
+
+  expect(await drawn('task.ready', '# Fix the build\n\nSource: the run')).toEqual([' Independent orchestration audit  in #loops · Fix the build is ready for you'])
+  expect(await drawn('message.posted', '[Revision 4](https://example.com/commit/abcdef12) is up')).toEqual([' Independent orchestration audit  in #loops · Revision 4 is up'])
+})
+
 test("a sender cmod finds no agent for draws with no badge, and the person's own prompt draws as Claude Code draws it", async () => {
   const { agentType: _agentType, ...plain } = auditor
   const tested = testMod(cmodClaudeCode, { sessions: [plain] })
