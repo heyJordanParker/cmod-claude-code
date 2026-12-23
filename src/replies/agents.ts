@@ -19,14 +19,14 @@ export type AgentState = { readonly memory: { agent: AgentLook | null } }
 
 export const agentMemory: AgentState['memory'] = { agent: null }
 
-const lookIn = (color: string | undefined): string => (color === undefined ? uncolored : agentColors.has(color) ? `${color}_FOR_SUBAGENTS_ONLY` : color)
+export const badgeColor = (color: string | undefined): string => (color === undefined ? uncolored : agentColors.has(color) ? `${color}_FOR_SUBAGENTS_ONLY` : color)
 
 export async function agentLook({ agentType, color, project }: Pick<Session, 'agentType' | 'color' | 'project'>): Promise<AgentLook | undefined> {
   if (agentType === undefined) return undefined
   if (agentType === builtInType) return { name: agentType, color: uncolored }
   const defined = await agents.get(agentType, { path: project })
   const icon = defined?.settings.icon
-  return { name: agentType, color: lookIn(color ?? defined?.color?.name), ...(icon === undefined || icon === '' ? {} : { icon }) }
+  return { name: agentType, color: badgeColor(color ?? defined?.color?.name), ...(icon === undefined || icon === '' ? {} : { icon }) }
 }
 
 function glyphOf(icon: string | undefined): string | undefined {
