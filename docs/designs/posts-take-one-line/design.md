@@ -9,7 +9,7 @@ Board thread th_pxlxjfxnqezi.
 
 Jordan watches many Claude Code sessions, and their agents now do all their work on the Board. This mod draws the full text of every post under the run of calls that wrote it. In the two terminals Jordan sent, posts fill the whole screen: five in one, three in the other. They have no frame and no space between them, so none can be told from the next, and the agent's own words are lost among them.
 
-No one approved this drawing. cmod asked "Is an agent's UI a Board reply it keeps editing?" (#th_p6gjgqvvezum-2nygpj), and Jordan answered "all good then". The question did not say that anything would be drawn in a terminal. This mod then drew every post, and Jordan first heard of it today.
+No one approved this drawing. cmod asked "Is an agent's UI a Board reply it keeps editing?" (#th_p6gjgqvvezum-2nygpj), and Jordan answered "all good then". The question did not say that anything would be drawn in a terminal. This mod then drew every post, and it shipped before Jordan saw a picture of it.
 
 Of 2,141 replies by agents in 90 recent threads, 18 were ever edited, and none of those 18 holds a progress bar. So a card for edited replies alone has no User today.
 
