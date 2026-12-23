@@ -4,6 +4,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Fixed
+
+- A very long prompt that names a thread or a time is shown again. Claude Code left it out of the conversation.
+- A prompt that names a thread or a time keeps its blank lines.
+
 ## [0.1.57]
 
 ### Added

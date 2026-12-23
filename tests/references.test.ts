@@ -1,6 +1,6 @@
-import { afterEach, expect, setSystemTime, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, spyOn, test } from 'bun:test'
 import { Prompt, Reply } from '../node_modules/@cmodjs/core/mod.js'
-import { findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
+import { elements, findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
 
@@ -98,4 +98,27 @@ test('a press on a time shows its date and clock time, and the next press shows 
   expect(await line(text)).toBe('Shipped  yesterday 21:47 , and it runs.')
   await press()
   expect(await line(text)).toBe('Shipped  16h ago , and it runs.')
+})
+
+const typedPrompt = (text: string) => ({ text, origin: { kind: 'composer' }, isExpanded: false }) as never
+
+test('a prompt of 71,000 characters that names a time draws within the 20,000 elements Claude Code takes', async () => {
+  const { tested } = atNoon()
+  const line = 'says what the work is '.repeat(23).trim()
+  const text = [...Array.from({ length: 145 }, () => line), 'Ship by #time:2026-12-20T14:30Z now'].join('\n')
+  expect(text.length).toBeGreaterThan(71_000)
+  const texts = spyOn(elements, 'Text')
+
+  const drawn = await tested.lines(Prompt, typedPrompt(text))
+  const count = texts.mock.calls.length
+  texts.mockRestore()
+
+  expect(count).toBeLessThan(1000)
+  expect(drawn.at(-2)).toContain('Ship by  in 2h  now')
+})
+
+test('a prompt that names a time keeps its blank lines', async () => {
+  const { tested } = atNoon()
+
+  expect(await tested.lines(Prompt, typedPrompt('Two things.\n\nShip by #time:2026-12-20T14:30Z now.\n\nThen rest.'))).toEqual(['', '\u276F Two things.', '', '  Ship by  in 2h  now.', '', '  Then rest.', ''])
 })

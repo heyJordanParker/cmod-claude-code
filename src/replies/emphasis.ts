@@ -266,27 +266,46 @@ export function rowOf(segments: readonly Segment[]): JSX.Element {
 // Claude Code takes no button inside a Text, so a line that holds one wraps as a row of its words.
 export function wrappedOf(segments: readonly Segment[]): JSX.Element {
   if (!segments.some(isPressed)) return Text({ wrap: 'wrap', children: runsOf(segments) })
-  const lines: JSX.Element[][] = [[]]
+  const rows = linesOf(segments).map((line) => (line.some(isPressed) ? wordsOf(line) : Text({ wrap: 'wrap', children: line.length === 0 ? ' ' : runsOf(line) })))
+  return rows.length === 1 ? (rows[0] as JSX.Element) : Box({ flexDirection: 'column', children: rows })
+}
+
+const isWhole = (segment: Segment): boolean => isPressed(segment) || segment.element !== undefined || segment.look.backgroundColor !== undefined
+
+function linesOf(segments: readonly Segment[]): Segment[][] {
+  const lines: Segment[][] = [[]]
+  for (const segment of segments) {
+    if (isWhole(segment)) {
+      lines.at(-1)?.push(segment)
+      continue
+    }
+    for (const [index, text] of segment.text.split('\n').entries()) {
+      if (index > 0) lines.push([])
+      if (text !== '') lines.at(-1)?.push({ ...segment, text })
+    }
+  }
+  return lines
+}
+
+function wordsOf(line: readonly Segment[]): JSX.Element {
+  const words: JSX.Element[] = []
   let word: JSX.Element[] = []
   const endWord = () => {
-    if (word.length > 0) lines.at(-1)?.push(word.length === 1 ? (word[0] as JSX.Element) : Box({ flexDirection: 'row', children: word }))
+    if (word.length > 0) words.push(word.length === 1 ? (word[0] as JSX.Element) : Box({ flexDirection: 'row', children: word }))
     word = []
   }
-  for (const segment of segments) {
-    if (isPressed(segment) || segment.element !== undefined || segment.look.backgroundColor !== undefined) {
+  for (const segment of line) {
+    if (isWhole(segment)) {
       word.push(pieceOf(segment))
       continue
     }
-    for (const part of segment.text.split(/(\n)|(?<=[^\S\n])(?=\S)/)) {
-      if (part === undefined || part === '') continue
-      if (part !== '\n') word.push(pieceOf({ ...segment, text: part }))
+    for (const part of segment.text.split(/(?<=\s)(?=\S)/)) {
+      word.push(Text({ ...segment.look, wrap: 'wrap', children: part }))
       if (/\s$/.test(part)) endWord()
-      if (part === '\n') lines.push([])
     }
   }
   endWord()
-  const rows = lines.map((words) => Box({ flexDirection: 'row', flexWrap: 'wrap', children: words }))
-  return rows.length === 1 ? (rows[0] as JSX.Element) : Box({ flexDirection: 'column', children: rows })
+  return Box({ flexDirection: 'row', flexWrap: 'wrap', children: words })
 }
 
 const holds = (node: Node, type: string): boolean => node.type === type || (node.children ?? []).some((child) => holds(child, type))
