@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.56]
+
+### Removed
+
+- A reply no longer draws a progress bar.
+
 ## [0.1.55]
 
 ### Removed

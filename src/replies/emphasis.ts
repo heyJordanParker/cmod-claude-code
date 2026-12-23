@@ -1,7 +1,6 @@
 import { messageOf, sessions, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { engineOf } from '../../node_modules/@cmodjs/core/runtime/engine.js'
 import { Paragraph, Table } from '../../node_modules/@cmodjs/core/ui/markdown.js'
-import { Progress } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Button, drawnIn, Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { fromMarkdown, gfm, gfmFromMarkdown } from '../../node_modules/@cmodjs/core/vendor-markdown.js'
 import { iconNamed } from './icons.js'
@@ -29,7 +28,7 @@ let buttons: Buttons | undefined
 
 const drawnButtons = new Set<string>()
 
-const tagged = /<(mark|kbd|ins|del|small|progress|icon|button)\b[^>]*>/i
+const tagged = /<(mark|kbd|ins|del|small|icon|button)\b[^>]*>/i
 
 const iconTag = /^<icon\b([^>]*?)\/?>$/i
 
@@ -48,14 +47,6 @@ let commandNames: ReadonlySet<string> = new Set()
 export function setCommands(names: readonly string[]): void {
   commandNames = new Set(names.map((name) => name.replace(/^\//, '')))
 }
-
-const progressTag = /^<progress\b([^>]*?)\/?>$/i
-
-const progressClose = /^<\/progress\s*>$/i
-
-export const progressCells = 24
-
-const progressTones = { success: 'success', warning: 'warning', danger: 'critical', info: 'info' } as const
 
 const openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i
 
@@ -107,19 +98,6 @@ export function plainOf(node: Node): string {
   if (node.type === 'html') return ''
   if (node.value !== undefined) return node.value
   return (node.children ?? []).map(plainOf).join('')
-}
-
-function numberOf(attributes: string, name: string): number | undefined {
-  const found = new RegExp(`\\b${name}\\s*=\\s*["']?([\\d.]+)`, 'i').exec(attributes)?.[1]
-  return found === undefined ? undefined : Number(found)
-}
-
-function progressOf(attributes: string): JSX.Element {
-  const value = numberOf(attributes, 'value') ?? 0
-  const max = numberOf(attributes, 'max') ?? 1
-  const named = /\bclass\s*=\s*["']?(success|warning|danger|info)\b/i.exec(attributes)?.[1]?.toLowerCase() as keyof typeof progressTones | undefined
-  const percent = max > 0 ? Math.min(Math.max((value / max) * 100, 0), 100) : 0
-  return Progress({ value: percent, width: progressCells, ...(named === undefined ? {} : { tone: progressTones[named] }) })
 }
 
 const chip = (text: string) => ` ${text.trim()} `
@@ -184,13 +162,6 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
   const segments: Segment[] = []
   for (let at = 0; at < nodes.length; at += 1) {
     const node = nodes[at] as Node
-    const progress = node.type === 'html' ? progressTag.exec(node.value ?? '') : null
-    if (progress !== null) {
-      segments.push({ text: ' '.repeat(progressCells), look, element: progressOf(progress[1] ?? '') })
-      const close = nodes.findIndex((each, index) => index > at && each.type === 'html' && progressClose.test(each.value ?? ''))
-      if (close !== -1 && nodes.slice(at + 1, close).every((each) => plainOf(each).trim() === '')) at = close
-      continue
-    }
     const open = node.type === 'html' ? openTag.exec(node.value ?? '') : null
     if (open !== null) {
       const tag = (open[1] ?? '').toLowerCase() as Tag | 'mark' | 'kbd' | 'button'
@@ -264,7 +235,6 @@ export function asMarkdown(source: string): string {
     .replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, '`$1`')
     .replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, '~~$1~~')
     .replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
-    .replace(/<progress\b([^>]*?)\/?>(?:\s*<\/progress\s*>)?/gi, (_tag, attributes: string) => `${numberOf(attributes, 'value') ?? 0}/${numberOf(attributes, 'max') ?? 1}`)
     .replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes: string) => iconNamed(iconName.exec(attributes)?.[1]) ?? tag)
     .replace(/\uE000(\d+)\uE000/g, (_placeholder, index: string) => spans[Number(index)] ?? '')
 }
