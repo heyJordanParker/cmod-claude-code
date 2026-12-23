@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.59]
+
 ### Fixed
 
 - A restarted session no longer calls its agents unfinished, and no longer tells Claude to start them again. They work on through the restart.
