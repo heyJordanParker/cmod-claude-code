@@ -44,7 +44,7 @@ The line keeps its place, and its red dot is white unless an agent stopped:
 +  process", "Compare /cc with the guides".
 ```
 
-An agent that ended with no answer adds `1 agent stopped before it answered: "<title>".`
+An agent that ended with no answer adds `1 agent stopped before it answered: "<title>".`, and then the dot stays red.
 
 ## Architecture
 
@@ -62,7 +62,7 @@ An agent that ended with no answer adds `1 agent stopped before it answered: "<t
 ## Verification
 
 - A test gives the hook a running, an answered, and a stopped session, and reads the stored message. A second one gives it a background command's message, and finds it unchanged.
-- A recorded session with one running and two answered agents is reopened in a hidden terminal, with and without the change.
+- A recorded session with a running, an answered, and a stopped agent is reopened in a hidden terminal, with and without the change. The line comes no later with it: 21 and 30 seconds after Claude Code wrote it with the change, and 53 without, on a Mac at a load of about 100.
 
 Undo: revert the one commit. It stores nothing.
 
