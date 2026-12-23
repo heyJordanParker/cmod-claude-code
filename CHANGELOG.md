@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.52]
+
+### Fixed
+
+- A prompt that names a thread, an agent, a channel, a project, or a time shows it by its title again after you reopen the conversation. It used to show the plain id.
+
 ## [0.1.51]
 
 ### Fixed
