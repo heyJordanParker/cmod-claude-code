@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { BelowPrompt, type Role } from '../node_modules/@cmodjs/core/mod.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
+import * as elements from '../node_modules/@cmodjs/core/ui/elements.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import { contextHidden } from './layout.js'
 
@@ -62,4 +63,23 @@ test('/roles with no role says where to add one', async () => {
   await tested.settle()
 
   expect((await tested.shown.view.lines()).join(' ')).toContain('No roles yet. Add a Markdown file to one of the folders below, such as review.md.')
+})
+
+test("a role's badge is filled in Claude Code's own shade of its color, as an agent's badge is", async () => {
+  const tested = await started([role('architect', 'purple')])
+  const texts = spyOn(elements, 'Text')
+  try {
+    await tested.lines(BelowPrompt)
+    expect(texts.mock.calls.map(([props]) => props)).toContainEqual(expect.objectContaining({ backgroundColor: 'purple_FOR_SUBAGENTS_ONLY', children: [' ', ['architect'], ' '] }))
+  } finally {
+    texts.mockRestore()
+  }
+})
+
+test("/roles keeps a role's badge on one line when its description is longer than the view", async () => {
+  const tested = await started([], { ...contextHidden, [`${folder}/orchestrator.md`]: '---\ndescription: Runs a project. Owns its triage, designs, Decisions, and releases.\n---\n' })
+  await tested.type('/roles')
+  await tested.settle()
+
+  expect((await tested.shown.view.lines({ columns: 44 })).join('\n')).toContain(' orchestrator ')
 })
