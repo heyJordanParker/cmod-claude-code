@@ -527,11 +527,16 @@ test('every block draws inside every block that holds blocks, and the chain nest
   expect(failures).toEqual([])
 }, drawsEveryPairMs)
 
-test('a reply draws no progress bar, and keeps the count beside it', async () => {
-  const [, drawn] = await testMod(cmodClaudeCode).lines(Reply, { text: '<mark>Passed</mark> tests <progress value="12" max="40"></progress> 12/40' } as never)
+test('a reply draws neither a progress bar nor its tag, and keeps the count beside it', async () => {
+  const bar = '<progress value="12" max="40" class="warning"></progress>'
+  const { asMarkdown } = await import('../src/replies/emphasis.js')
 
-  expect(drawn).toContain('12/40')
-  expect(drawn).not.toContain('█')
+  for (const text of [`Tests ${bar} 12/40`, `- Tests ${bar} 12/40`, `## Tests ${bar} 12/40`]) {
+    const drawn = (await testMod(cmodClaudeCode).lines(Reply, { text } as never)).join('')
+    expect(drawn).toContain('Tests 12/40')
+    expect(drawn).not.toMatch(/[█<]/)
+  }
+  expect(asMarkdown(`| Tests ${bar} 12/40 |`)).toBe('| Tests 12/40 |')
 })
 
 test('a table with a tag draws through Claude Code with the tag turned into markdown, so no tag shows raw', async () => {
