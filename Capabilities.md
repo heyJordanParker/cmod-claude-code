@@ -44,6 +44,7 @@ Sessions:
 
 - An agent can hand work to a subagent.
 - A person can drive a subagent like any other session.
+- A person can restart a session while its agents work on. (not built)
 - A person can start a Claude Code session as any of their agents.
 - A person can find any of their Claude Code sessions.
 - A person can end a Claude Code session.
