@@ -20,6 +20,8 @@ const uuid = (index: number) => `a0000000-0000-4000-8000-${String(index).padStar
 const row = (type: string, index: number, content: unknown, extra: object = {}) => ({ type, uuid: uuid(index), sessionId: session, cwd: '/work/app', timestamp: `2026-12-22T02:00:${String(index).padStart(2, '0')}.000Z`, message: { role: type, content, ...(type === 'assistant' ? { id: `msg_${index}`, model: 'claude-opus-5-6', usage: { input_tokens: 10, output_tokens: index, cache_read_input_tokens: 3 } } : {}) }, ...extra })
 const typedModel = '<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>opus</command-args>'
 
+const typedEffort = typedModel.replaceAll('model', 'effort').replace('opus', 'high')
+
 const main = [
   row('user', 1, 'Find the slow query.'),
   row('assistant', 2, [{ type: 'text', text: 'I look.' }, { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: { command: 'explain' } }]),
@@ -29,6 +31,8 @@ const main = [
   { ...row('system', 6, ''), subtype: 'compact_boundary', content: 'Conversation compacted', message: undefined },
   row('user', 7, 'The summary.', { isCompactSummary: true }),
   row('user', 8, typedModel),
+  { type: 'cmod-settings', sessionId: session, effort: 'low', agentType: 'cto' },
+  row('user', 11, typedEffort),
   row('assistant', 9, [{ type: 'text', text: 'Add the index.' }]),
 ]
 const subagent = [row('user', 20, 'Read the schema.', { isSidechain: true }), row('assistant', 21, [{ type: 'text', text: 'No index on email.' }], { isSidechain: true })]
@@ -58,10 +62,10 @@ const said = (read: readonly PlacedChange[]) => read.flatMap(({ change }) => (ch
 test('a session reads as its messages, turns, contexts, and subagents, with what it says of itself', () => {
   const { changes: read, last } = readFrom(newSession(), null)
 
-  expect(said(read)).toEqual(['Find the slow query.', 'I look.', '/model opus', 'Add the index.', 'Read the schema.', 'No index on email.'])
+  expect(said(read)).toEqual(['Find the slow query.', 'I look.', '/model opus', '/effort high', 'Add the index.', 'Read the schema.', 'No index on email.'])
   expect(read.filter(({ change }) => change.type === 'taskStart').map(({ change }) => 'task' in change && change.task.title)).toEqual(['Read the schema'])
   expect(read.filter(({ change }) => change.type === 'contextStart').length).toBe(2)
-  expect(last.session).toEqual({ title: 'Find the slow query.', model: 'opus', color: null, agentType: null, cwd: '/work/app', forkedFrom: null } as never)
+  expect(last.session).toEqual({ title: 'Find the slow query.', model: 'opus', color: null, agentType: 'cto', effort: 'high', cwd: '/work/app', forkedFrom: null } as never)
   expect([last.isLast, last.isRestart]).toEqual([true, false])
 })
 

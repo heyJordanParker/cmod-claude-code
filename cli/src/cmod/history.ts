@@ -328,24 +328,25 @@ function wantedRow(line: Line): Raw | undefined {
   return wantedRows.some((marker) => line.bytes.includes(marker)) ? parsedRow(line.bytes.toString('utf8')) : undefined
 }
 
-export type Facts = { readonly title: string | null; readonly customTitle: string | null; readonly model: string | null; readonly modelChoice: string | null; readonly color: string | null; readonly agentType: string | null; readonly agentChoice: string | null; readonly cwd: string | null; readonly forkedFrom: string | null }
+export type Facts = { readonly title: string | null; readonly customTitle: string | null; readonly model: string | null; readonly modelChoice: string | null; readonly color: string | null; readonly agentType: string | null; readonly agentChoice: string | null; readonly effort: string | null; readonly cwd: string | null; readonly forkedFrom: string | null }
 
-export const noFacts: Facts = { title: null, customTitle: null, model: null, modelChoice: null, color: null, agentType: null, agentChoice: null, cwd: null, forkedFrom: null }
+export const noFacts: Facts = { title: null, customTitle: null, model: null, modelChoice: null, color: null, agentType: null, agentChoice: null, effort: null, cwd: null, forkedFrom: null }
 
 const syntheticModel = '<synthetic>'
 
 export function factsAfter(facts: Facts, session: SessionId, raw: Raw, row: Row | undefined): Facts {
   const told = (type: string, key: string) => (raw['type'] === type && typeof raw[key] === 'string' ? { found: raw[key] } : undefined)
   const forked = isObject(raw['forkedFrom']) ? raw['forkedFrom']['sessionId'] : undefined
-  const chose = row?.type === 'user' ? modelChosenIn(row.content) : undefined
+  const chose = row?.type === 'user' ? choiceIn(row.content) : undefined
   return {
     title: facts.title ?? (row === undefined ? null : titleIn(row)),
     customTitle: told('custom-title', 'customTitle')?.found ?? facts.customTitle,
     model: row?.type === 'assistant' && row.model !== undefined && row.model !== syntheticModel ? row.model : facts.model,
-    modelChoice: chose ?? told(settingsRow, 'model')?.found ?? facts.modelChoice,
+    modelChoice: chose?.model ?? told(settingsRow, 'model')?.found ?? facts.modelChoice,
     color: told('agent-color', 'agentColor')?.found ?? facts.color,
     agentType: told('agent-setting', 'agentSetting')?.found ?? facts.agentType,
     agentChoice: told(settingsRow, 'agentType')?.found ?? facts.agentChoice,
+    effort: chose?.effort ?? told(settingsRow, 'effort')?.found ?? facts.effort,
     cwd: typeof raw['cwd'] === 'string' ? raw['cwd'] : facts.cwd,
     forkedFrom: typeof forked === 'string' && forked !== session ? forked : facts.forkedFrom,
   }
@@ -359,11 +360,12 @@ function titleIn(row: Row): string | null {
   return null
 }
 
-const modelChoice = /^<command-name>\/model<\/command-name>[\s\S]*?<command-args>([^<]+)<\/command-args>/
+const personChoice = /^<command-name>\/(model|effort)<\/command-name>[\s\S]*?<command-args>([^<]+)<\/command-args>/
 
-function modelChosenIn(content: readonly unknown[]): string | undefined {
+function choiceIn(content: readonly unknown[]): { readonly model?: string; readonly effort?: string } {
   const [first] = content
-  return isObject(first) && typeof first['text'] === 'string' ? modelChoice.exec(first['text'])?.[1]?.trim() : undefined
+  const [, setting, value] = isObject(first) && typeof first['text'] === 'string' ? (personChoice.exec(first['text']) ?? []) : []
+  return setting === undefined || value === undefined ? {} : { [setting]: value.trim() }
 }
 
 export function taskOf(options: Readonly<Record<string, unknown>>): { readonly task?: SubagentId } {
