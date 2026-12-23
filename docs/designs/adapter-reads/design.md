@@ -1,0 +1,135 @@
+# cmod reads Claude Code's sessions through this mod
+
+Board thread th_p5liujbfhjvj. It is the first half of step 2 of cmod's Plan "cmod names no harness", which Jarvis accepted at revision 4. The plugin methods are the second half, in a thread of their own.
+
+## Problem
+
+> cmod should NOT depend on its adapters. that's what harness & client agnostic means
+> <cite>Jordan, #th_npsrr3lhgkjs-30vs</cite>
+
+cmod still knows Claude Code in two ways this mod can end:
+
+1. **cmod starts this mod's program by a name written in cmod.** cmod's `main` starts any program whose mod names its harness in `package.json`. This mod does not name one.
+2. **cmod parses Claude Code's transcripts itself,** for every list, search, and read. This mod has no method that answers what a session holds.
+
+This mod carries a copy of cmod's whole index for one job, the read of an exported session. It writes a 61 MB session into a database to answer its last 10 messages. That took 19 s at a load of about 350, 17 s of it the database, and it sets how long the test suite takes.
+
+## cmod-claude-code
+
+### Capabilities
+
+No line changes. A person finds and reads their sessions as today.
+
+### Precedent
+
+`Precedent.md` already copies Docker's runtimes for the adapter. This adds one line to that deviation:
+
+```diff
+- Deviation: the harness adapter copies Docker's runtimes, with this mod's program as `runc` <- cmod starts and reads Claude Code sessions through it.
++ Deviation: the harness adapter copies Docker's runtimes, with this mod's program as `runc`, and a session's changes as Docker's log driver, read on from a cursor <- cmod starts and reads Claude Code sessions through it.
+```
+
+### API changes
+
+`package.json`:
+
+```diff
++ "version": "<the version in plugin.json>",
+  "cmod": {
+    "program": "cmod-claude-code",
++   "harness": "claude-code",
+```
+
+`cmod/Harness`, as this program provides it once this ships:
+
+```diff
+  capabilities, launch, fork, end, translate, list
+  exportSession, importSession, readExports
++ sessions(): { native, revision }[]
++ changes(native, { after }): { changes, session, cursor, isRestart, isLast }
++ messages(places): (Message | null)[]
+```
+
+The types are cmod's, from `core/docs/session.md` on its `main`. `Module.md` gains these three beside the ones it names.
+
+### Depends on
+
+```diff
+- cmod 33.3.0
++ cmod 33.3.0, as today. An older cmod ignores `harness` and `version` and starts the program by its name.
++ `@cmodjs/core` from the cmod release that holds the three types, to compile against.
+```
+
+## Overlaps
+
+Claude Code's transcripts are read by both cmod and this mod. This mod owns them. cmod deletes its reader in step 3 of its Plan, after this is released.
+
+## UX changes
+
+None.
+
+## Architecture
+
+### One thread reads transcripts
+
+The program answers launches and lists on its main thread, which nothing may hold for more than 50 ms. `sessions`, `changes`, and `messages` run on one thread of their own that lives as long as the program, as the catalog's does.
+
+### `sessions` compares files, and opens none
+
+A session's `revision` is made of the size and the change time of its transcript and of each of its subagents' transcripts. This Mac has 5,360 sessions in 10,577 files.
+
+### `changes` steps through the transcript with the code this mod has
+
+`stepThrough` in `history.ts` already turns transcript lines into the changes cmod wants, and saves nothing itself. A page ends after 2 MB of transcript.
+
+A real session of 345 MB steps through in 1.9 s of processor time, all pages together.
+
+- **The cursor** is a short text. It names how far each file was read, and the state kept with it.
+- **The state** is what the conversation is in the middle of, such as an open turn. It is 7 KB on average here, but 3.7 MB at most, so it does not travel in the cursor. The program keeps it in its own folder, for the last cursor asked and the one answered, as the Plan says.
+- **A restart** is answered with `isRestart` when the state is gone, a file got shorter, or a new version reads transcripts differently.
+- **The switch.** cmod holds an offset per file and the same state for every session. `changes` also takes those two in place of a cursor, written as JSON, so step 3 reads no session again from its start.
+
+### `messages` finds a message by its place alone
+
+A place holds the session, the subagent, the line's offset and length, and the message's number in that line. It also holds what the line does not say: the context, the turn, the agent, and for a tool's result the line of its call. Ids are written short, so a place takes about 90 bytes.
+
+This Mac's index holds 6,048,429 messages in 5.7 GB. Places add about 0.5 GB to it, less the four number columns they replace. How cmod stores them is cmod's.
+
+A place whose line now holds another message answers the message that is there, with its own id, and `null` when there is none. cmod compares the id, as it does today.
+
+### The copied index is deleted
+
+`readExports` steps through the imported files and answers its seven parts from the changes it collected. With that, nothing in this mod uses the index, so these go:
+
+```text
+cli/src/cmod/
+├── history.ts          keeps the reading of transcripts, loses the database, the search, and the lists
+├── history-worker.ts   deleted
+└── shards.ts           deleted
+cli/src/
+└── history-worker.ts   deleted, and its entry in the build
+```
+
+### What it costs
+
+- **A person waits for nothing new.** Until step 3, cmod reads sessions itself and calls none of the three.
+- **The test suite gets faster,** because its longest test is the read of an export.
+
+## Verification
+
+- `changes` from the start, page by page, gives the same messages, turns, contexts, and subagents as cmod's own index, on three real sessions: one of 345 MB, one with hundreds of subagents, and one that was compacted.
+- The same session read in one go, and read again after each page with the program restarted between, gives the same changes.
+- The JSON cmod holds for a session, handed in as the first cursor, reads only what came after it.
+- `messages` gives the same message as `changes` for every place of those three sessions.
+- `bun run speed` holds a page of `changes`, a `messages` of 50, and a `sessions` to 50 ms on the main thread.
+- With `harness` in `package.json`, a cmod that does not know it checks, sets up, and starts the mod as before. A cmod from `main` starts it from the record, with no name in cmod.
+
+Undo: the previous version of the mod, which any cmod still starts by name.
+
+## Done when
+
+- The mod's `package.json` has its version and `"harness": "claude-code"`, and `cmod setup` records it.
+- Its program answers `sessions`, `changes`, and `messages` with the types on cmod's `main`.
+- The last 50 messages of a session of about 328 MB take at most 0.05 s.
+- The read of an exported 61 MB session takes under 2 s of processor time, and the full suite stays under 90 s.
+- `history-worker.ts` and `shards.ts` are gone.
