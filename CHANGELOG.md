@@ -4,6 +4,13 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.1.54]
+
+### Fixed
+
+- Every role's badge is filled in its own color, the shade an agent's badge of that color has. A purple role used to show black text between two white caps.
+- In Roles, a role's badge stays on one line beside a long description.
+
 ## [0.1.53]
 
 ### Fixed
