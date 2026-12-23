@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test",
-    "speed": "bun test ./tests/speed.test.ts && cd cli && bun test ./tests/speed.test.ts"
+    "test": "bun test --parallel=4",
+    "speed": "bun test --parallel=4 ./tests/speed.test.ts ./cli/tests/speed.test.ts ./cli/tests/export-read-speed.test.ts"
   },
   "dependencies": {
     "@cmodjs/core": "^33.19.0"

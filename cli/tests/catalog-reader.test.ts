@@ -34,3 +34,21 @@ self.onmessage = ({ data: { folder } }) => {
   while ((await project('/guarded')) !== '/guarded') await Bun.sleep(5)
   reader.close()
 }, 8000)
+
+test('a folder that opens at once is read, however late the thread starts', async () => {
+  let open: () => void = () => undefined
+  const thread: CatalogThread = {
+    onmessage: null,
+    onerror: null,
+    addEventListener: (_, listener) => void (open = listener),
+    postMessage: ({ folder }: { readonly folder: string }) =>
+      void setTimeout(() => {
+        open()
+        thread.onmessage?.(new MessageEvent('message', { data: { value: folder, reports: [] } }))
+      }, 60),
+    terminate: () => undefined,
+  }
+  const reader = catalogReader(() => undefined, { start: () => thread, deadlineMs: 20 })
+  expect(await (reader.project('/work') as Promise<unknown>)).toBe('/work')
+  reader.close()
+})

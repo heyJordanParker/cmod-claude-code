@@ -1,12 +1,10 @@
 import { expect, test } from 'bun:test'
-import { closeSync, mkdirSync, mkdtempSync, openSync, writeFileSync, writeSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { NativeId } from '@cmodjs/core/ids.js'
 import { personCatalog, projectCatalog } from '../src/catalog.ts'
 import { end, exportSession, fork, importIndexed, launch, list, openFromLastCompaction } from '../src/cmod/harness/claude-code.ts'
 import { translate } from '../src/cmod/harness/translate.ts'
-import { onExportsThread } from '../src/exports-thread.ts'
+import { cursor, exported, HELD_MS, home, longestHold, milliseconds, session } from './long-session.ts'
 
 // Every operation of the program stays inside the limits of
 // docs/designs/speed-standard/design.md on a session of 61 MB. Processor time is what
@@ -14,30 +12,7 @@ import { onExportsThread } from '../src/exports-thread.ts'
 // the computer only adds to it.
 const ANSWER_MS = 200
 const FORK_MS = 1000
-const HELD_MS = 50
 const PROGRAM_MB = 300
-
-const session = NativeId.parse('e0000000-0000-4000-8000-000000000000')
-const uuid = (index: number) => `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`
-const row = (index: number, parent: number | null, content: string, extra: object = {}) => ({ type: index % 2 === 0 ? 'user' : 'assistant', uuid: uuid(index), parentUuid: parent === null ? null : uuid(parent), sessionId: session, cwd: '/work/app', timestamp: '2026-12-22T02:00:00.000Z', message: { role: 'user', content }, ...extra })
-
-const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-speed-'))
-process.env['XDG_DATA_HOME'] = join(home, 'share')
-process.env['XDG_CACHE_HOME'] = join(home, 'cache')
-process.env['CLAUDE_CONFIG_DIR'] = join(home, 'claude')
-
-const transcripts = join(home, 'claude', 'projects', '-work-app')
-mkdirSync(transcripts, { recursive: true })
-const transcript = openSync(join(transcripts, `${session}.jsonl`), 'w')
-// As long sessions here are: rows of 2 KB, a compaction every 9 MB, and 400
-// messages kept by each.
-const text = 'x'.repeat(2000)
-const rows = 27_000
-const contextRows = 4000
-const compaction = (index: number) => ({ ...row(index, null, 'Conversation compacted'), type: 'system', subtype: 'compact_boundary', compactMetadata: { preservedMessages: { allUuids: Array.from({ length: 400 }, (_, kept) => uuid(index - 1 - kept)) } } })
-for (let index = 0; index < rows; index += 1) writeSync(transcript, `${JSON.stringify(index > 0 && index % contextRows === 0 ? compaction(index) : row(index, index === 0 ? null : index - 1, text))}\n`)
-for (const each of [compaction(rows), row(rows + 2, rows, 'The summary.', { isCompactSummary: true }), row(rows + 3, rows + 2, 'Done.')]) writeSync(transcript, `${JSON.stringify(each)}\n`)
-closeSync(transcript)
 
 const project = join(home, 'project')
 for (const folder of [join(project, '.claude'), join(home, 'claude')])
@@ -47,12 +22,6 @@ for (const folder of [join(project, '.claude'), join(home, 'claude')])
     writeFileSync(join(folder, 'agents', `agent-${index}.md`), `---\nname: agent-${index}\ndescription: Agent ${index}.\n---\nYou work.\n`)
     writeFileSync(join(folder, 'skills', `skill-${index}`, 'SKILL.md'), `---\nname: skill-${index}\ndescription: Skill ${index}.\n---\nSteps.\n`)
   }
-
-const exported = join(home, 'session.export')
-await exportSession(session, { path: exported })
-const { cursor } = await exportSession(session, { path: join(home, 'first.export') })
-
-const milliseconds = (used: NodeJS.CpuUsage) => (used.user + used.system) / 1000
 
 async function usedBy(run: (turn: number) => unknown): Promise<number> {
   const measured: number[] = []
@@ -90,23 +59,7 @@ const long: Readonly<Record<string, (turn: number) => Promise<unknown>>> = {
   'a fork': () => fork(session),
   'a first export': () => exportSession(session, { path: join(home, 'whole.export') }),
   'an import': (turn) => importIndexed(importedAs(turn)),
-  'a read of an export': () => onExportsThread({ kind: 'read', exports: [exported], part: 'messages', options: { last: 10 } }),
   'a resume': () => openFromLastCompaction(session, '/work/app'),
-}
-
-// The longest time the program's own thread worked without a pause.
-async function longestHold(run: () => Promise<unknown>): Promise<number> {
-  let longest = 0
-  let last = milliseconds(process.threadCpuUsage())
-  const beat = setInterval(() => {
-    const now = milliseconds(process.threadCpuUsage())
-    longest = Math.max(longest, now - last)
-    last = now
-  }, 1)
-  await run()
-  await Bun.sleep(2)
-  clearInterval(beat)
-  return longest
 }
 
 for (const [operation, run] of Object.entries(long))
