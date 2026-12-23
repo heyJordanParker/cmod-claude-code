@@ -1,9 +1,15 @@
 import { closeSync, constants, openSync, writeSync } from 'node:fs'
+import { SessionId } from '@cmodjs/core/ids.js'
 import { parseEvent, type RunnerEvent } from '@cmodjs/core/records.js'
+
+export function currentSession(env: Readonly<Record<string, string | undefined>>): SessionId | undefined {
+  const id = env['CLAUDE_CODE_SESSION_ID']
+  return id === undefined || id === '' ? undefined : SessionId.parse(id)
+}
 
 type Line = { stream: 'stdout' | 'stderr'; text: string }
 
-export type RunOptions = { cwd?: string; env?: Record<string, string | undefined>; stdin?: 'inherit' | 'ignore' | { readonly text: string }; signal?: AbortSignal; socket?: number }
+export type RunOptions = { cwd?: string; env?: Record<string, string | undefined>; stdin?: 'inherit' | 'ignore' | { readonly text: string }; signal?: AbortSignal; sockets?: readonly number[] }
 
 export async function runStep(argv: string[], cwd: string, env: Record<string, string | undefined>, emit: (event: Extract<RunnerEvent, { type: 'progress' | 'log' }>) => void): Promise<{ exitCode: number; lastError: string }> {
   let lastError = ''
@@ -79,8 +85,8 @@ export function spawn<Out extends 'pipe' | 'inherit' | 'ignore', Err extends 'pi
     return Bun.spawn(argv, {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
-      env: options.env ?? process.env,
-      ...(options.socket === undefined ? { stdin, stdout: options.stdout, stderr: options.stderr } : { stdio: [stdin, options.stdout, options.stderr, options.socket] as never }),
+      env: { ...(options.env ?? process.env), [parentVariable]: String(process.pid) },
+      ...(options.sockets === undefined ? { stdin, stdout: options.stdout, stderr: options.stderr } : { stdio: [stdin, options.stdout, options.stderr, ...options.sockets] as never }),
     })
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${argv[0]} is not on PATH. Install it, then run the command again.`, { cause: error })
@@ -88,7 +94,9 @@ export function spawn<Out extends 'pipe' | 'inherit' | 'ignore', Err extends 'pi
   }
 }
 
-const programVariables = ['CMOD_MOD', 'CMOD_PROGRAM', 'CMOD_SESSION', 'CMOD_DATA', 'CMOD_CACHE', 'CMOD_TAILNET_NAME', 'CMOD_TAILNET_LOGIN']
+const parentVariable = 'CMOD_PARENT_PID'
+
+const programVariables = [parentVariable, 'CMOD_MOD', 'CMOD_PROGRAM', 'CMOD_SESSION', 'CMOD_DATA', 'CMOD_CACHE', 'CMOD_TAILNET_NAME', 'CMOD_TAILNET_LOGIN']
 
 export function sessionEnvironment(): Record<string, string | undefined> {
   return Object.fromEntries(Object.entries(process.env).filter(([name]) => !programVariables.includes(name) && name !== 'CLAUDE_CODE_SESSION_ID'))
@@ -111,11 +119,16 @@ async function readAccountShell(): Promise<string> {
   return shell !== undefined && loginShells.has(shell.split('/').at(-1) ?? '') && Bun.which(shell) !== null ? shell : '/bin/sh'
 }
 
-export const parentCheckMs = 5000
+export const parentCheckMs = 1000
 
 const startedUnder = process.ppid
 
+const designatedParent = Number(process.env[parentVariable])
+
+const isOrphanAtStart = startedUnder === 1 && Number.isInteger(designatedParent) && designatedParent > 1 && !isAlive(designatedParent)
+
 export function whenParentEnds(end: () => void): () => void {
+  if (isOrphanAtStart) setImmediate(end)
   const check = setInterval(() => {
     if (process.ppid !== startedUnder) end()
   }, parentCheckMs)
