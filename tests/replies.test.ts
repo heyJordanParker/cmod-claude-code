@@ -454,7 +454,6 @@ const inlineMarks: readonly { readonly source: string; readonly shown: string; r
   { source: '`bun test` <ins>runs</ins>', shown: 'bun test', raw: ['`', '<ins'] },
   { source: '**bold** and *italic* <ins>now</ins>', shown: 'bold and italic now', raw: ['**', '*italic', '<ins'] },
   { source: '[the docs](https://cmod.dev/docs) <ins>moved</ins>', shown: 'the docs moved', raw: ['](', '[the', '<ins'] },
-  { source: '<progress value="1" max="2"></progress> half', shown: '█ half', raw: ['<progress', 'value='] },
 ]
 
 const inlineHolders: readonly { readonly name: string; readonly of: (inline: string) => string }[] = [
@@ -528,11 +527,11 @@ test('every block draws inside every block that holds blocks, and the chain nest
   expect(failures).toEqual([])
 }, drawsEveryPairMs)
 
-test('a <progress> draws as a bar filled to its value, in the color its class names', async () => {
-  const tested = testMod(cmodClaudeCode)
+test('a reply draws no progress bar, and keeps the count beside it', async () => {
+  const [, drawn] = await testMod(cmodClaudeCode).lines(Reply, { text: '<mark>Passed</mark> tests <progress value="12" max="40"></progress> 12/40' } as never)
 
-  expect(await tested.lines(Reply, { text: 'Tests <progress value="164" max="164" class="success"></progress> 164/164' } as never)).toEqual(['', `Tests ${'█'.repeat(24)} 164/164`])
-  expect(await tested.lines(Reply, { text: 'Plan <progress value="3" max="5"></progress> 3 of 5' } as never)).toEqual(['', `Plan ${'█'.repeat(14)}▍${'█'.repeat(9)} 3 of 5`])
+  expect(drawn).toContain('12/40')
+  expect(drawn).not.toContain('█')
 })
 
 test('a table with a tag draws through Claude Code with the tag turned into markdown, so no tag shows raw', async () => {
