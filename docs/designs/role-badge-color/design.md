@@ -39,8 +39,8 @@ None. One function names the color of both badges.
 
 | Where | Today | After |
 | --- | --- | --- |
-| A purple, orange, or pink role | no fill, black text | filled in the shade an agent's badge has |
-| A red, blue, green, yellow, or cyan role | filled in the terminal's shade | filled in the shade an agent's badge has |
+| A purple role | no fill, black text | filled in the shade an agent's badge has |
+| A yellow role | filled in a brighter yellow | filled in the shade an agent's badge has |
 | A badge beside a long description in Roles | breaks over two lines | stays on one line, and the description is cut |
 
 ## Architecture
@@ -55,6 +55,10 @@ None. One function names the color of both badges.
 - `cmod check` passes, with 150 tests.
 - A hidden Claude Code session, whose agent holds both roles, draws both badges filled below the prompt, and on one line each in Roles.
 
-## Undo
+Undo: revert the one commit, and release under a raised version.
 
-Revert the one commit, and release under a raised version.
+## Done when
+
+- The architect badge draws filled in the purple an agent's badge has, below the prompt and in Roles.
+- A badge in Roles stays on one line beside a long description.
+- `cmod check` passes.
