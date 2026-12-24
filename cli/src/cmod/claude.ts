@@ -413,8 +413,8 @@ export async function claudeApi(plugin: Plugin): Promise<{ readonly path: string
   }
 }
 
-export async function changePlugin(action: 'install' | 'uninstall' | 'update' | 'enable' | 'disable', id: string, where?: { readonly folder: string } | 'user'): Promise<void> {
-  const result = await capture([claudeCode(), 'plugin', action, id, ...(where === undefined ? [] : ['--scope', where === 'user' ? 'user' : 'local']), '--json'], where === undefined || where === 'user' ? {} : { cwd: where.folder })
+export async function changePlugin(action: 'install' | 'uninstall' | 'update' | 'enable' | 'disable', id: string, where?: { readonly folder: string; readonly scope?: 'project' | 'local' } | 'user'): Promise<void> {
+  const result = await capture([claudeCode(), 'plugin', action, id, ...(where === undefined ? [] : ['--scope', where === 'user' ? 'user' : (where.scope ?? 'local')]), '--json'], where === undefined || where === 'user' ? {} : { cwd: where.folder })
   const lastLine = result.stdout.trim().split('\n').at(-1) ?? ''
   const outcome = lastLine.startsWith('{') ? parse(lastLine, `claude plugin ${action} --json`) : undefined
   if (result.exitCode !== 0 || !isObject(outcome) || outcome['outcome'] !== 'ok') {

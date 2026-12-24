@@ -101,11 +101,12 @@ export async function changePlugin(change: PluginChange): Promise<Plugin | null>
   const { plugin } = change
   const where = plugin.project === null ? undefined : { folder: plugin.project.path }
   if (plugin.origin === 'linked' && change.type !== 'remove') throw new Error(`${plugin.id} is linked from ${plugin.folder?.path}, so Claude Code loads it in the sessions that work in its folder. cmod unlink stops loading it.`)
+  if (where !== undefined && change.type !== 'autoUpdate' && !existsSync(where.folder)) throw new Error(`${plugin.id} is installed for ${where.folder}, a folder this computer no longer has, so Claude Code cannot change it from there.`)
   if (change.type === 'remove') {
     await runChange('uninstall', plugin.id, where)
     return null
   }
-  if (change.type === 'update') return update(plugin, where)
+  if (change.type === 'update') return update(plugin)
   if (change.type === 'autoUpdate') {
     const marketplace = await updatesToTurnOnFor(marketplaceOf(plugin.id))
     if (marketplace !== undefined) await turnOnUpdates(marketplace)
@@ -113,9 +114,9 @@ export async function changePlugin(change: PluginChange): Promise<Plugin | null>
   return shown(plugin.id, plugin.project)
 }
 
-async function update(plugin: Plugin, where: { readonly folder: string } | undefined): Promise<Plugin> {
+async function update(plugin: Plugin): Promise<Plugin> {
   if (marketplaceOf(plugin.id) !== releasesMarketplace) {
-    await runChange('update', plugin.id, where)
+    await runChange('update', plugin.id, await ownInstall(plugin))
     return shown(plugin.id, plugin.project)
   }
   await removeRelease(plugin.name)
@@ -124,6 +125,13 @@ async function update(plugin: Plugin, where: { readonly folder: string } | undef
   const copy = copies.find((each) => each.isEnabled) ?? copies[0]
   if (copy === undefined) throw new Error(`Claude Code holds no copy of ${plugin.name} beside the release it was held at. Install it again from its repository.`)
   return shown(copy.id)
+}
+
+async function ownInstall({ id, project }: Plugin): Promise<Parameters<typeof runChange>[2]> {
+  const { installed } = await readPluginList(project?.path ?? home())
+  const scope = installed.find((each) => each.id === id && each.projectPath === project?.path)?.scope
+  if (project === null) return scope === 'user' ? 'user' : undefined
+  return { folder: project.path, scope: scope === 'project' ? 'project' : 'local' }
 }
 
 async function shown(id: string, project: Project | null = null): Promise<Plugin> {
