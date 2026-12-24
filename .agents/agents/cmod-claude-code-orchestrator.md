@@ -4,6 +4,7 @@ description: |
   releases, builds each thread, and judges the result.
 roles: [orchestrator, architect]
 color: cyan
+icon: sparkle
 model: opus
 effort: medium
 recall: project
