@@ -10,6 +10,9 @@ In a reply:
 - A person can open the file a code block shows.
 - A person can copy a code block.
 - A person can see a Board file in the reply that names it.
+- A person can see an artifact where a reply or a Board post places it.
+- A person can use a page an artifact holds, and answer Claude from it.
+- A person can open an artifact full screen in the web app.
 - A person can read the title of any thread, agent, channel, or project a message names.
 - A person can open a thread, a channel, or a project from the message that names it.
 - A person can read a time in their own time zone.

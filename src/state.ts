@@ -1,4 +1,5 @@
 import { agentMemory, type AgentState } from './replies/agents.js'
+import { artifactsMemory, type ArtifactsState } from './replies/artifacts.js'
 import { attachmentsMemory, type AttachmentsState } from './replies/attachments.js'
 import { blocksMemory, type BlocksState } from './replies/blocks.js'
 import { buttonsSession, type ButtonsState } from './replies/emphasis.js'
@@ -12,11 +13,11 @@ import { referencesMemory, type ReferencesState } from './replies/references.js'
 export type CmodClaudeCodeState = {
   readonly session: ButtonsState['session']
   readonly global: PoolState['global']
-  readonly memory: AgentState['memory'] & AttachmentsState['memory'] & BlocksState['memory'] & ContextState['memory'] & MessagesState['memory'] & RecallState['memory'] & ReferencesState['memory'] & RolesState['memory'] & PoolState['memory']
+  readonly memory: AgentState['memory'] & ArtifactsState['memory'] & AttachmentsState['memory'] & BlocksState['memory'] & ContextState['memory'] & MessagesState['memory'] & RecallState['memory'] & ReferencesState['memory'] & RolesState['memory'] & PoolState['memory']
 }
 
 export const initialState: CmodClaudeCodeState = {
   session: { ...buttonsSession },
   global: { ...poolGlobal },
-  memory: { ...agentMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory },
+  memory: { ...agentMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory },
 }
