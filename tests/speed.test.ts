@@ -100,7 +100,7 @@ const operations: Readonly<Record<string, (tested: Tested, turn: number) => Prom
     await tested.lines(BelowPrompt)
   },
   'Accounts opens': async (tested) => {
-    await claudeCodeOf(tested).fire('command.run', { command: 'accounts', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
+    await tested.type('/accounts')
     await tested.settle()
   },
 }
