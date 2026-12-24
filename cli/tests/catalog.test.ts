@@ -168,7 +168,7 @@ test('each file in a commands folder lists as a Skill, and one only Claude or on
   expect(projectCatalog(project, refuse).skills).toEqual([{ name: 'db:reset', description: 'resets', folder: { path: join(project, '.claude/commands/db') }, isAgentInvocable: false }])
 })
 
-function served(folders: () => readonly string[]) {
+function served(folders: () => readonly string[], profiles: () => readonly string[] = () => []) {
   const registered: string[][] = []
   let changes = 0
   let answer: ((asked: { readonly project: { readonly path: string } }) => unknown) | undefined
@@ -183,7 +183,7 @@ function served(folders: () => readonly string[]) {
       return { remove() {} }
     },
   }
-  const { registered: first, observer } = serveCatalog(catalogs as unknown as InterfaceProvider<'cmod/Agents'>, folders, refuse)
+  const { registered: first, observer } = serveCatalog(catalogs as unknown as InterfaceProvider<'cmod/Agents'>, folders, profiles, refuse)
   closing.push(() => observer.close())
   const look = async () => {
     await observer.look()
@@ -232,6 +232,20 @@ test("a project's edit is told while a session runs in it, and read at the next 
   await look()
   expect(changes()).toBe(1)
   expect((await ask(project)).agents?.map(({ name }) => name)).toEqual(['builder', 'tester', 'writer'])
+})
+
+test("an edit to an agent of a profile is told while cmod knows the profile, and its first look tells nothing", async () => {
+  const { root, write } = written({ 'home/next/agents/builder.md': agent('builder') })
+  const profiles: string[] = []
+  const { look, changes } = served(() => [], () => profiles)
+  await look()
+  profiles.push(join(root, 'home/next'))
+  await look()
+  const arrived = changes()
+  write('home/next/agents/tester.md', agent('tester'))
+  await look()
+
+  expect([arrived, changes()]).toEqual([0, 1])
 })
 
 test('a session that starts in another project tells no change', async () => {

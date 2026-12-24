@@ -5,12 +5,13 @@ import { cancellable, harnessInterface } from '@cmodjs/core/runtime/interfaces.j
 import { NativeId, SessionId, nativeOf } from '@cmodjs/core/ids.js'
 import { claudeCodeHarness } from '@cmodjs/core/records.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
-import { capabilities, detach, end, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, trustFolder } from './cmod/harness/claude-code.js'
+import { capabilities, detach, end, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, runningCwds, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
 import { onExportsThread } from './exports-thread.js'
 import { install } from './install.js'
 import { keepLogin } from './trial.js'
+import { namedProfiles } from './profile.js'
 import { servePlugins } from './serve-plugins.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
@@ -89,7 +90,7 @@ async function serve(): Promise<void> {
     launch: timed('launch', async (intent) => {
       const spec = launch(intent)
       const login = intent.trial === undefined ? {} : await keepLogin(intent.trial.settingsFrom.path)
-      await trustFolder(spec.cwd)
+      await trustFolder(spec.cwd, intent.profile)
       if (intent.kind === 'resume') await openFromLastCompaction(NativeId.parse(intent.native), intent.cwd)
       return { ...spec, args: [...spec.args], env: { ...spec.env, ...login } }
     }),
@@ -105,7 +106,7 @@ async function serve(): Promise<void> {
   })
   const [catalog] = await providers('cmod/Agents')
   if (catalog === undefined) throw new Error('No cmod/Agents provider runs, so cmod cannot list the agents and Skills Claude Code reads.')
-  const served = serveCatalog(catalog, () => list().map(({ cwd }) => cwd), report)
+  const served = serveCatalog(catalog, runningCwds, namedProfiles, report)
   await served.registered.catch(report)
   await new Promise(() => undefined)
 }

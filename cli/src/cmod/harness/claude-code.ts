@@ -19,6 +19,7 @@ import { onExportsThread } from '../../exports-thread.js'
 import { capture, cmodArgv, isAlive, sessionEnvironment } from '../process.js'
 import { macEnvironmentOf, macStartOf } from '../mac-process.js'
 import { configRoot } from '../settings.js'
+import { environmentOf, onProfile, profileRoot, profileRoots } from '../../profile.js'
 import { relocate, type Roots as Relocated } from './relocate.js'
 import { followTranscript, moveSummarized } from './summarized.js'
 
@@ -35,8 +36,8 @@ export function currentSession(env: Readonly<Record<string, string | undefined>>
   return id === undefined || id === '' ? undefined : SessionId.parse(id)
 }
 
-export function runningFolder(): string {
-  return join(configRoot(), 'sessions')
+export function runningFolder(root: string = configRoot()): string {
+  return join(root, 'sessions')
 }
 
 type RunningEntry = { readonly session: SessionId; readonly cwd: string; readonly pid: number; readonly entrypoint: string; readonly kind?: string; readonly jobId?: string; readonly name?: string; readonly status?: ClaudeCodeStatus; readonly waitingFor?: string; readonly statusAt?: number; readonly startedAt?: number }
@@ -45,22 +46,41 @@ const recordedStatuses: readonly unknown[] = ['busy', 'shell', 'idle', 'waiting'
 
 type RegistryRecord = { readonly changedAt: bigint; readonly size: bigint; readonly entry: RunningEntry | undefined; readonly procStart: string | undefined }
 
-const registryRecords = new Map<string, RegistryRecord>()
-let startedAsRecorded = new Map<string, boolean>()
-
-let recordNames: { readonly folder: string; readonly changedAt: bigint; readonly names: readonly string[] } | undefined
-
-function recordFiles(): readonly string[] {
-  const folder = runningFolder()
-  const changedAt = statSync(folder, { bigint: true, throwIfNoEntry: false })?.mtimeNs
-  if (changedAt === undefined) return []
-  if (recordNames?.folder !== folder || recordNames.changedAt !== changedAt) recordNames = { folder, changedAt, names: readdirSync(folder).filter((name) => name.endsWith('.json')) }
-  return recordNames.names
+type Registry = {
+  readonly records: Map<string, RegistryRecord>
+  readonly carriedBy: Map<string, { readonly told: Carried | undefined; readonly starter?: SessionId }>
+  startedAsRecorded: ReadonlyMap<string, boolean>
+  listed?: { readonly changedAt: bigint; readonly names: readonly string[] }
 }
 
-function runningEntries(): RunningEntry[] {
-  const folder = runningFolder()
-  const files = recordFiles()
+const registries = new Map<string, Registry>()
+
+function registryOf(root: string): Registry {
+  const known = registries.get(root) ?? { records: new Map(), carriedBy: new Map(), startedAsRecorded: new Map() }
+  registries.set(root, known)
+  return known
+}
+
+function recordFiles(root: string): readonly string[] {
+  const registry = registryOf(root)
+  const folder = runningFolder(root)
+  const changedAt = statSync(folder, { bigint: true, throwIfNoEntry: false })?.mtimeNs
+  if (changedAt === undefined) return []
+  if (registry.listed?.changedAt !== changedAt) registry.listed = { changedAt, names: readdirSync(folder).filter((name) => name.endsWith('.json')) }
+  return registry.listed.names
+}
+
+function runningEverywhere(): (RunningEntry & { readonly root: string })[] {
+  return profileRoots().flatMap((root) => runningEntries(root).map((entry) => ({ ...entry, root })))
+}
+
+export const runningCwds = (): string[] => runningEverywhere().flatMap(({ entrypoint, cwd }) => (entrypoint === sdkEntrypoint ? [] : [cwd]))
+
+function runningEntries(root: string): RunningEntry[] {
+  const registry = registryOf(root)
+  const { records: registryRecords, startedAsRecorded } = registry
+  const folder = runningFolder(root)
+  const files = recordFiles(root)
   for (const name of registryRecords.keys()) if (!files.includes(name)) registryRecords.delete(name)
   const alive = files.flatMap((name) => {
     const record = registryRecordOf(join(folder, name), registryRecords.get(name))
@@ -71,7 +91,7 @@ function runningEntries(): RunningEntry[] {
   const pairOf = ({ entry, procStart }: { readonly entry: RunningEntry; readonly procStart: string | undefined }) => `${entry.pid} ${procStart}`
   const started = startTimes(alive.flatMap((record) => (record.procStart === undefined || startedAsRecorded.has(pairOf(record)) ? [] : [record.entry.pid])))
   const checked = new Map(alive.flatMap((record) => (record.procStart === undefined ? [] : [[pairOf(record), startedAsRecorded.get(pairOf(record)) ?? started.get(record.entry.pid) === record.procStart] as const])))
-  startedAsRecorded = checked
+  registry.startedAsRecorded = checked
   return alive
     .filter((record) => record.procStart === undefined || checked.get(pairOf(record)) === true)
     .map(({ entry }) => entry)
@@ -137,8 +157,6 @@ function startTimes(pids: readonly number[]): Map<number, string> {
 
 type Carried = { readonly session: SessionId; readonly pid: number }
 
-const carriedBy = new Map<string, { readonly told: Carried | undefined; readonly starter?: SessionId }>()
-
 function carriedIn(pid: number): Carried | undefined {
   const environment = process.platform === 'linux' ? readIfPresent(`/proc/${pid}/environ`) : macEnvironmentOf(pid)
   const valueOf = (name: string) => new RegExp(`(?:^|\\0)${name}=([^\\0]+)`).exec(environment ?? '')?.[1]
@@ -147,7 +165,7 @@ function carriedIn(pid: number): Carried | undefined {
   return SessionId.is(session) && Number.isInteger(starter) && starter > 0 ? { session, pid: starter } : undefined
 }
 
-function starterOf(entry: RunningEntry, entries: readonly RunningEntry[]): SessionId | undefined {
+function starterOf(entry: RunningEntry, entries: readonly RunningEntry[], carriedBy: Registry['carriedBy']): SessionId | undefined {
   const key = `${entry.pid} ${entry.startedAt}`
   const { told, starter } = carriedBy.get(key) ?? { told: carriedIn(entry.pid) }
   const isRecorded = told !== undefined && told.pid !== entry.pid && entries.some(({ pid, session }) => pid === told.pid && session === told.session)
@@ -156,14 +174,16 @@ function starterOf(entry: RunningEntry, entries: readonly RunningEntry[]): Sessi
   return found === entry.session ? undefined : found
 }
 
-export function list(): Running[] {
-  const entries = runningEntries()
+export function list(profile?: string): Running[] {
+  const root = profileRoot(profile)
+  const entries = runningEntries(root)
+  const { carriedBy } = registryOf(root)
   const running = new Set(entries.map((entry) => `${entry.pid} ${entry.startedAt}`))
   for (const key of carriedBy.keys()) if (!running.has(key)) carriedBy.delete(key)
   return entries
     .filter((entry) => entry.entrypoint !== sdkEntrypoint)
     .map((entry): Running => {
-      const starter = starterOf(entry, entries)
+      const starter = starterOf(entry, entries, carriedBy)
       const { status, hasBackgroundWork } = claudeCodeProcess(entry.status)
       return {
         native: { harness: claudeCodeHarness, id: NativeId.parse(entry.session) },
@@ -192,6 +212,7 @@ export function launch(intent: LaunchIntent, now: Date = new Date()): LaunchSpec
   if (compactAt !== undefined && !/^[1-9]\d*$/.test(compactAt)) throw new Error(`Claude Code takes compactAt as a whole number of tokens, not ${compactAt}.`)
   const permissionMode = intent.options?.['permissionMode']
   if (permissionMode !== undefined && !permissionModes.includes(permissionMode)) throw new Error(`Claude Code takes permissionMode as one of ${permissionModes.join(', ')}, not ${permissionMode}.`)
+  const env = environmentOf(profileRoot(intent.profile))
   const owned = [
     ...(permissionMode === undefined ? [] : ['--permission-mode', permissionMode]),
     ...agentArguments(intent),
@@ -207,8 +228,8 @@ export function launch(intent: LaunchIntent, now: Date = new Date()): LaunchSpec
     ...(intent.prompt === undefined ? [] : ['--', intent.prompt]),
   ]
   const args = [intent.kind === 'start' ? '--session-id' : '--resume', intent.native, ...owned]
-  if (intent.isBackground === true) return { program: cmodArgv()[0] as string, args: [...cmodArgv().slice(1), 'detach', '--', ...args], env: {}, cwd: intent.cwd, isDetached: true }
-  return { program: claudeCode(), args, env: {}, cwd: intent.cwd }
+  if (intent.isBackground === true) return { program: cmodArgv()[0] as string, args: [...cmodArgv().slice(1), 'detach', '--', ...args], env, cwd: intent.cwd, isDetached: true }
+  return { program: claudeCode(), args, env, cwd: intent.cwd }
 }
 
 const agentColors = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan']
@@ -270,9 +291,9 @@ function installedPluginsOff(pluginDirs: readonly string[]): Readonly<Record<str
   return Object.fromEntries(ids.filter((id) => !kept.has(id.slice(0, id.lastIndexOf('@')))).map((id) => [id, false] as const))
 }
 
-export async function trustFolder(given: string): Promise<void> {
+export async function trustFolder(given: string, profile?: string): Promise<void> {
   const cwd = realpathSync(given)
-  const path = join(process.env['CLAUDE_CONFIG_DIR'] || homedir(), '.claude.json')
+  const path = join(profile === undefined ? process.env['CLAUDE_CONFIG_DIR'] || homedir() : profileRoot(profile), '.claude.json')
   const text = await readFile(path, 'utf8').catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '{}'
     throw error
@@ -319,10 +340,10 @@ export async function detach(args: readonly string[], cwd: string): Promise<stri
 
 export async function end(native: NativeId): Promise<{ readonly isEnded: boolean }> {
   const session = indexedAs(native)
-  const records = runningEntries().filter((entry) => entry.session === session && entry.kind === 'bg')
+  const records = runningEverywhere().filter((entry) => entry.session === session && entry.kind === 'bg')
   for (const record of records) {
     if (record.jobId === undefined) throw new Error(`Claude Code's record of background session ${session} names no jobId, so cmod cannot run claude stop for it.`)
-    const { exitCode, stdout, stderr } = await capture([claudeCode(), 'stop', record.jobId])
+    const { exitCode, stdout, stderr } = await capture([claudeCode(), 'stop', record.jobId], { env: { ...process.env, ...environmentOf(record.root) } })
     if (exitCode !== 0) throw new Error(`claude stop ${record.jobId} exited ${exitCode}: ${`${stdout}${stderr}`.trim()}`)
   }
   return { isEnded: records.length > 0 }
@@ -360,7 +381,7 @@ export async function importIndexed(from: { readonly paths: readonly string[]; r
 }
 
 export function openFromLastCompaction(native: NativeId, cwd: string): Promise<void> {
-  const isRunning = () => list().some((running) => running.native.id === native)
+  const isRunning = () => runningEverywhere().some(({ session, entrypoint }) => entrypoint !== sdkEntrypoint && NativeId.parse(session) === native)
   const path = isRunning() ? undefined : mainTranscriptOf(native, cwd)
   return path === undefined ? Promise.resolve() : serialized(native, () => moveSummarized(native, path, isRunning))
 }
@@ -838,7 +859,7 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
         }
     }, tellMs)
   }
-  const recordsOf = () => new Map(runningEntries().map((entry) => [entry.session, { status: JSON.stringify([entry.status, entry.waitingFor, entry.name]), cwd: entry.cwd, pid: entry.pid }]))
+  const recordsOf = () => new Map(runningEverywhere().map((entry) => [entry.session, { status: JSON.stringify([entry.status, entry.waitingFor, entry.name]), cwd: entry.cwd, pid: entry.pid }]))
   let known = recordsOf()
   const compareRecords = () => {
     const read = recordsOf()
@@ -857,13 +878,18 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
     void transcripts.look()
   }
   const records = observe({
-    folders: () => [runningFolder()],
+    folders: () => profileRoots().map((root) => runningFolder(root)),
     isRecursive: false,
-    list: async () => recordFiles().map((name) => join(runningFolder(), name)),
+    list: async () => profileRoots().flatMap((root) => recordFiles(root).map((name) => join(runningFolder(root), name))),
     onChange: compareRecords,
     report,
   })
-  void records.look().then(compareRecords).catch(report)
+  const lookEverywhere = () => {
+    for (const root of profileRoots()) mkdirSync(runningFolder(root), { recursive: true })
+    void records.look().then(compareRecords).catch(report)
+  }
+  lookEverywhere()
+  const stopHearing = onProfile(lookEverywhere)
   const exits = setInterval(() => {
     if ([...known.values()].some(({ pid }) => !isAlive(pid))) compareRecords()
   }, exitCheckMs)
@@ -899,7 +925,6 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
   })
   const projects = projectsFolder()
   mkdirSync(projects, { recursive: true })
-  mkdirSync(runningFolder(), { recursive: true })
   const transcriptNames = (folder: string) => new Set(existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.jsonl')) : [])
   const listed = new Map<string, ReadonlySet<string>>()
   let isBaseline = true
@@ -947,6 +972,7 @@ export function followClaudeCode(tell: (change: HarnessChange) => void, report: 
       return line
     },
     close: () => {
+      stopHearing()
       watcher?.close()
       records.close()
       clearInterval(exits)

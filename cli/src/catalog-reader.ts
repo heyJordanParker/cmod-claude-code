@@ -4,8 +4,8 @@ import type { Catalog, CatalogAsk, CatalogAnswered, Watched } from './catalog.js
 export type CatalogThread = Pick<Worker, 'postMessage' | 'terminate'> & { onmessage: ((event: MessageEvent<CatalogAnswered>) => void) | null; onerror: ((event: ErrorEvent) => void) | null; addEventListener(type: 'open', listener: () => void): void }
 
 export type CatalogReader = {
-  person(): Promise<Catalog>
-  project(folder: string): Promise<Catalog>
+  person(profile?: string): Promise<Catalog>
+  project(folder: string, profile?: string): Promise<Catalog>
   watched(folders: readonly string[]): Promise<Watched>
   close(): void
 }
@@ -13,6 +13,8 @@ export type CatalogReader = {
 type Waiting = { readonly ask: CatalogAsk; readonly key: string; resolve(value: unknown): void; reject(error: Error): void }
 
 const startThread = (): CatalogThread => new Worker(new URL('./catalog-worker.ts', import.meta.url).href, { env: SHARE_ENV })
+
+const onProfile = (profile: string | undefined) => (profile === undefined ? {} : { profile })
 
 export function catalogReader(report: (error: unknown) => void, { start = startThread, deadlineMs = 5000 }: { readonly start?: () => CatalogThread; readonly deadlineMs?: number } = {}): CatalogReader {
   const queue: Waiting[] = []
@@ -80,8 +82,8 @@ export function catalogReader(report: (error: unknown) => void, { start = startT
       next()
     })
   return {
-    person: () => read<Catalog>({ kind: 'person' }, "Claude Code's settings folder"),
-    project: (folder) => read<Catalog>({ kind: 'project', folder }, folder),
+    person: (profile) => read<Catalog>({ kind: 'person', ...onProfile(profile) }, profile ?? "Claude Code's settings folder"),
+    project: (folder, profile) => read<Catalog>({ kind: 'project', folder, ...onProfile(profile) }, folder),
     async watched(folders) {
       const projects = new Map<string, Catalog>()
       for (const folder of new Set(folders)) {
