@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.2.2]
+
+### Fixed
+
+- A tag of you in a reply shows the name you have on the Board, and no longer the word `person`.
+
 ## [0.2.1]
 
 ### Changed

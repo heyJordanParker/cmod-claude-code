@@ -63,7 +63,7 @@ const titledBy = ({ kind, id }: Pick<Reference, 'kind' | 'id'>): Reference => ({
 export function keepTitles(named: readonly Pick<BoardReference, 'kind' | 'id' | 'label'>[]): void {
   const mod = shownIn
   if (mod === undefined) return
-  for (const { kind, id, label } of named) if ((kind === 'thread' || kind === 'agent')) keepTitle(mod, keyOf(titledBy({ kind, id })), label)
+  for (const { kind, id, label } of named) if (kind === 'thread' || kind === 'agent' || kind === 'person') keepTitle(mod, keyOf(titledBy({ kind, id })), label)
 }
 
 const minuteMs = 60_000
@@ -134,7 +134,6 @@ function timeChip(id: string): { readonly label: string; readonly press?: Press 
 }
 
 function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefined {
-  if (kind === 'person') return id
   const mod = shownIn
   if (mod === undefined) return undefined
   const titled = titledBy({ kind, id })
@@ -146,8 +145,8 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
     void mod.after(unnamedRetryMs, () => {
       if (asked.get(key) === 'asking') asked.delete(key)
     })
-  void describe([titled]).then(
-    ([title]) => {
+  void (kind === 'person' ? board.labels().then(({ people }) => people[id]) : describe([titled]).then(([title]) => title)).then(
+    (title) => {
       if (asked.get(key) !== 'asking') return
       if (title === undefined || title === fallbackOf(titled)) asksAgainLater()
       else keepTitle(mod, key, title)
