@@ -3,10 +3,11 @@ import { engineOf } from '../../node_modules/@cmodjs/core/runtime/engine.js'
 import { Paragraph, Table } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Button, drawnIn, Link, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { fromMarkdown, gfm, gfmFromMarkdown } from '../../node_modules/@cmodjs/core/vendor-markdown.js'
+import { holdsArtifact, withArtifacts } from './artifacts.js'
 import { iconNamed } from './icons.js'
 import { hasReference, referencesOf } from './references.js'
 
-export type Node = { readonly type: string; readonly value?: string; readonly url?: string; readonly ordered?: boolean | null; readonly start?: number | null; readonly checked?: boolean | null; readonly align?: readonly (string | null)[]; readonly children?: readonly Node[]; readonly position?: { readonly start: { readonly offset?: number; readonly column: number }; readonly end: { readonly offset?: number } } }
+export type Node = { readonly type: string; readonly value?: string; readonly url?: string; readonly alt?: string | null; readonly ordered?: boolean | null; readonly start?: number | null; readonly checked?: boolean | null; readonly align?: readonly (string | null)[]; readonly children?: readonly Node[]; readonly position?: { readonly start: { readonly offset?: number; readonly column: number }; readonly end: { readonly offset?: number } } }
 
 export type Look = { readonly bold?: true; readonly italic?: true; readonly underline?: true; readonly strikethrough?: true; readonly dimColor?: true; readonly color?: string; readonly backgroundColor?: string }
 
@@ -227,7 +228,7 @@ export function parsed(source: string): readonly Node[] {
 }
 
 function mayStyle(source: string): boolean {
-  return hasTag(source) || source.includes('`') || source.includes('/') || hasReference(source)
+  return source.includes('](artifact:') || hasTag(source) || source.includes('`') || source.includes('/') || hasReference(source)
 }
 
 export function hasTag(source: string): boolean {
@@ -351,10 +352,11 @@ export function emphasis<State extends ButtonsState>(mod: Mod<State>): void {
   })
   mod.styles.add({
     kind: Paragraph,
-    render: (_current, { source, Default, id }) => {
+    render: (_current, { source, columns, Default, id }) => {
       if (!mayStyle(source)) return Default({})
       const [paragraph] = parsed(source)
       if (paragraph === undefined) return Default({})
+      if (holdsArtifact(paragraph)) return withArtifacts(paragraph, columns, (children) => paragraphOf({ type: 'paragraph', children }, {}, id === undefined ? {} : { reply: id }))
       return hasTag(source) || holds(paragraph, 'inlineCode') || mentionsSkill(paragraph) || hasReference(source) ? paragraphOf(paragraph, {}, id === undefined ? {} : { reply: id }) : Default({})
     },
   })

@@ -1,6 +1,7 @@
 import { commands, defineMod, messageOf, sessions } from '../node_modules/@cmodjs/core/mod.js'
 import { agentWidget } from './replies/agents.js'
 import { contextWidget } from './widgets/context.js'
+import { artifactsIn } from './replies/artifacts.js'
 import { attachments } from './replies/attachments.js'
 import { blocks } from './replies/blocks.js'
 import { code } from './replies/code.js'
@@ -34,6 +35,7 @@ export const cmodClaudeCode = defineMod({
     rolesOf(mod)
     messageRows(mod)
     referencesIn(mod)
+    const showPages = artifactsIn(mod)
     emphasis(mod)
     blocks(mod)
     attachments(mod)
@@ -48,5 +50,6 @@ export const cmodClaudeCode = defineMod({
     sessions.current.onPrompt(readCommands)
     follow(mod, 'totalrecall/Recall', recall)
     follow(mod, 'oneclaude/Pool', pool)
+    follow(mod, 'cmod-claude-code/Pages', showPages)
   },
 })

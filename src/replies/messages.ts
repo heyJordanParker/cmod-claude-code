@@ -1,10 +1,11 @@
-import { fs, Prompt, sessions, type BoardAttachment, type BoardMessage, type Mod, type Session } from '../../node_modules/@cmodjs/core/mod.js'
+import { fs, Prompt, sessions, type BoardArtifact, type BoardAttachment, type BoardMessage, type Mod, type Session } from '../../node_modules/@cmodjs/core/mod.js'
 import { cmodPluginName } from '../../node_modules/@cmodjs/core/runtime/dependencies.js'
 import { boardPostOf, mailLineOf, subjectOf } from '../../node_modules/@cmodjs/core/records.js'
 import { Badge } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { ifMissing } from '../../node_modules/@cmodjs/core/utils/paths.js'
 import { agentBadge, agentLook, type AgentLook } from './agents.js'
+import { artifactElement } from './artifacts.js'
 import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
 import { runsOf, wrappedOf } from './emphasis.js'
 import { iconNamed } from './icons.js'
@@ -15,11 +16,15 @@ export type ModLook = { readonly icon?: string; readonly color?: string }
 
 type Sender = { readonly status: 'loading' } | { readonly status: 'known'; readonly look: AgentLook | null } | { readonly status: 'unknown'; readonly at: number }
 
-export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>>; pictures: Readonly<Record<string, readonly BoardAttachment[]>> } }
+type Shown = { readonly pictures: readonly BoardAttachment[]; readonly artifacts: readonly BoardArtifact[] }
+
+const nothingShown: Shown = { pictures: [], artifacts: [] }
+
+export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>>; posts: Readonly<Record<string, Shown>> } }
 
 const unknownRetryMs = 60_000
 
-export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {}, pictures: {} }
+export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {}, posts: {} }
 
 const keptPosts = 64
 
@@ -32,7 +37,7 @@ function messageIn(event: string): Partial<BoardMessage> {
   return (JSON.parse(event.slice(opening + '<board-event>'.length, end)) as { readonly message?: Partial<BoardMessage> }).message ?? {}
 }
 
-const picturesOf = ({ attachments = [] }: Partial<BoardMessage>): readonly BoardAttachment[] => attachments.filter((file) => file.type.startsWith('image/'))
+const shownIn = ({ attachments = [], artifacts = [] }: Partial<BoardMessage>): Shown => ({ pictures: attachments.filter((file) => file.type.startsWith('image/')), artifacts })
 
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
 
@@ -104,15 +109,15 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
   sessions.current.beforeMail((mail) => {
     const message = messageIn(mail.text)
     keepTitles(message.references ?? [])
-    const pictures = picturesOf(message)
-    if (pictures.length === 0) return undefined
-    for (const picture of pictures) loadAttachment(mod, picture.id)
+    const shown = shownIn(message)
+    if (shown.pictures.length + shown.artifacts.length === 0) return undefined
+    for (const picture of shown.pictures) loadAttachment(mod, picture.id)
     const id = String(mail.id)
-    mod.state.memory.pictures = Object.fromEntries([...Object.entries(mod.state.memory.pictures).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, pictures]])
+    mod.state.memory.posts = Object.fromEntries([...Object.entries(mod.state.memory.posts).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, shown]])
     return undefined
   })
-  const withPictures = (shown: JSX.Element, pictures: readonly BoardAttachment[]) =>
-    pictures.length === 0 ? shown : Box({ flexDirection: 'column', children: [shown, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns))] })
+  const withShown = (line: JSX.Element, { pictures, artifacts }: Shown) =>
+    pictures.length + artifacts.length === 0 ? line : Box({ flexDirection: 'column', children: [line, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns)), ...artifacts.map(({ id, title }) => artifactElement(id, title, pictureColumns))] })
 
   const row = (name: string, snippet: string, isSender = true, channel?: string) => {
     const shown = isSender ? agentBadge(senderOf(name), name) : Text({ children: name })
@@ -131,17 +136,17 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
       const mail = line === undefined ? null : mailLine.exec(line)
       if (mail !== null) {
         const [, id, titled, hex, person, channel, subject = ''] = mail
-        const pictures = channel === undefined || id === undefined ? [] : wrapped === undefined ? (mod.state.memory.pictures[id] ?? []) : picturesOf(messageIn(text))
-        if (person !== undefined) return withPictures(row(person, subject, false, channel), pictures)
+        const shown = channel === undefined || id === undefined ? nothingShown : wrapped === undefined ? (mod.state.memory.posts[id] ?? nothingShown) : shownIn(messageIn(text))
+        if (person !== undefined) return withShown(row(person, subject, false, channel), shown)
         const sender = titled ?? hex
-        return withPictures(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), pictures)
+        return withShown(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), shown)
       }
       if (origin.kind === 'plugin' && origin.name !== cmodPluginName) return modRow(origin.name, snippetOf(text))
       const isTyped = origin.kind === 'composer' || (origin.kind === 'unclassified' && from === undefined)
       if (isTyped && hasReference(text)) return typed(text)
       if (from === undefined) return Default({})
       const posted = boardPostOf(text)
-      return posted === undefined ? row(from.name, snippetOf(text)) : withPictures(row(from.name, subjectOf(posted.text), true, posted.channel), picturesOf(messageIn(text)))
+      return posted === undefined ? row(from.name, snippetOf(text)) : withShown(row(from.name, subjectOf(posted.text), true, posted.channel), shownIn(messageIn(text)))
     },
   })
 }

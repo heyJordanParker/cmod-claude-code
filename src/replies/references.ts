@@ -159,7 +159,7 @@ function labelOf({ kind, id }: Pick<Reference, 'kind' | 'id'>): string | undefin
   return known
 }
 
-function hrefOf(reference: Pick<Reference, 'kind' | 'id'>): string | undefined {
+export function hrefOf(reference: Pick<Reference, 'kind' | 'id'> & { readonly session?: string }): string | undefined {
   const mod = shownIn
   if (mod === undefined || reference.kind === 'agent' || reference.kind === 'person' || reference.kind === 'time') return undefined
   const key = keyOf(reference)
