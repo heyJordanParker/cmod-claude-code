@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.2.1]
+
 ### Changed
 
 - The usage line under the prompt reads your usage once a minute in a session you are not using, and draws the percent and its whole bar together. A press, a scroll, a prompt, or a look shows the newest number at once. The session you work in still reads it every 30 seconds.
