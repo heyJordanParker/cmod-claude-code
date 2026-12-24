@@ -93,6 +93,7 @@ async function serve(): Promise<void> {
     sessions: timed('sessions', () => reads.sessions()),
     changes: timed('changes', (native: string, options: { readonly after: string | null }) => reads.changes(native, options)),
     messages: timed('messages', (native: string, places: readonly string[]) => reads.messages(native, places)),
+    state: timed('state', (native: string) => reads.state(native)),
     update: timed('update', (native: string, changes: SessionChanges) => reads.update(native, changes)),
     delete: timed('delete', (native: string) => reads.delete(native)),
   }

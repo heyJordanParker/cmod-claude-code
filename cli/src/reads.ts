@@ -1,35 +1,37 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { NativeId, sessionOfNative, type SessionId } from '@cmodjs/core/ids.js'
-import { claudeCodeHarness, isObject } from '@cmodjs/core/records.js'
+import { NativeId, sessionOfNative, type SessionId, type SubagentId } from '@cmodjs/core/ids.js'
+import { claudeCodeHarness, isObject, type SessionMetadata } from '@cmodjs/core/records.js'
 import { Message, type Unplaced } from '@cmodjs/core/session/context/turn/message/message.js'
 import { ToolCall } from '@cmodjs/core/session/context/turn/message/tool-call.js'
 import { ToolResult } from '@cmodjs/core/session/context/turn/message/tool-result.js'
-import { createConversation, emptyConversation, type ConversationState, type SessionChange } from '@cmodjs/core/session/conversation.js'
+import { createConversation, emptyConversation, metadataOf, type ConversationState, type SessionChange } from '@cmodjs/core/session/conversation.js'
 import { UsageChange } from '@cmodjs/core/session/session.js'
 import type { Request } from '@cmodjs/core/telemetry.js'
 import { factsAfter, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
 
 export type HeldSession = { readonly native: NativeId; readonly revision: string }
 
-export type SessionFacts = { readonly title: string | null; readonly model: string | null; readonly color: string | null; readonly agentType: string | null; readonly effort: string | null; readonly cwd: string | null; readonly forkedFrom: NativeId | null }
+export type SessionFacts = { readonly title: string | null; readonly model: string | null; readonly color: string | null; readonly agentType: string | null; readonly effort: string | null; readonly cwd: string | null; readonly forkedFrom: NativeId | null; readonly metadata: SessionMetadata; readonly goal: string | null }
 
-export type PlacedChange = { readonly change: SessionChange; readonly place: string | null; readonly request?: Request }
+export type ReplyRequest = Request & { readonly id: string; readonly task?: SubagentId; readonly at: string; readonly cacheCreationHour: number; readonly isFast: boolean }
 
-export type ChangePage = { readonly changes: readonly PlacedChange[]; readonly session: SessionFacts; readonly cursor: string; readonly isRestart: boolean; readonly isLast: boolean; readonly places?: string }
+export type PlacedChange = { readonly change: SessionChange; readonly place: string | null }
 
-export type Handover = { readonly files: readonly { readonly path: string; readonly offset: number }[]; readonly state: ConversationState; readonly session: SessionFacts; readonly messages: string }
+export type ChangePage = { readonly changes: readonly PlacedChange[]; readonly requests: readonly ReplyRequest[]; readonly session: SessionFacts; readonly cursor: string; readonly isRestart: boolean; readonly isLast: boolean; readonly places?: string }
+
+export type Handover = { readonly files: readonly { readonly path: string; readonly offset: number }[]; readonly state: ConversationState; readonly session: Partial<SessionFacts>; readonly messages: string }
 
 type Kept = {
   readonly offsets: Readonly<Record<string, number>>
   readonly state: ConversationState
   readonly facts: Facts
   readonly calls: Readonly<Record<string, number>>
-  readonly requested: Readonly<Record<string, string>>
+  readonly requested: Readonly<Record<string, ReplyRequest>>
   readonly held?: LineAt
 }
 
-const readsVersion = 1
+const readsVersion = 2
 
 const pageBytes = 2_097_152
 
@@ -74,6 +76,18 @@ export function changes(native: string, { after }: { readonly after: string | nu
   return { ...page, cursor, isRestart: after !== null && start === undefined, ...(handed === undefined ? {} : { places: placesOf(handed) }) }
 }
 
+export function state(native: string, folder: string): ConversationState | null {
+  if (!isHeld(native, projectFolders())) return null
+  const transcripts = transcriptsOf(native)
+  const kept = lastKept(folder, native)
+  let read = kept !== undefined && isReadOn(kept, transcripts) ? kept : undefined
+  for (;;) {
+    const { page, next } = readOn(sessionOf(native), transcripts, read, pageBytes)
+    if (page.isLast) return next.state
+    read = next
+  }
+}
+
 export function* pagesOf(native: string): Generator<{ readonly changes: readonly PlacedChange[]; readonly state: ConversationState }> {
   const transcripts = transcriptsOf(native)
   let kept: Kept | undefined
@@ -85,12 +99,13 @@ export function* pagesOf(native: string): Generator<{ readonly changes: readonly
   }
 }
 
-function readOn(session: SessionId, transcripts: readonly Transcript[], start: Kept | undefined, limit: number): { readonly page: Pick<ChangePage, 'changes' | 'session' | 'isLast'>; readonly next: Kept } {
+function readOn(session: SessionId, transcripts: readonly Transcript[], start: Kept | undefined, limit: number): { readonly page: Pick<ChangePage, 'changes' | 'requests' | 'session' | 'isLast'>; readonly next: Kept } {
   const conversation = createConversation(start?.state ?? emptyConversation(session))
   const offsets = new Map(transcripts.map(({ path, task }) => [path, start?.offsets[task ?? ''] ?? 0]))
   const calls = new Map(Object.entries(start?.calls ?? {}))
   const requested = new Map(Object.entries(start?.requested ?? {}))
   const placed: PlacedChange[] = []
+  const requests = new Map<string, ReplyRequest>()
   let facts = start?.facts ?? noFacts
   let held = start?.held
   const { reached, isEnded } = stepThrough(
@@ -99,8 +114,12 @@ function readOn(session: SessionId, transcripts: readonly Transcript[], start: K
     offsets,
     (step) => {
       if (step.at.task === undefined) facts = factsAfter(facts, session, step.raw, step.row)
-      const request = requestOf(step, requested)
-      let isAsked = request !== undefined
+      const request = requestOf(step)
+      if (request !== undefined) {
+        const told = requested.get(request.task ?? '')
+        if (requests.has(request.id) || told === undefined || !Bun.deepEquals({ ...told, at: request.at }, request)) requests.set(request.id, request)
+        requested.set(request.task ?? '', request)
+      }
       for (const change of step.changes) {
         if (change.type !== Message) {
           placed.push({ change, place: null })
@@ -114,11 +133,7 @@ function readOn(session: SessionId, transcripts: readonly Transcript[], start: K
         if (message.type === ToolCall) calls.set(message.callId, at.offset)
         if (message.type === ToolResult) calls.delete(message.callId)
         const place = placeText({ task: at.task ?? '', offset: at.offset, length: at.length, part: message.id === at.row ? 0 : Number(message.id.slice(at.row.length + 1)), ...(call === undefined ? {} : { call }) })
-        placed.push({ change, place, ...(isAsked && !isReleased && request !== undefined ? { request: request.request } : {}) })
-        if (isAsked && !isReleased && request !== undefined) {
-          requested.set(step.at.task ?? '', request.id)
-          isAsked = false
-        }
+        placed.push({ change, place })
       }
       const usage = step.at.task === undefined && step.changes.length > 0 ? usageOfRow(step.raw) : undefined
       if (usage !== undefined) placed.push({ change: { type: UsageChange, usage }, place: null })
@@ -127,7 +142,7 @@ function readOn(session: SessionId, transcripts: readonly Transcript[], start: K
     { limit, ...(held === undefined ? {} : { held }) },
   )
   return {
-    page: { changes: placed, session: sessionFacts(facts), isLast: isEnded },
+    page: { changes: placed, requests: [...requests.values()], session: sessionFacts(facts, conversation.state), isLast: isEnded },
     next: {
       offsets: Object.fromEntries(transcripts.map(({ path, task }) => [task ?? '', reached.get(path) ?? offsets.get(path) ?? 0])),
       state: conversation.state,
@@ -143,17 +158,18 @@ function isOf(message: string, row: string): boolean {
   return message === row || message.startsWith(`${row}:`)
 }
 
-function requestOf({ at, raw }: Step, requested: ReadonlyMap<string, string>): { readonly id: string; readonly request: Request } | undefined {
+function requestOf({ at, raw }: Step): ReplyRequest | undefined {
   const message = raw['type'] === 'assistant' && raw['forkedFrom'] === undefined && isObject(raw['message']) ? raw['message'] : undefined
   const usage = usageOfRow(raw)
-  if (message === undefined || usage === undefined || typeof message['id'] !== 'string' || requested.get(at.task ?? '') === message['id']) return undefined
+  if (message === undefined || usage === undefined || typeof message['id'] !== 'string' || typeof raw['timestamp'] !== 'string') return undefined
   const counts = message['usage'] as Readonly<Record<string, unknown>>
-  const count = (key: string) => (typeof counts[key] === 'number' ? counts[key] : 0)
-  return { id: message['id'], request: { model: usage.model, kind: at.task === undefined ? 'turn' : 'subagent', input: count('input_tokens'), output: count('output_tokens'), cacheRead: count('cache_read_input_tokens'), cacheCreation: count('cache_creation_input_tokens'), costUsd: null, durationMs: null } }
+  const count = (key: string, of = counts) => (typeof of[key] === 'number' ? of[key] : 0)
+  const written = isObject(counts['cache_creation']) ? counts['cache_creation'] : {}
+  return { id: message['id'], ...(at.task === undefined ? {} : { task: at.task }), at: raw['timestamp'], model: usage.model, kind: at.task === undefined ? 'turn' : 'subagent', input: count('input_tokens'), output: count('output_tokens'), cacheRead: count('cache_read_input_tokens'), cacheCreation: count('cache_creation_input_tokens'), costUsd: null, durationMs: null, cacheCreationHour: count('ephemeral_1h_input_tokens', written), isFast: counts['speed'] === 'fast' }
 }
 
-function sessionFacts({ title, customTitle, model, modelChoice, color, agentType, agentChoice, effort, cwd, forkedFrom }: Facts): SessionFacts {
-  return { title: customTitle ?? title, model: modelChoice ?? model, color: color === 'default' ? null : color, agentType: agentChoice ?? agentType, effort, cwd, forkedFrom: forkedFrom === null ? null : NativeId.parse(forkedFrom) }
+function sessionFacts({ title, customTitle, model, modelChoice, color, agentType, agentChoice, effort, cwd, forkedFrom }: Facts, state: ConversationState): SessionFacts {
+  return { title: customTitle ?? title, model: modelChoice ?? model, color: color === 'default' ? null : color, agentType: agentChoice ?? agentType, effort, cwd, forkedFrom: forkedFrom === null ? null : NativeId.parse(forkedFrom), metadata: metadataOf(state), goal: state.goal ?? null }
 }
 
 function isReadOn(kept: Kept, transcripts: readonly Transcript[]): boolean {
@@ -219,6 +235,13 @@ function keptAt(folder: string, native: string, cursor: string): Kept | undefine
   return last?.path === path ? last.kept : (JSON.parse(Buffer.from(Bun.zstdDecompressSync(readFileSync(path))).toString('utf8')) as Kept)
 }
 
+function lastKept(folder: string, native: string): Kept | undefined {
+  const held = join(folder, native)
+  const cursors = existsSync(held) ? readdirSync(held).flatMap((name) => (name.endsWith('.json.zst') ? [{ cursor: name.slice(0, -'.json.zst'.length), at: statSync(join(held, name)).mtimeMs }] : [])) : []
+  const newest = cursors.toSorted((one, other) => other.at - one.at)[0]
+  return newest === undefined ? undefined : keptAt(folder, native, newest.cursor)
+}
+
 function keptPath(folder: string, native: string, cursor: string): string {
   return join(folder, native, `${cursor}.json.zst`)
 }
@@ -235,10 +258,14 @@ function keep(folder: string, native: string, cursor: string, kept: Kept, asked:
   for (const name of readdirSync(join(folder, native))) if (!wanted.has(name)) rmSync(join(folder, native, name))
 }
 
+function isHeld(native: string, projects: readonly string[]): boolean {
+  return projects.some((project) => existsSync(join(project, `${native}.jsonl`)))
+}
+
 export function forgetDeleted(folder: string, natives: readonly string[] | undefined): void {
   const kept = natives ?? (existsSync(folder) ? readdirSync(folder) : [])
   const projects = projectFolders()
   for (const native of kept) {
-    if (NativeId.is(native) && !projects.some((project) => existsSync(join(project, `${native}.jsonl`)))) rmSync(join(folder, native), { recursive: true, force: true })
+    if (NativeId.is(native) && !isHeld(native, projects)) rmSync(join(folder, native), { recursive: true, force: true })
   }
 }

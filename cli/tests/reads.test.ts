@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createConversation, emptyConversation } from '@cmodjs/core/session/conversation.js'
 import { SessionId } from '@cmodjs/core/ids.js'
-import { changes, forgetDeleted, messages, sessions, type ChangePage, type PlacedChange } from '../src/reads.ts'
+import { changes, forgetDeleted, messages, sessions, state, type ChangePage, type PlacedChange, type ReplyRequest } from '../src/reads.ts'
+import { updateSession } from '../src/session-files.ts'
 
 const session = 'e0000000-0000-4000-8000-000000000000'
 const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-reads-'))
@@ -46,15 +47,18 @@ function newSession(): string {
   return mkdtempSync(join(home, 'kept-'))
 }
 
-function readFrom(folder: string, after: string | null, limit?: number): { readonly changes: readonly PlacedChange[]; readonly last: ChangePage; readonly pages: number } {
+function readFrom(folder: string, after: string | null, limit?: number): { readonly changes: readonly PlacedChange[]; readonly requests: readonly ReplyRequest[]; readonly last: ChangePage; readonly pages: number } {
   const read: PlacedChange[] = []
+  const requests: ReplyRequest[] = []
   let last = changes(session, { after }, folder, limit)
   let pages = 1
-  for (read.push(...last.changes); !last.isLast; read.push(...last.changes)) {
+  for (;;) {
+    read.push(...last.changes)
+    requests.push(...last.requests)
+    if (last.isLast) return { changes: read, requests, last, pages }
     last = changes(session, { after: last.cursor }, folder, limit)
     pages += 1
   }
-  return { changes: read, last, pages }
 }
 
 const said = (read: readonly PlacedChange[]) => read.flatMap(({ change }) => (change.type === 'message' && 'text' in change.message ? [change.message.text] : []))
@@ -65,14 +69,53 @@ test('a session reads as its messages, turns, contexts, and subagents, with what
   expect(said(read)).toEqual(['Find the slow query.', 'I look.', '/model opus', '/effort high', 'Add the index.', 'Read the schema.', 'No index on email.'])
   expect(read.filter(({ change }) => change.type === 'taskStart').map(({ change }) => 'task' in change && change.task.title)).toEqual(['Read the schema'])
   expect(read.filter(({ change }) => change.type === 'contextStart').length).toBe(2)
-  expect(last.session).toEqual({ title: 'Find the slow query.', model: 'opus', color: null, agentType: 'cto', effort: 'high', cwd: '/work/app', forkedFrom: null } as never)
+  expect(last.session).toEqual({ title: 'Find the slow query.', model: 'opus', color: null, agentType: 'cto', effort: 'high', cwd: '/work/app', forkedFrom: null, metadata: { harness: 'claude-code', isHeadless: false, metadata: {} }, goal: 'Find the slow query.' } as never)
   expect([last.isLast, last.isRestart]).toEqual([true, false])
 })
 
 test('each model reply tells its tokens once', () => {
-  const { changes: read } = readFrom(newSession(), null)
+  const { requests } = readFrom(newSession(), null)
 
-  expect(read.flatMap(({ request }) => (request === undefined ? [] : [[request.kind, request.output]]))).toEqual([['turn', 2], ['turn', 4], ['turn', 9], ['subagent', 21]])
+  expect(requests.map(({ kind, output }) => [kind, output])).toEqual([['turn', 2], ['turn', 4], ['turn', 9], ['subagent', 21]])
+})
+
+test('a reply tells what its price needs, and a later page tells it again once a row holds its final tokens', () => {
+  const folder = newSession()
+  const usage = { input_tokens: 2, output_tokens: 3, cache_read_input_tokens: 40, cache_creation_input_tokens: 900, cache_creation: { ephemeral_1h_input_tokens: 800, ephemeral_5m_input_tokens: 100 }, speed: 'fast' }
+  const reply = (index: number, block: object, output: number) => row('assistant', index, [], { message: { role: 'assistant', id: 'msg_last', model: 'claude-opus-5-6', content: [block], usage: { ...usage, output_tokens: output } } })
+  const { cursor } = readFrom(folder, null).last
+  appendFileSync(transcript, lines([reply(10, { type: 'text', text: 'I write.' }, 3), reply(12, { type: 'text', text: 'Still.' }, 3), reply(13, { type: 'thinking', thinking: '', signature: 'x' }, 1440)]))
+
+  const first = { id: 'msg_last', at: '2026-12-22T02:00:10.000Z', model: 'claude-opus-5-6', kind: 'turn' as const, input: 2, output: 3, cacheRead: 40, cacheCreation: 900, cacheCreationHour: 800, isFast: true, costUsd: null, durationMs: null }
+  const final = { ...first, at: '2026-12-22T02:00:13.000Z', output: 1440 }
+  expect(readFrom(folder, cursor, 1).requests).toEqual([first, final])
+  expect(readFrom(folder, null).requests.at(-2)).toEqual(final)
+})
+
+test("a session's metadata, parent, and goal are in what it says of itself", () => {
+  const folder = newSession()
+  const { cursor } = readFrom(folder, null).last
+  const metadata = { harness: 'claude-code', parent: 'e1000000-0000-4000-8000-000000000000', isHeadless: true, metadata: { lane: 'reads' } }
+  updateSession(session, { metadata: metadata as never })
+
+  expect(readFrom(folder, cursor).last.session.metadata).toEqual(metadata as never)
+})
+
+test("a session's state is that of the end of its file, whether or not cmod read it before", () => {
+  const folder = newSession()
+  const fresh = state(session, folder)
+  readFrom(folder, null)
+  const { cursor } = readFrom(folder, null).last
+  const kept = readdirSync(join(folder, session))
+
+  expect(state(session, folder)).toEqual(fresh)
+  expect(fresh).toMatchObject({ session, context: 2 })
+
+  appendFileSync(transcript, lines([row('user', 14, 'And the users table?')]))
+  expect(state(session, folder)?.turn?.prompt.text).toBe('And the users table?')
+  expect(readdirSync(join(folder, session))).toEqual(kept)
+  expect(said(readFrom(folder, cursor).changes)).toEqual(['And the users table?'])
+  expect(state('e9000000-0000-4000-8000-000000000000', folder)).toBeNull()
 })
 
 test('a session read one line at a time tells the same as one read whole', () => {
@@ -81,6 +124,7 @@ test('a session read one line at a time tells the same as one read whole', () =>
 
   expect(stepped.pages).toBeGreaterThan(8)
   expect(stepped.changes).toEqual(whole.changes)
+  expect(stepped.requests).toEqual(whole.requests)
   expect(stepped.last.session).toEqual(whole.last.session)
 })
 
