@@ -1,6 +1,6 @@
 import type { AgentSettings as ClaudeAgentSettings, CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
 import type { AgentDefinition, AgentRecord, File, Folder, Hook as HarnessHook, Listed, Project, SkillDefinition, Tool } from '../../node_modules/@cmodjs/core/agent.js'
-import type { BoardAttachment, BoardBlockedBy, BoardCall, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { Artifact, ArtifactRead, ArtifactVersion, BoardAttachment, BoardBlockedBy, BoardCall, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
 import type { Contact } from '../../node_modules/@cmodjs/core/records.js'
 import type { Change, DatabaseInfo, Document, DocumentWrite, Revision, RevisionsMissing, RevisionsOffered } from '../../node_modules/@cmodjs/core/store.js'
 import type { BoundKey, LinkedRules, Plugin, PluginChange, Release, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
@@ -46,6 +46,12 @@ declare module 'claude-code' {
         threads(as: string | null, query?: BoardThreadsQuery): BoardThreads
         typing(as: string | null, thread: string): { ok: true }
         channels(as: string | null, query?: BoardChannelsQuery): BoardChannels
+        profile(as: string | null, change: { name: string }): { name: string }
+        artifactPublish(as: string | null, input: { data: string; name: string; title?: string; to?: string; from?: number }): Artifact
+        artifactRead(as: string | null, id: string, options?: { version?: number }): ArtifactRead
+        artifactVersions(as: string | null, id: string): ArtifactVersion[]
+        artifacts(as: string | null): Artifact[]
+        artifactDelete(as: string | null, id: string): { ok: true }
         createChannel(as: string | null, path: string, options?: BoardChannelOptions): { channel: BoardChannel; created: boolean }
         renameChannel(as: string | null, path: string, to: string): BoardChannel
         archiveChannel(as: string | null, path: string): BoardChannel
