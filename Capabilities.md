@@ -4,6 +4,9 @@
 - A person sees headings, banners, rules, quotes with their source, callouts, nested and task lists, and tables drawn in their style, and opens and closes a `<details>` block (`src/replies/blocks.ts`).
 - A person sees a code block with its title, language, and diff marks, and opens its file or copies it (`src/replies/code.ts`).
 - A person sees a Board file a reply names drawn in place (`src/replies/attachments.ts`).
+- A person can see an artifact where a reply or a Board post places it.
+- A person can use a page an artifact holds, and answer Claude from it.
+- A person can open an artifact full screen in the web app.
 - A person sees a thread, an agent, a channel, or a project a reply, a Board post, or the person's own prompt names in the Board's form drawn as a chip with its title, and opens a thread, channel, or project in the browser app by pressing it (`src/replies/references.ts`).
 - A person reads one time the same way in every app, and opens its date and clock time from the label (`src/replies/references.ts`).
 - A person sees another session's message, cmod mail, a Board post, and another mod's prompt as one line with the sender's badge (`src/replies/messages.ts`).

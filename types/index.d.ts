@@ -114,12 +114,51 @@ export type PoolView = { readonly reading: Reading | null; readonly problem: Pro
 
 export type PanelPage = 'dashboard' | 'sign-in'
 
+// A page of an artifact as a session shows it: `columns` wide, in the
+// terminal's colors.
+export type PageAt = {
+  readonly session: string
+  readonly artifact: string
+  readonly columns: number
+  readonly theme: { readonly appearance: 'light' | 'dark'; readonly colors: Readonly<Record<string, string>> }
+}
+
+// Where a text field of a page stands in its picture, in cells.
+export type PageField = { readonly x: number; readonly y: number; readonly columns: number; readonly rows: number }
+
+// A page's newest picture, `at` naming it for the next ask, the texts its
+// buttons answered since, and why it can't be read.
+export type PageAnswer = {
+  readonly at?: number
+  readonly png?: string
+  readonly columns?: number
+  readonly rows?: number
+  readonly fields?: readonly PageField[]
+  readonly replies?: readonly string[]
+  readonly failure?: string
+}
+
+// What the person did in a page. x and y are cells from its top left corner,
+// with fractions. `blur` takes the keys from its text field.
+export type PageEvent =
+  | { readonly type: 'down' | 'move' | 'up'; readonly x: number; readonly y: number }
+  | { readonly type: 'key'; readonly key: string; readonly ctrl?: true; readonly shift?: true; readonly meta?: true }
+  | { readonly type: 'blur' }
+
 declare module 'claude-code' {
   interface AgentSettings {
     readonly icon?: string
   }
 
   interface CmodInterfaces {
+    'cmod-claude-code/Pages': {
+      methods: {
+        next(page: PageAt, after: number | null): PageAnswer | null
+        use(page: Pick<PageAt, 'session' | 'artifact'>, events: readonly PageEvent[]): void
+        leave(page: Pick<PageAt, 'session' | 'artifact'>): void
+      }
+      events: Record<never, never>
+    }
     'oneclaude/Pool': {
       methods: {
         status(): PoolView

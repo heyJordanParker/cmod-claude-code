@@ -11,6 +11,7 @@ import { translate } from './cmod/harness/translate.js'
 import { onExportsThread } from './exports-thread.js'
 import { install } from './install.js'
 import { keepLogin } from './trial.js'
+import { servePages } from './pages.js'
 import { namedProfiles } from './profile.js'
 import { servePlugins } from './serve-plugins.js'
 import { startReads } from './reads-thread.js'
@@ -67,6 +68,12 @@ function snapshotOnce(report: (error: unknown) => void): void {
   check.unref()
 }
 
+async function theBoard() {
+  const [board] = await providers('cmod/Board')
+  if (board === undefined) throw new Error('No Board runs on this computer')
+  return board
+}
+
 async function serve(): Promise<void> {
   const report = (error: unknown) => void process.stderr.write(`cmod-claude-code serve: ${messageOf(error)}\n`)
   whenParentEnds(() => process.exit(0))
@@ -104,6 +111,14 @@ async function serve(): Promise<void> {
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),
   })
+  const pages = await servePages({
+    browserSession: `cmod-claude-code-${Bun.hash(process.env['CMOD_CACHE'] ?? '').toString(36)}`,
+    read: async (artifact) => (await theBoard()).artifactRead(null, artifact).then(({ text }) => text),
+    running: async () => new Set(list().map(({ native }) => native.id)),
+    report,
+  })
+  void theBoard().then((board) => board.onEvent({ type: 'artifact.published' }, ({ payload }) => pages.published(String(payload['id'])))).catch(report)
+  provide('cmod-claude-code/Pages', { next: timed('page', (page, after) => pages.next(page, after)), use: (page, events) => pages.use(page, events), leave: (page) => pages.leave(page) })
   const [catalog] = await providers('cmod/Agents')
   if (catalog === undefined) throw new Error('No cmod/Agents provider runs, so cmod cannot list the agents and Skills Claude Code reads.')
   const served = serveCatalog(catalog, runningCwds, namedProfiles, report)

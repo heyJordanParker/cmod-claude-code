@@ -1,0 +1,3 @@
+# agent-browser runs a page in a reply
+
+A terminal shows pictures only, and a page has to be live in it. So agent-browser runs one hidden browser for this mod's program, for all terminals, and the program sends each picture as bytes. Rejected: a Google Chrome our own code starts and ends, because agent-browser already does that for every agent. Rejected: Ardia, the person's own browser, which holds their logins and ends when they quit it. Rejected: running terminal-browser itself, whose shared memory pictures Herdr does not read. Rejected: a browser for each session, because Jordan keeps many open.

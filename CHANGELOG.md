@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Added
+
+- A reply shows an artifact where an agent places it. A document is text in a box. A page is live: you press, type, and drag in it, and its button can put your answer in the prompt.
+
 ## [0.2.2]
 
 ### Fixed

@@ -1,6 +1,7 @@
 import type { Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { BlockQuote, Details, Heading, HtmlBlock, List, ThematicBreak } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Button, drawnIn, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
+import { holdsArtifact } from './artifacts.js'
 import { cellsOf, paragraphOf, parsed, plainOf, runsOf, segmentsOf, wrappedOf, type Look, type Node, type Segment } from './emphasis.js'
 
 export type BlocksState = { readonly memory: { openedDetails: Readonly<Record<string, boolean>> } }
@@ -62,7 +63,7 @@ function sourceOf(text: string, node: Node): string {
 }
 
 function blockOf(text: string, node: Node, look: Look): JSX.Element {
-  return node.type === 'paragraph' ? paragraphOf(node, look) : Markdown({ text: sourceOf(text, node) })
+  return node.type === 'paragraph' && !holdsArtifact(node) ? paragraphOf(node, look) : Markdown({ text: sourceOf(text, node) })
 }
 
 function itemsOf(text: string, list: Node, lead: string, isSubitems: boolean): JSX.Element[] {

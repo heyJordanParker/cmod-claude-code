@@ -1,4 +1,4 @@
-import type { Args, Caught, Chunk, EngineInterface, EventResult, Frozen, Next, On, PluginOptions, StreamNext, ToolCallArgs } from 'claude-code'
+import type { Args, Caught, Chunk, ClientSurface, EngineInterface, EventResult, Frozen, Next, On, PluginOptions, StreamNext, ToolCallArgs } from 'claude-code'
 import { hotkeyCommand } from '../../node_modules/@cmodjs/core/records.js'
 import { createModRuntime, harnessEventOf, type ByteRange, type HarnessSession, type HarnessUi, type ModRuntime, type ReadFile } from '../../node_modules/@cmodjs/core/harness.js'
 import type { ModDefinition } from '../../node_modules/@cmodjs/core/mod.js'
@@ -168,7 +168,7 @@ function hideHotkey(_$: EngineInterface, eventInput: Frozen<Args<'command.descri
 
 export type AddHook = On
 
-export type { PluginOptions }
+export type { ClientSurface, PluginOptions }
 
 export { serveCmodPlugin }
 
