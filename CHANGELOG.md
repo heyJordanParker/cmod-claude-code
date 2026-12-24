@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.4.0]
+
+### Added
+
+- A file named in a sentence shows its name there, and the file itself right under that paragraph, in a reply and in your prompts.
+
 ## [0.3.2]
 
 ### Fixed
