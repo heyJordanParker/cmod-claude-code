@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import type { Plugin } from '@cmodjs/core/plugins.js'
 import { bindKeys, changePlugin, changeSettings, configurePlugin, hotkeys, link, linkRules, plugins, unlink } from '../src/plugins.js'
 
-const copiedFrom = '10ffed45'
+const copiedFrom = '237f65df'
 const copied = ['claude', 'settings', 'store', 'plugin', 'process', 'rules', 'files', 'progress', 'cmod-types', 'commands/publish'].map((name) => `cli/src/${name}.ts`)
 
 if (process.argv[2] === undefined) throw new Error('Name the cmod checkout: bun cli/tests/same-files.ts <cmod checkout>')

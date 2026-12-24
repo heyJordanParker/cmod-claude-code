@@ -390,7 +390,7 @@ export async function claudeApi(plugin: Plugin): Promise<{ readonly path: string
   const scratch = await mkdtemp(join(tmpdir(), 'cmod-claude-'))
   try {
     const cmodPlugin = join(scratch, 'cmod')
-    const version = (await readCmodVersion({ list: (folder) => readdir(folder).catch(ifMissing([])), exists: async (path) => existsSync(path) }, storeFolder(process.env))) ?? cmodVersion
+    const version = (await readCmodVersion({ read: readText, list: (folder) => readdir(folder).catch(ifMissing([])), exists: async (path) => existsSync(path) }, storeFolder(process.env))) ?? cmodVersion
     await writeAtomically(join(cmodPlugin, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'cmod', version, types: './types/index.d.ts' })}\n`)
     await writeAtomically(join(cmodPlugin, 'types', 'index.d.ts'), cmodTypes)
     const copy = join(scratch, 'mod')

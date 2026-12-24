@@ -2,9 +2,8 @@ import { createDecipheriv } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { consentPath, isAtLeast, isObject, linksPath, parseConsent, parseLinks, parsePluginsChanged, pluginsChangedPath, pluginsChangedText, readCmodVersion, recordPath, storeChangedPath, storeFolder, type Links } from '@cmodjs/core/records.js'
+import { consentPath, isObject, linksPath, parseConsent, parseLinks, parsePluginsChanged, pluginsChangedPath, pluginsChangedText, recordPath, storeChangedPath, storeFolder, type Links } from '@cmodjs/core/records.js'
 import type { StorePart } from '@cmodjs/core/runtime/interfaces.js'
-import { cmodVersion as version } from './export.js'
 import { home, ifMissing, readJson, readText, tilde, writeAtomically } from './files.js'
 import { capture } from './process.js'
 import { interruptProgress } from './progress.js'
@@ -28,11 +27,6 @@ export async function markPluginsChanged(linked?: { readonly mod: string; readon
   const marked = parsePluginsChanged((await readText(path)) ?? '')
   await writeAtomically(path, pluginsChangedText(linked === undefined ? { ...marked, command: `${Date.now()} ${process.pid}` } : { ...marked, linked: new Map(marked.linked).set(linked.mod, linked.at) }))
   await markStoreChanged('plugins')
-}
-
-export async function isNewerCmodInstalled(): Promise<boolean> {
-  const installed = await readCmodVersion({ list: (folder) => readdir(folder).catch(ifMissing([])), exists: async (path) => existsSync(path) }, storeFolder(process.env))
-  return installed !== undefined && !isAtLeast(version, installed)
 }
 
 export async function markStoreChanged(part: StorePart): Promise<void> {
