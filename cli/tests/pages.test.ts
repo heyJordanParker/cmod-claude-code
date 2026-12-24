@@ -39,7 +39,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await pages.end()
   expect(failures).toEqual([])
-})
+}, 30_000)
 
 const seen = new Map<string, number>()
 
@@ -159,6 +159,16 @@ test('a page that always changes gives its session one picture a second, up to f
   expect(worked).toBeGreaterThan(4)
   expect(worked).toBeLessThanOrEqual(11)
   await Promise.all([one, two, still].map((page) => pages.leave(page)))
+}, 30_000)
+
+test('each press lands where the person made it while pictures are taken', async () => {
+  html['pressed'] = `${layout}<p id="n"></p><script>let n=0;setInterval(()=>{document.getElementById('n').textContent=++n},16);const at=[];addEventListener('mousedown',(event)=>{at.push(event.clientX+','+event.clientY);if(at.length===60)artifact.reply([...new Set(at)].join(' '))})</script><div style="height:200px"></div>`
+  const page = at('pressed')
+  await next(page)
+  const answered = says(page)
+  for (let presses = 0; presses < 60; presses += 1) await press(page, 10, 10)
+  expect(await answered).toEqual(['80,160'])
+  await pages.leave(page)
 }, 30_000)
 
 test('a link does not take the page away', async () => {
