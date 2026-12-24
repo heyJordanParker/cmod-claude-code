@@ -1,6 +1,0 @@
-node_modules/
-.claude-plugin/types/
-cli/dist/
-claude-code/*.js
-claude-code/*.d.ts
-claude-code/testing/
