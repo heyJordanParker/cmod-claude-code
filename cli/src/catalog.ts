@@ -39,6 +39,9 @@ export type CatalogAsk = { readonly kind: 'person'; readonly profile?: string } 
 
 export type CatalogAnswered = { readonly value?: Catalog | string; readonly error?: string; readonly reports: readonly string[] }
 
+/** A thread says it is ready once its own script is read, and then answers each ask. */
+export type CatalogSaid = CatalogAnswered | { readonly isReady: true }
+
 export type Watched = ReadonlyMap<string, Catalog>
 
 const importDepth = 5

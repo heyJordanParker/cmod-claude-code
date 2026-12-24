@@ -1,7 +1,7 @@
 import { messageOf } from '@cmodjs/core/utils/text.js'
-import { answerOf, type CatalogAsk, type CatalogAnswered } from './catalog.js'
+import { answerOf, type CatalogAsk, type CatalogSaid } from './catalog.js'
 
-declare const self: { onmessage: (event: MessageEvent<CatalogAsk>) => void; postMessage(answered: CatalogAnswered): void }
+declare const self: { onmessage: (event: MessageEvent<CatalogAsk>) => void; postMessage(said: CatalogSaid): void }
 
 self.onmessage = ({ data: ask }) => {
   const reports: string[] = []
@@ -12,3 +12,5 @@ self.onmessage = ({ data: ask }) => {
     self.postMessage({ error: messageOf(error), reports })
   }
 }
+
+self.postMessage({ isReady: true })

@@ -181,6 +181,13 @@ test('a link does not take the page away', async () => {
   await pages.leave(page)
 }, 30_000)
 
+test('agent-browser holds none of the pages, so it never stops to read one', async () => {
+  html['unheld'] = '<title>unheld</title><p>unheld</p>'
+  await next(at('unheld'))
+  const { stdout } = spawnSync('agent-browser', ['--session', browserSession, 'tab', 'list', '--json'], { encoding: 'utf8' })
+  expect((JSON.parse(stdout) as { data: { tabs: unknown[] } }).data.tabs).toHaveLength(1)
+}, 60_000)
+
 test('a browser that dies comes back with the page, and it ends once the last page is gone', async () => {
   html['again'] = '<p>again</p>'
   const page = at('again')
