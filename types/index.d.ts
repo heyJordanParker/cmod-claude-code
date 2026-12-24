@@ -114,6 +114,9 @@ export type PoolView = { readonly reading: Reading | null; readonly problem: Pro
 
 export type PanelPage = 'dashboard' | 'sign-in'
 
+// A picture as Claude Code draws it. data is base64.
+export type PicturePng = { readonly data: string; readonly width: number; readonly height: number }
+
 // A page of an artifact as a session shows it: `columns` wide, in the
 // terminal's colors.
 export type PageAt = {
@@ -157,6 +160,10 @@ declare module 'claude-code' {
         use(page: Pick<PageAt, 'session' | 'artifact'>, events: readonly PageEvent[]): void
         leave(page: Pick<PageAt, 'session' | 'artifact'>): void
       }
+      events: Record<never, never>
+    }
+    'cmod-claude-code/Pictures': {
+      methods: { png(picture: string): PicturePng | null }
       events: Record<never, never>
     }
     'oneclaude/Pool': {

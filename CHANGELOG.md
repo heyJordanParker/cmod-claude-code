@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.3.2]
+
+### Fixed
+
+- A picture on the Board draws again in Claude Code. Since cmod 33.9.0 only its name showed.
+
 ## [0.3.1]
 
 ### Fixed
