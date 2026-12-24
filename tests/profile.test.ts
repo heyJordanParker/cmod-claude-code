@@ -7,14 +7,13 @@ import { cmodClaudeCode } from '../src/mod.js'
 const usual = '/home/ada/.claude'
 
 const { engineOf } = engine
-const { providers } = core
 const replaced: { mockRestore(): void }[] = []
 
 afterEach(() => {
   for (const each of replaced.splice(0)) each.mockRestore()
 })
 
-// The test kit names no CLAUDE_CONFIG_DIR, and its own cmod/Sessions keeps no profile.
+// The test kit names no CLAUDE_CONFIG_DIR, and its session keeps no profile it is told.
 function on(configHome: string | undefined) {
   const told: unknown[][] = []
   const asked: string[] = []
@@ -23,11 +22,17 @@ function on(configHome: string | undefined) {
       const real = engineOf(mod)
       return { ...real, claude: { ...real.claude, env: { ...real.claude.env, configHome: async () => configHome, home: async () => '/home/ada' } } }
     }) as typeof engineOf),
-    spyOn(core, 'providers').mockImplementation((async (name: Parameters<typeof providers>[0]) => {
-      if (name !== 'cmod/Sessions') return providers(name)
-      return [{ device: await core.device.read(), update: async (...args: unknown[]) => void told.push(args) }]
-    }) as unknown as typeof providers),
   )
+  const kept = Object.getOwnPropertyDescriptor(core.sessions, 'current')!
+  replaced.push({ mockRestore: () => void Object.defineProperty(core.sessions, 'current', kept) })
+  Object.defineProperty(core.sessions, 'current', {
+    ...kept,
+    get: () => {
+      const session = kept.get?.() as typeof core.sessions.current
+      const update = async (changes: unknown) => void told.push([session.id, changes])
+      return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(session), update: { value: update } })
+    },
+  })
   const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Harness', mod: 'cmod-claude-code', program: 'cmod-claude-code', methods: { configRoot: () => (asked.push('configRoot'), { path: usual }) } }] })
   return { tested, told, asked }
 }
