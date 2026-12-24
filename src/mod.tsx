@@ -10,6 +10,7 @@ import { referencesIn } from './replies/references.js'
 import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
 import { harnessSession } from './harness.js'
+import { tellProfile } from './profile.js'
 import { keepSkills } from './skills.js'
 import { subagentsOf } from './subagents.js'
 import { rolesOf } from './roles/roles.js'
@@ -25,6 +26,7 @@ export const cmodClaudeCode = defineMod({
     mod.use(program({ command: ['cmod-claude-code', 'serve'], singleInstance: true }))
     harnessSession(mod)
     keepSkills(mod)
+    tellProfile(mod)
     const pool = poolSection(mod)
     contextWidget(mod)
     agentWidget(mod)

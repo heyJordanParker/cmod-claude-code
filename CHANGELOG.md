@@ -4,6 +4,16 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Added
+
+- Every agent of a session runs on the Claude Code profile that session runs on, with the login and the plugins you have. A computer without that profile's folder refuses the session and names the folder.
+
+### Removed
+
+- **Breaking:** cmod-claude-code no longer runs on Intel Macs, as cmod 34 no longer does.
+
 ## [0.1.61]
 
 ### Changed
