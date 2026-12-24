@@ -1,3 +1,4 @@
+import { Glob } from 'bun'
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, type Stats } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import type { AgentDefinition, CatalogItems, Hook, HookEvent, SkillDefinition, Tool } from '@cmodjs/core/agent.js'
@@ -11,6 +12,7 @@ import { home } from './cmod/files.js'
 import { personOnly } from '../../src/person-only.js'
 import type { KeptSkills } from '../../src/skills.js'
 import { configRoot } from './cmod/settings.js'
+import { profileRoot } from './profile.js'
 
 type Plugin = { readonly name: string; readonly root: string }
 
@@ -23,6 +25,7 @@ type Places = {
   readonly settings: readonly string[]
   readonly instructions: readonly string[]
   readonly rules: readonly string[]
+  readonly excluded: readonly string[]
   readonly plugins: readonly Plugin[]
 }
 
@@ -32,7 +35,7 @@ type Fields = Readonly<Record<string, JsonValue>>
 
 export type Catalog = Required<CatalogItems> & { readonly files: readonly string[]; readonly folders: readonly string[] }
 
-export type CatalogAsk = { readonly kind: 'person' } | { readonly kind: 'project' | 'root'; readonly folder: string }
+export type CatalogAsk = { readonly kind: 'person'; readonly profile?: string } | { readonly kind: 'project'; readonly folder: string; readonly profile?: string } | { readonly kind: 'root'; readonly folder: string }
 
 export type CatalogAnswered = { readonly value?: Catalog | string; readonly error?: string; readonly reports: readonly string[] }
 
@@ -107,6 +110,8 @@ function enabledIn(settings: readonly string[]): ReadonlySet<string> {
   return new Set([...enabled].flatMap(([id, isOn]) => (isOn === true ? [id] : [])))
 }
 
+const excludedIn = (settings: readonly string[]) => settings.flatMap((path) => listOf(jsonAt(path)['claudeMdExcludes']))
+
 function pluginsOf(ids: ReadonlySet<string>): Plugin[] {
   const roots = new Map<string, string>()
   for (const [id, copies] of Object.entries(fieldsOf(jsonAt(installedPluginsPath())['plugins']))) {
@@ -117,24 +122,24 @@ function pluginsOf(ids: ReadonlySet<string>): Plugin[] {
   return [...roots].map(([name, root]) => ({ name, root }))
 }
 
-function personPlaces(): Places {
-  const root = configRoot()
+function personPlaces(root: string): Places {
   const settings = settingsIn(root)
-  return { agents: [join(root, 'agents')], skills: [join(root, 'skills')], commands: [join(root, 'commands')], settings, instructions: [join(root, 'CLAUDE.md')], rules: [join(root, 'rules')], plugins: pluginsOf(enabledIn(settings)) }
+  return { agents: [join(root, 'agents')], skills: [join(root, 'skills')], commands: [join(root, 'commands')], settings, instructions: [join(root, 'CLAUDE.md')], rules: [join(root, 'rules')], excluded: excludedIn(settings), plugins: pluginsOf(enabledIn(settings)) }
 }
 
-function projectPlaces(project: string): Places {
+function projectPlaces(project: string, root: string): Places {
   const own = join(project, '.claude')
   const folders: string[] = []
   for (let at = project; ; at = dirname(at)) {
     folders.unshift(at)
     if (dirname(at) === at) break
   }
-  const instructions = folders.flatMap((folder) => [join(folder, 'CLAUDE.md'), join(folder, '.claude', 'CLAUDE.md'), join(folder, 'CLAUDE.local.md')]).filter((path) => dirname(path) !== configRoot())
-  if (own === configRoot()) return { agents: [], skills: [], commands: [], settings: [], instructions, rules: [], plugins: [] }
+  const instructions = folders.flatMap((folder) => [join(folder, 'CLAUDE.md'), join(folder, '.claude', 'CLAUDE.md'), join(folder, 'CLAUDE.local.md')]).filter((path) => dirname(path) !== root)
+  const excluded = excludedIn(settingsIn(root))
+  if (own === root) return { agents: [], skills: [], commands: [], settings: [], instructions, rules: [], excluded, plugins: [] }
   const settings = settingsIn(own)
-  const persons = enabledIn(settingsIn(configRoot()))
-  return { agents: [join(own, 'agents')], skills: [join(own, 'skills')], commands: [join(own, 'commands')], settings, instructions, rules: [join(own, 'rules')], plugins: pluginsOf(new Set([...enabledIn(settings)].filter((id) => !persons.has(id)))) }
+  const persons = enabledIn(settingsIn(root))
+  return { agents: [join(own, 'agents')], skills: [join(own, 'skills')], commands: [join(own, 'commands')], settings, instructions, rules: [join(own, 'rules')], excluded, plugins: pluginsOf(new Set([...enabledIn(settings)].filter((id) => !persons.has(id)))) }
 }
 
 const agentsIn = (path: string): string[] => (isFolder(path) ? entriesOf(path).map((name) => join(path, name.endsWith('.md') ? name : `${name}/AGENT.md`)) : [path]).filter(isFile)
@@ -252,7 +257,9 @@ function read(places: Places, report: Report): Catalog {
   const agents = [{ prefix: '', agents: places.agents.flatMap(agentsIn) }, ...plugins]
   const skills = [{ prefix: '', skills: places.skills.flatMap(skillsIn), commands: places.commands.flatMap(commandsIn) }, ...plugins].flatMap(({ prefix, skills: paths, commands }) => [...paths.map((path) => ({ path, name: `${prefix}${basename(dirname(path))}` })), ...commands.map(({ path, name }) => ({ path, name: `${prefix}${name}` }))])
   const hookFiles = [...new Set([...places.settings, ...plugins.flatMap(({ hooks }) => hooks)])].filter(isFile)
-  const instructions = [...new Set([...places.instructions, ...places.rules.flatMap((folder) => markdownUnder(folder))].flatMap((path) => withImports(path)))]
+  const excluded = places.excluded.map((pattern) => new Glob(pattern))
+  const isRead = (path: string) => !excluded.some((glob) => glob.match(path))
+  const instructions = [...new Set([...places.instructions, ...places.rules.flatMap((folder) => markdownUnder(folder))].filter(isRead).flatMap((path) => withImports(path)).filter(isRead))]
   return {
     agents: agents.flatMap(({ prefix, agents: paths }) => paths.flatMap((path) => kept(path, () => agentAt(path, prefix)))),
     skills: onePerName(skills.flatMap(({ path, name }) => kept(path, () => skillAt(path, name, report)))),
@@ -264,15 +271,31 @@ function read(places: Places, report: Report): Catalog {
   }
 }
 
-export function personCatalog(report: Report): Catalog {
-  const catalog = read(personPlaces(), report)
+export function personCatalog(report: Report, profile?: string): Catalog {
+  const catalog = read(personPlaces(profileRoot(profile)), report)
   return { ...catalog, skills: onePerName([...catalog.skills, ...keptSkills()]), files: [...catalog.files, installedPluginsPath(), keptSkillsPath()] }
 }
 
-export function projectCatalog(project: string, report: Report): Catalog {
-  const settings = [...settingsIn(join(project, '.claude')).toReversed(), join(configRoot(), 'settings.json')]
+export function projectCatalog(project: string, report: Report, profile?: string): Catalog {
+  const root = profileRoot(profile)
+  const settings = [...settingsIn(join(project, '.claude')).toReversed(), join(root, 'settings.json')]
   const defaultAgent = settings.map((path) => namedOf(jsonAt(path)['agent'])).find((agent) => agent !== null) ?? null
-  return { ...read(projectPlaces(project), report), defaultAgent }
+  const own = { ...read(projectPlaces(project, root), report), defaultAgent }
+  return profile === undefined ? own : withPerson(own, personCatalog(report, profile))
+}
+
+// cmod joins the usual profile's lists to a project's in this order, and a profile's lists reach it already joined.
+function withPerson(project: Catalog, person: Catalog): Catalog {
+  const agents = new Set(project.agents.map(({ name }) => name))
+  return {
+    agents: [...project.agents, ...person.agents.filter(({ name }) => !agents.has(name))],
+    skills: onePerName([...project.skills, ...person.skills]),
+    hooks: [...project.hooks, ...person.hooks],
+    instructions: [...person.instructions, ...project.instructions],
+    defaultAgent: project.defaultAgent,
+    files: [...new Set([...project.files, ...person.files])],
+    folders: [...new Set([...project.folders, ...person.folders])],
+  }
 }
 
 export function projectOf(folder: string): string {
@@ -283,6 +306,6 @@ export function projectOf(folder: string): string {
 }
 
 export function answerOf(ask: CatalogAsk, report: Report): Catalog | string {
-  if (ask.kind === 'person') return personCatalog(report)
-  return ask.kind === 'project' ? projectCatalog(ask.folder, report) : projectOf(ask.folder)
+  if (ask.kind === 'person') return personCatalog(report, ask.profile)
+  return ask.kind === 'project' ? projectCatalog(ask.folder, report, ask.profile) : projectOf(ask.folder)
 }

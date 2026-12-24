@@ -6,11 +6,11 @@ import { observe, type Observer } from './cmod/observer.js'
 
 const mod = 'cmod-claude-code'
 
-type Listed = { readonly person: ReadonlySet<string>; readonly projects: ReadonlyMap<string, ReadonlySet<string>> }
+type Listed = { readonly person: ReadonlySet<string>; readonly others: ReadonlyMap<string, ReadonlySet<string>> }
 
 const itemsOf = ({ agents, defaultAgent, skills, hooks, instructions }: Catalog) => ({ defaultAgent, agents: [...agents], skills: [...skills], hooks: [...hooks], instructions: [...instructions] })
 
-export function serveCatalog(catalogs: InterfaceProvider<'cmod/Agents'>, runningFolders: () => readonly string[], reportEach: (error: unknown) => void): { readonly registered: Promise<void>; readonly observer: Observer } {
+export function serveCatalog(catalogs: InterfaceProvider<'cmod/Agents'>, runningFolders: () => readonly string[], profiles: () => readonly string[], reportEach: (error: unknown) => void): { readonly registered: Promise<void>; readonly observer: Observer } {
   const told = new Set<string>()
   const report = (error: unknown) => {
     const message = messageOf(error)
@@ -26,9 +26,9 @@ export function serveCatalog(catalogs: InterfaceProvider<'cmod/Agents'>, running
     await catalogs.registerHooks(mod, hooks)
     await catalogs.registerInstructions(mod, instructions)
   }
-  catalogs.beforeList(async ({ project }) => {
+  catalogs.beforeList(async ({ project, profile }) => {
     try {
-      return { mod, ...itemsOf(await reader.project(project.path)) }
+      return { mod, ...itemsOf(await reader.project(project.path, profile)) }
     } catch (error) {
       report(error)
       return { mod }
@@ -44,21 +44,25 @@ export function serveCatalog(catalogs: InterfaceProvider<'cmod/Agents'>, running
     isRecursive: false,
     list: async () => {
       const person = await reader.person()
-      const projects = await reader.watched(runningFolders())
+      const others = new Map(await reader.watched(runningFolders()))
+      for (const profile of profiles()) {
+        const catalog = await reader.person(profile).catch(report)
+        if (catalog !== undefined) others.set(profile, catalog)
+      }
       before = now
-      now = { person: new Set(person.files), projects: new Map([...projects].map(([project, catalog]) => [project, new Set(catalog.files)])) }
-      arrived = new Set(before === undefined ? [] : [...projects.keys()].filter((project) => before?.projects.has(project) !== true))
-      const watching = [...new Set([person, ...projects.values()].flatMap((catalog) => catalog.folders))]
+      now = { person: new Set(person.files), others: new Map([...others].map(([place, catalog]) => [place, new Set(catalog.files)])) }
+      arrived = new Set(before === undefined ? [] : [...others.keys()].filter((place) => before?.others.has(place) !== true))
+      const watching = [...new Set([person, ...others.values()].flatMap((catalog) => catalog.folders))]
       const isNew = watching.some((folder) => !folders.includes(folder))
       folders = watching
       if (isNew) void observer.look()
-      return [...new Set([person, ...projects.values()].flatMap((catalog) => catalog.files))]
+      return [...new Set([person, ...others.values()].flatMap((catalog) => catalog.files))]
     },
     onChange: (changed) => {
       const paths = [...changed.keys()]
       const holds = (files: (listed: Listed) => ReadonlySet<string> | undefined) => paths.some((path) => [before, now].some((listed) => listed !== undefined && files(listed)?.has(path) === true))
       if (holds(({ person }) => person)) void register().catch(report)
-      if ([...(now?.projects.keys() ?? [])].some((project) => !arrived.has(project) && holds(({ projects }) => projects.get(project)))) void catalogs.changed(mod).catch(report)
+      if ([...(now?.others.keys() ?? [])].some((place) => !arrived.has(place) && holds(({ others }) => others.get(place)))) void catalogs.changed(mod).catch(report)
       arrived = new Set()
     },
     report,
