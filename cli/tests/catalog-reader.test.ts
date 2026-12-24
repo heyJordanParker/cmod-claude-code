@@ -18,7 +18,8 @@ self.onmessage = ({ data: { folder } }) => {
     readFileSync(${JSON.stringify(pipe)})
   }
   self.postMessage({ value: folder, reports: [] })
-}`,
+}
+self.postMessage({ isReady: true })`,
   )
   const reader = catalogReader(() => undefined, { start: () => new Worker(join(root, 'thread.ts')) as CatalogThread, deadlineMs: 1000 })
   const project = (folder: string) => (reader.project(folder) as Promise<unknown>).catch(({ message }: Error) => message)
@@ -36,14 +37,12 @@ self.onmessage = ({ data: { folder } }) => {
 }, 8000)
 
 test('a folder that opens at once is read, however late the thread starts', async () => {
-  let open: () => void = () => undefined
   const thread: CatalogThread = {
     onmessage: null,
     onerror: null,
-    addEventListener: (_, listener) => void (open = listener),
     postMessage: ({ folder }: { readonly folder: string }) =>
       void setTimeout(() => {
-        open()
+        thread.onmessage?.(new MessageEvent('message', { data: { isReady: true } }))
         thread.onmessage?.(new MessageEvent('message', { data: { value: folder, reports: [] } }))
       }, 60),
     terminate: () => undefined,
