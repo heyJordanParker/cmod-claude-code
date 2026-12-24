@@ -56,6 +56,7 @@ type Page = {
   failure?: string
   watch?: Watch
   unasked?: Timer
+  turn: Promise<unknown>
 }
 
 type SessionPictures = { lastAt: number; timer?: Timer }
@@ -194,6 +195,13 @@ export async function servePages({ browserSession, read, running, report, addres
     await ending
   }
 
+  /** The browser halves where a press lands while it takes a picture, so a page does one at a time. */
+  const inTurn = <Done>(page: Page, run: () => Promise<Done>): Promise<Done> => {
+    const done = page.turn.then(run)
+    page.turn = done.catch(() => undefined)
+    return done
+  }
+
   const size = (page: Page, tab: Tab) => tab.send('Emulation.setDeviceMetricsOverride', { width: page.columns * cell.width, height: page.rows * cell.height, deviceScaleFactor: sharpness, mobile: false })
 
   const load = async (page: Page, tab: Tab) => {
@@ -327,7 +335,7 @@ export async function servePages({ browserSession, read, running, report, addres
     if (!isSoft) page.dragEndedAt = 0
     plan(page.session)
     try {
-      const shot = await shoot(page, tab, isSoft)
+      const shot = await inTurn(page, () => shoot(page, tab, isSoft))
       const before = page.picture
       if (before === undefined || before.png !== shot.png || before.columns !== shot.columns || before.rows !== shot.rows || JSON.stringify(before.fields) !== JSON.stringify(shot.fields)) {
         page.picture = { at: ++count, ...shot }
@@ -414,10 +422,28 @@ export async function servePages({ browserSession, read, running, report, addres
     if (isResized || isRecolored) change(page)
   }
 
+  const play = async (page: Page, tab: Tab, events: readonly PageEvent[]) => {
+    for (const event of events) {
+      if (event.type === 'key') await typeKey(tab, event)
+      else if (event.type === 'blur') await tab.send('Runtime.evaluate', { expression: 'document.activeElement?.blur()' })
+      else {
+        const at = { x: event.x * cell.width, y: event.y * cell.height }
+        if (event.type === 'move') page.isDragged = true
+        if (event.type === 'up' && page.isDragged) {
+          page.isDragged = false
+          page.dragEndedAt = Date.now()
+        }
+        const type = { down: 'mousePressed', up: 'mouseReleased', move: 'mouseMoved' }[event.type]
+        if (event.type === 'down') await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
+        await tab.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: event.type === 'up' ? 0 : 1, clickCount: 1 })
+      }
+    }
+  }
+
   return {
     async next(at, after) {
       const known = pages.get(keyOf(at))
-      const page: Page = known ?? { ...at, isWatched: true, isUsed: false, isChanged: false, isTaking: false, isDragged: false, workedAt: 0, dragEndedAt: 0, rows: firstRows, replies: [] }
+      const page: Page = known ?? { ...at, isWatched: true, isUsed: false, isChanged: false, isTaking: false, isDragged: false, workedAt: 0, dragEndedAt: 0, rows: firstRows, replies: [], turn: Promise.resolve() }
       pages.set(keyOf(at), page)
       const wasWatched = known !== undefined && known.isWatched
       page.isWatched = true
@@ -438,21 +464,7 @@ export async function servePages({ browserSession, read, running, report, addres
       if (page === undefined || tab === undefined) return
       page.isUsed = true
       page.workedAt = Date.now()
-      for (const event of events) {
-        if (event.type === 'key') await typeKey(tab, event)
-        else if (event.type === 'blur') await tab.send('Runtime.evaluate', { expression: 'document.activeElement?.blur()' })
-        else {
-          const at = { x: event.x * cell.width, y: event.y * cell.height }
-          if (event.type === 'move') page.isDragged = true
-          if (event.type === 'up' && page.isDragged) {
-            page.isDragged = false
-            page.dragEndedAt = Date.now()
-          }
-          const type = { down: 'mousePressed', up: 'mouseReleased', move: 'mouseMoved' }[event.type]
-          if (event.type === 'down') await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
-          await tab.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: event.type === 'up' ? 0 : 1, clickCount: 1 })
-        }
-      }
+      await inTurn(page, () => play(page, tab, events))
       change(page)
     },
     async leave(at) {
