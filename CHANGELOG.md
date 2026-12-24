@@ -6,8 +6,13 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ### Fixed
 
-- A picture on the Board draws again in Claude Code. Since cmod 33.9.0 only its name showed.
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+
+## [0.3.2]
+
+### Fixed
+
+- A picture on the Board draws again in Claude Code. Since cmod 33.9.0 only its name showed.
 
 ## [0.3.1]
 
