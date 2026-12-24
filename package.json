@@ -8,7 +8,7 @@
     "speed": "bun test --parallel=4 ./tests/speed.test.ts ./cli/tests/speed.test.ts ./cli/tests/export-read-speed.test.ts"
   },
   "dependencies": {
-    "@cmodjs/core": "^34.0.0"
+    "@cmodjs/core": "^34.1.0"
   },
   "files": [
     "claude-code",
