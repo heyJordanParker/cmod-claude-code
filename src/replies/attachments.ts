@@ -3,6 +3,26 @@ import { Attachment } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Image, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import type { PicturePng } from '../../types/index.js'
 import type { Section } from '../follow.js'
+import type { Node } from './emphasis.js'
+
+const address = 'attachment:'
+
+export type NamedFile = { readonly id: string; readonly name: string }
+
+export function fileOf(node: Node): NamedFile | undefined {
+  if ((node.type !== 'link' && node.type !== 'image') || node.url?.startsWith(address) !== true) return undefined
+  const id = node.url.slice(address.length)
+  return { id, name: (node.type === 'image' ? (node.alt ?? '') : textOf(node)) || id }
+}
+
+const textOf = (node: Node): string => node.value ?? (node.children ?? []).map(textOf).join('')
+
+export const filesIn = (node: Node): readonly NamedFile[] => {
+  const file = fileOf(node)
+  return file === undefined ? (node.children ?? []).flatMap(filesIn) : [file]
+}
+
+export const holdsFile = (node: Node): boolean => filesIn(node).length > 0
 
 type Loaded =
   | { readonly name: string; readonly type: string; readonly size: number; readonly png?: PicturePng; readonly text?: string }
@@ -95,9 +115,18 @@ export function attachmentElement<State extends AttachmentsState>(mod: Mod<State
   return drawn(id, label, loadAttachment(mod, id), columns)
 }
 
+let drawnFor: ((file: NamedFile, columns: number) => JSX.Element) | undefined
+
+export function withFiles(text: JSX.Element, files: readonly NamedFile[], columns: number): JSX.Element {
+  if (files.length === 0) return text
+  const each = [...new Map(files.map((file) => [file.id, file])).values()]
+  return Box({ flexDirection: 'column', children: [text, ...each.map((file) => drawnFor?.(file, columns) ?? Text({ children: file.name }))] })
+}
+
 export function attachments<State extends AttachmentsState>(mod: Mod<State>): Section<'cmod-claude-code/Pictures'> {
   pictures = undefined
   waiting.clear()
+  drawnFor = ({ id, name }, columns) => attachmentElement(mod, id, name, columns)
   mod.styles.add({
     kind: Attachment,
     render: (_current, { attachment: id, label, columns }) => attachmentElement(mod, id, label, columns),

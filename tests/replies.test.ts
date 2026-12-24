@@ -755,6 +755,40 @@ test('a code block draws Open and Copy, Open only when its title names a file, a
 })
 
 
+const filesOf = (_as: string | null, id: string) => (id === '6649fe37-f02' ? { id, name: 'run.log', type: 'text/plain', size: 13, data: btoa('ran 12 tests\n') } : { id, name: 'checkout.png', type: 'image/webp', size: 42, data: webp })
+
+const boardWithFiles = { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download: filesOf } } as const
+
+async function drawnWithFiles(kind: typeof Reply | typeof Prompt, props: object): Promise<readonly string[]> {
+  const tested = testMod(cmodClaudeCode, { providers: [boardWithFiles, pictures] })
+  await tested.lines(kind as never, props as never)
+  await tested.settle()
+  return tested.lines(kind as never, props as never)
+}
+
+test('a file a sentence of a reply names draws its name there and the file once under that paragraph, before the next one', async () => {
+  const text = 'The price is missing on [checkout.png](attachment:6649fe37-f01), and ![checkout.png](attachment:6649fe37-f01) is old.\n\nThe rest is `fine`.'
+
+  expect(await drawnWithFiles(Reply, { text })).toEqual(['', 'The price is missing on  checkout.png , and  checkout.png  is old.', 'checkout.png', 'checkout.png · image/webp · 42 B', '', 'The rest is  fine .'])
+})
+
+test('a file a list item or a quote names draws its name there and the file under it, and a quote keeps who said it below', async () => {
+  const list = await drawnWithFiles(Reply, { text: '- See [checkout.png](attachment:6649fe37-f01) first\n- Then ship' })
+  const quote = await drawnWithFiles(Reply, { text: '> See [checkout.png](attachment:6649fe37-f01) first\n> <cite>you, 12-24</cite>' })
+
+  expect(list.map((line) => line.trim())).toEqual(['', '– See  checkout.png  first', 'checkout.png', 'checkout.png · image/webp · 42 B', '– Then ship'])
+  expect(quote.map((line) => line.replace('▌', '').trim()).filter((line) => line !== '')).toEqual(['See  checkout.png  first', 'checkout.png', 'checkout.png · image/webp · 42 B', 'you, 12-24'])
+})
+
+test("a prompt that names files draws each name in its sentence and each file under the line that names it, typed here or sent as the person's from another app", async () => {
+  const text = 'Look at [checkout.png](attachment:6649fe37-f01) now.\nThe [run.log](attachment:6649fe37-f02) says why.\nThanks.'
+  const typed = await drawnWithFiles(Prompt, { text, origin: { kind: 'composer' }, isExpanded: false })
+  const sent = await drawnWithFiles(Prompt, { text, origin: { kind: 'plugin', name: 'cmod', asUser: true }, isExpanded: false })
+
+  expect(typed.map((line) => line.trim()).filter((line) => line !== '')).toEqual(['\u276F Look at  checkout.png  now.', 'checkout.png', 'checkout.png · image/webp · 42 B', 'The  run.log  says why.', 'run.log · text/plain · 13 B', 'text Copy', 'ran 12 tests', 'Thanks.'])
+  expect(sent).toEqual(typed)
+})
+
 test('a session keeps the last 16 files it drew, and a file drawn again after that downloads again', async () => {
   const downloads: string[] = []
   const download = (_as: string | null, id: string) => {
