@@ -147,6 +147,9 @@ export type RulebookResults =
   | { readonly status: 'done'; readonly reports: readonly RulebookReport[]; readonly failures: readonly string[] }
   | { readonly status: 'failed'; readonly error: string }
 
+// A picture as Claude Code draws it. data is base64.
+export type PicturePng = { readonly data: string; readonly width: number; readonly height: number }
+
 // A page of an artifact as a session shows it: `columns` wide, in the
 // terminal's colors.
 export type PageAt = {
@@ -200,6 +203,10 @@ declare module 'claude-code' {
         use(page: Pick<PageAt, 'session' | 'artifact'>, events: readonly PageEvent[]): void
         leave(page: Pick<PageAt, 'session' | 'artifact'>): void
       }
+      events: Record<never, never>
+    }
+    'cmod-claude-code/Pictures': {
+      methods: { png(picture: string): PicturePng | null }
       events: Record<never, never>
     }
     'oneclaude/Pool': {

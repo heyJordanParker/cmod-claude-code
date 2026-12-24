@@ -38,7 +38,7 @@ export const cmodClaudeCode = defineMod({
     const showPages = artifactsIn(mod)
     emphasis(mod)
     blocks(mod)
-    attachments(mod)
+    const showPictures = attachments(mod)
     code(mod)
     subagentsOf(mod)
     const readCommands = () =>
@@ -51,5 +51,6 @@ export const cmodClaudeCode = defineMod({
     follow(mod, 'totalrecall/Recall', recall)
     follow(mod, 'oneclaude/Pool', pool)
     follow(mod, 'cmod-claude-code/Pages', showPages)
+    follow(mod, 'cmod-claude-code/Pictures', showPictures)
   },
 })

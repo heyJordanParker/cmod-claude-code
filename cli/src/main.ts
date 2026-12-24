@@ -12,6 +12,7 @@ import { onExportsThread } from './exports-thread.js'
 import { install } from './install.js'
 import { keepLogin } from './trial.js'
 import { servePages } from './pages.js'
+import { pngOf } from './pictures.js'
 import { namedProfiles } from './profile.js'
 import { servePlugins } from './serve-plugins.js'
 import { startReads } from './reads-thread.js'
@@ -111,6 +112,7 @@ async function serve(): Promise<void> {
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),
   })
+  provide('cmod-claude-code/Pictures', { png: timed('picture', pngOf) })
   const pages = await servePages({
     browserSession: `cmod-claude-code-${Bun.hash(process.env['CMOD_CACHE'] ?? '').toString(36)}`,
     read: async (artifact) => (await theBoard()).artifactRead(null, artifact).then(({ text }) => text),
