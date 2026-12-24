@@ -423,21 +423,27 @@ export async function servePages({ browserSession, read, running, report, addres
   }
 
   const play = async (page: Page, tab: Tab, events: readonly PageEvent[]) => {
+    const moves: Promise<unknown>[] = []
+    const point = (event: Extract<PageEvent, { x: number }>, type: string) => tab.send('Input.dispatchMouseEvent', { type, x: event.x * cell.width, y: event.y * cell.height, ...(event.type === 'down' && type === 'mouseMoved' ? {} : { button: 'left', buttons: event.type === 'up' ? 0 : 1, clickCount: 1 }) })
     for (const event of events) {
+      if (event.type === 'move') {
+        page.isDragged = true
+        moves.push(point(event, 'mouseMoved'))
+        continue
+      }
+      await Promise.all(moves.splice(0))
       if (event.type === 'key') await typeKey(tab, event)
       else if (event.type === 'blur') await tab.send('Runtime.evaluate', { expression: 'document.activeElement?.blur()' })
       else {
-        const at = { x: event.x * cell.width, y: event.y * cell.height }
-        if (event.type === 'move') page.isDragged = true
         if (event.type === 'up' && page.isDragged) {
           page.isDragged = false
           page.dragEndedAt = Date.now()
         }
-        const type = { down: 'mousePressed', up: 'mouseReleased', move: 'mouseMoved' }[event.type]
-        if (event.type === 'down') await tab.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at })
-        await tab.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', buttons: event.type === 'up' ? 0 : 1, clickCount: 1 })
+        if (event.type === 'down') await point(event, 'mouseMoved')
+        await point(event, event.type === 'down' ? 'mousePressed' : 'mouseReleased')
       }
     }
+    await Promise.all(moves)
   }
 
   return {

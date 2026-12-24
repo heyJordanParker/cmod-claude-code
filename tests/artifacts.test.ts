@@ -14,7 +14,7 @@ const notes = 'ar_bbbbbbbbbbbb'
 type Held = { readonly id: string; readonly title: string; readonly type: 'text/html' | 'text/markdown'; readonly version: number; readonly text: string }
 
 /** A session whose replies place artifacts, over a Board that holds `held` and a program that answers what `asks` is given. */
-function session(held: Readonly<Record<string, Held>>) {
+function session(held: Readonly<Record<string, Held>>, use: (events: readonly PageEvent[]) => unknown = () => undefined) {
   const asks: { at: PageAt; after: number | null; answer(value: PageAnswer | null): void }[] = []
   const used: PageEvent[] = []
   const left: string[] = []
@@ -38,7 +38,10 @@ function session(held: Readonly<Record<string, Held>>) {
         program: 'cmod-claude-code',
         methods: {
           next: (at: PageAt, after: number | null) => new Promise<PageAnswer | null>((answer) => void asks.push({ at, after, answer })),
-          use: (_at: unknown, events: readonly PageEvent[]) => void used.push(...events),
+          use: async (_at: unknown, events: readonly PageEvent[]) => {
+            used.push(...events)
+            await use(events)
+          },
           leave: ({ artifact }: { readonly artifact: string }) => void left.push(artifact),
         },
       },
@@ -84,8 +87,8 @@ const region = (tree: never, name: string) => findElement(tree, 'Client', (key) 
 const image = (tree: never) => findElement(tree, 'Image', (key) => key.includes(chart))
 
 /** Draws a page until its first picture stands in the reply. */
-async function shown(fields: NonNullable<PageAnswer['fields']> = []) {
-  const at = session({ [chart]: page })
+async function shown(fields: NonNullable<PageAnswer['fields']> = [], use?: (events: readonly PageEvent[]) => unknown) {
+  const at = session({ [chart]: page }, use)
   await at.draw(placed)
   await at.draw(placed)
   at.asks[0]?.answer(picture(1, 'one', 4, fields))
@@ -168,6 +171,20 @@ test('a press goes to the page, and only a text field takes keys', async () => {
   expect(region(tree, 'page-field')).toMatchObject({ props: { x: 0, y: 1, takesKeys: true } })
   await say(chart, false, [{ type: 'down', x: 5, y: 3 }, { type: 'up', x: 5, y: 3 }])
   expect(used).toEqual([{ type: 'down', x: 5, y: 3 }, { type: 'up', x: 5, y: 3 }])
+})
+
+test('what the person does while a move is on its way reaches the page together and in order', async () => {
+  const calls: (readonly PageEvent[])[] = []
+  let arrive = () => undefined as void
+  const { say, tested } = await shown([], (events) => new Promise<void>((done) => ((arrive = done), calls.push(events))))
+  await say(chart, false, [{ type: 'down', x: 1, y: 3 }])
+  for (const x of [2, 3, 4]) await say(chart, false, [{ type: 'move', x, y: 3 }])
+  await say(chart, false, [{ type: 'up', x: 4, y: 3 }])
+  expect(calls).toHaveLength(1)
+  arrive()
+  await tested.settle()
+  expect(calls.slice(1)).toEqual([[{ type: 'move', x: 2, y: 3 }, { type: 'move', x: 3, y: 3 }, { type: 'move', x: 4, y: 3 }, { type: 'up', x: 4, y: 3 }]])
+  arrive()
 })
 
 test('a press on the rest of the page after a field gives the keys back to the prompt', async () => {

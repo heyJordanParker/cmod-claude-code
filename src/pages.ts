@@ -85,7 +85,7 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
   let provider: InterfaceProvider<'cmod-claude-code/Pages'> | undefined
   const running = new Set<string>()
   const nudges = new Map<string, () => void>()
-  const asking = new Map<string, Promise<unknown>>()
+  const passing = new Map<string, PageEvent[]>()
   let field: { readonly artifact: string; readonly prompt: string; readonly check: { cancel(): void } } | undefined
 
   const session = () => claude.session.id()
@@ -94,10 +94,16 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
 
   const warn = (what: string, error: unknown) => mod.log(`cmod-claude-code could not ${what}: ${messageOf(error)}`, { level: 'warning' })
 
-  const inOrder = (artifact: string, run: () => Promise<unknown>) => {
-    const after = (asking.get(artifact) ?? Promise.resolve()).then(run).catch((error: unknown) => warn('pass on what you did in a page', error))
-    asking.set(artifact, after)
-    return after
+  const pass = async (artifact: string, events: readonly PageEvent[]): Promise<void> => {
+    const waiting = passing.get(artifact)
+    if (waiting !== undefined) return void waiting.push(...events)
+    const queue = [...events]
+    passing.set(artifact, queue)
+    while (queue.length > 0 && provider !== undefined) {
+      const at = provider
+      await session().then((id) => at.use({ session: id, artifact }, queue.splice(0))).catch((error: unknown) => warn('pass on what you did in a page', error))
+    }
+    passing.delete(artifact)
   }
 
   const leaveField = (isInPage: boolean) => {
@@ -106,8 +112,7 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
     check.cancel()
     field = undefined
     if (isInPage) takeKeysBack(artifact)
-    const at = provider
-    if (at !== undefined) void inOrder(artifact, async () => at.use({ session: await session(), artifact }, [{ type: 'blur' }]))
+    void pass(artifact, [{ type: 'blur' }])
   }
 
   const enterField = async (artifact: string) => {
@@ -177,13 +182,12 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
   }
 
   hear = ({ artifact, isField, events }) => {
-    const at = provider
-    if (at === undefined) return
+    if (provider === undefined) return
     if (events.some(({ type }) => type === 'down')) {
       if (isField) void enterField(artifact).catch((error: unknown) => warn('read the prompt', error))
       else leaveField(true)
     }
-    void inOrder(artifact, async () => at.use({ session: await session(), artifact }, events))
+    void pass(artifact, events)
   }
   heardPlaces.clear()
   heardPlaces.add(settle)
