@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
+import { partMethods } from '../node_modules/@cmodjs/core/runtime/ui.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import { contextHidden } from './layout.js'
@@ -67,31 +68,55 @@ test('the line names the problem oneclaude reports while the pool answers nothin
   expect((await tested.lines(BelowPrompt)).join('\n')).toContain('oneclaude: proxy unreachable')
 })
 
-test('the closed line reads the pool once for every change oneclaude tells within 30 s, and opening Accounts reads it at once', async () => {
+// The usage line with its clock in the test's hands: pass(ms) runs the timer of
+// that length, and rest tells the mod what the cmod plugin tells it when nobody
+// looks at the session.
+async function paced() {
   const view: { current: PoolView } = { current: { reading: { status, blocks: {} }, problem: null } }
   const tested = withPool(view)
-  const waiting: (() => void)[] = []
+  const timers: { readonly ms: number; readonly run: () => unknown }[] = []
+  tested.fakes.clock.every = (ms, run) => {
+    const timer = { ms, run }
+    timers.push(timer)
+    return { cancel: () => void timers.splice(timers.indexOf(timer), 1) }
+  }
+  // The wait between two redraws of a session at rest, which the library keeps.
+  let redraws: (() => unknown)[] = []
   tested.fakes.clock.after = (ms, run) => {
-    if (ms > 20_000 && ms < 30_000) return waiting.push(run), { cancel: () => undefined }
+    if (ms === 60_000) return redraws.push(run), { cancel: () => void (redraws = redraws.filter((each) => each !== run)) }
     const timer = setTimeout(run, ms)
     return { cancel: () => clearTimeout(timer) }
   }
   await tested.start()
   await tested.settle()
-  const line = async () => (await tested.lines(BelowPrompt)).join('\n')
+  const pass = async (ms: number) => {
+    if (ms === 60_000) for (const redraw of redraws.splice(0)) redraw()
+    for (const timer of timers.filter((each) => each.ms === ms)) timer.run()
+    await tested.settle()
+  }
   const told = async (used: number) => {
     view.current = { reading: { status: { ...status, pool: { ...status.pool, used } }, blocks: {} }, problem: null }
     tested.providers[0].tell('Change', { change: 2 })
     await tested.settle()
   }
+  const look = async (isActive: boolean) => {
+    await tested.fire('cmod.call', { to: 'cmod-claude-code', method: partMethods.shown, input: { open: [], shown: null, isFocused: false, isActive }, caller: 'cmod' } as never, {} as never)
+    await tested.settle()
+  }
+  const line = async () => (await tested.lines(BelowPrompt)).join('\n')
+  const periods = () => timers.map(({ ms }) => ms).filter((ms) => ms === 30_000 || ms === 60_000)
+  return { tested, pass, told, look, line, periods }
+}
+
+test('an active session reads the pool once for every change oneclaude tells within 30 s, and opening Accounts reads it at once', async () => {
+  const { tested, pass, told, line } = await paced()
 
   await told(0.6)
   await told(0.7)
+  await pass(60_000)
   expect(await line()).toContain('58%')
-  expect(waiting).toHaveLength(1)
 
-  waiting[0]?.()
-  await tested.settle()
+  await pass(30_000)
   expect(await line()).toContain('70%')
 
   await told(0.8)
@@ -99,6 +124,28 @@ test('the closed line reads the pool once for every change oneclaude tells withi
   await accounts(tested)
   for (let turn = 0; turn < 20 && !(await line()).includes('80%'); turn += 1) await tested.settle()
   expect(await line()).toContain('80%')
+})
+
+test('a session at rest reads the pool once a minute, draws the new percent and its whole bar together, and reads at once when a person looks', async () => {
+  const { tested, pass, told, look, line, periods } = await paced()
+  await look(false)
+  expect(periods()).toEqual([60_000])
+
+  await told(1)
+  expect(await line()).toContain('58%')
+  await pass(60_000)
+  const rested = await line()
+  expect(rested).toContain('100%')
+  const fresh = withPool({ current: { reading: { status: { ...status, pool: { ...status.pool, used: 1 } }, blocks: {} }, problem: null } })
+  await fresh.start()
+  await fresh.settle()
+  expect(rested).toBe((await fresh.lines(BelowPrompt)).join('\n'))
+
+  await told(0.6)
+  await look(true)
+  for (let turn = 0; turn < 20 && !(await line()).includes('60%'); turn += 1) await tested.settle()
+  expect(await line()).toContain('60%')
+  expect(periods()).toContain(30_000)
 })
 
 test('/accounts shows the combined usage, every account with its pace and trouble, and the log newest first', async () => {

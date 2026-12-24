@@ -26,16 +26,16 @@ export function follow<Name extends InterfaceName>(mod: Mod<object>, name: Name,
 
 const retryMs = [1000, 2000, 4000, 8000, 16_000]
 
-export type Reader = { refresh(): void; stop(): void }
+export type Reader = { refresh(): Promise<void>; stop(): void }
 
 export function reader(mod: Mod<object>, what: string, read: () => Promise<void>): Reader {
   let failures = 0
   let retry: Timer | undefined
   let isStopped = false
-  const refresh = (): void => {
+  const refresh = (): Promise<void> => {
     retry?.stop()
     retry = undefined
-    void read().then(
+    return read().then(
       () => void (failures = 0),
       (error: unknown) => {
         if (isStopped) return
