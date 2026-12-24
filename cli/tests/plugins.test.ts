@@ -1,10 +1,11 @@
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Plugin } from '@cmodjs/core/plugins.js'
 
 const inherited = { ...process.env }
+const claudeCode = process.env['CLAUDE_CODE_EXECPATH'] ?? Bun.which('claude') ?? ''
 const programs = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-plugins-program-')))
 const program = join(programs, 'claude')
 const homes: string[] = [programs]
@@ -23,8 +24,8 @@ afterAll(() => {
   for (const each of homes) rmSync(each, { recursive: true, force: true })
 })
 
-const { changePlugin, changeSettings, hotkeys, bindKeys, linkRules, pluginFiles, plugins, releaseFiles } = await import('../src/plugins.ts')
-const { watchPlugins } = await import('../src/serve-plugins.ts')
+const { changePlugin, changeSettings, hotkeys, bindKeys, linkRules, pluginFiles, plugins, releaseFiles, types } = await import('../src/plugins.ts')
+const { servePlugins, watchPlugins } = await import('../src/serve-plugins.ts')
 const { longestHold, milliseconds } = await import('./long-session.ts')
 
 function write(files: Readonly<Record<string, unknown>>): void {
@@ -186,3 +187,42 @@ test('cmod hears of a plugin installed and of a checkout linked outside it', asy
 
   expect(heard.toSorted()).toEqual(['links', 'links', 'plugins'])
 })
+
+test('the adapter links each folder in CLAUDE_CODE_PLUGIN_DIRS when it starts and takes it out of the list, and keeps a folder it cannot link with its error', async () => {
+  write({
+    '.claude/settings.json': { env: { FOO: '1', CLAUDE_CODE_PLUGIN_DIRS: '~/Developer/demo:~/Developer/missing', CLAUDE_CODE_PLUGIN_DIR_WATCH: 'false' } },
+    'Developer/demo/.claude-plugin/plugin.json': { name: 'demo', version: '0.1.0' },
+  })
+  writeFileSync(program, `#!/bin/sh\necho "$*" >> ${home}/calls\ncase "$*" in *"list --json") echo '[]' ;; *) echo '{"outcome":"ok"}' ;; esac\n`)
+  chmodSync(program, 0o755)
+  const kept = Promise.withResolvers<string>()
+  const stderr = spyOn(process.stderr, 'write').mockImplementation((text) => {
+    kept.resolve(String(text))
+    return true
+  })
+  servePlugins(() => undefined)
+  const said = await kept.promise.finally(() => stderr.mockRestore())
+
+  expect(said).toBe(`cmod kept ~/Developer/missing in CLAUDE_CODE_PLUGIN_DIRS, because linking it as a marketplace failed: ${join(home, 'Developer/missing')} does not exist.\n`)
+  expect(read('.claude/settings.json')).toEqual({ env: { FOO: '1', CLAUDE_CODE_PLUGIN_DIRS: '~/Developer/missing', CLAUDE_CODE_PLUGIN_DIR_WATCH: 'false' } })
+  expect(read('.local/share/cmod/links.json')).toMatchObject({ marketplaces: { 'Developer-linked': join(home, 'Developer') } })
+  expect(read('Developer/.claude-plugin/marketplace.json')).toMatchObject({ plugins: [{ name: 'demo', source: './demo' }, { name: 'cmod' }] })
+  expect(readFileSync(join(home, 'calls'), 'utf8')).toContain('plugin install demo@Developer-linked --scope local --json')
+})
+
+test('the types of a mod hold those of each plugin it depends on, and a plugin this computer does not have is named', async () => {
+  const store = install('store')
+  write({
+    [`${store.slice(home.length + 1)}/.claude-plugin/plugin.json`]: { name: 'store', version: '1.0.0', types: './types/index.d.ts' },
+    [`${store.slice(home.length + 1)}/types/index.d.ts`]: "declare module 'claude-code' {\n  interface PluginEvents {\n    'store:sold': { count: number }\n  }\n}\nexport {}\n",
+    'mod/.claude-plugin/plugin.json': { name: 'demo', version: '1.0.0', dependencies: [{ name: 'cmod' }, { name: 'store', version: '>=1.0.0' }] },
+    'other/.claude-plugin/plugin.json': { name: 'other', version: '1.0.0', dependencies: [{ name: 'cmod' }, { name: 'absent' }] },
+  })
+  writeFileSync(program, `#!/bin/sh\nexec '${claudeCode}' "$@"\n`)
+  chmodSync(program, 0o755)
+  const written = new Map((await types({ path: join(home, 'mod') })).map(({ path, text }) => [path, text]))
+
+  expect(JSON.parse(written.get('.claude-plugin/types/tsconfig.json') ?? '')).toMatchObject({ compilerOptions: { types: expect.arrayContaining(['cmod', 'store']) } })
+  expect(written.get('.claude-plugin/types/store/index.d.ts')).toContain("'store:sold'")
+  await expect(types({ path: join(home, 'other') })).rejects.toThrow('other depends on absent, which this computer does not have.')
+}, 30_000)
