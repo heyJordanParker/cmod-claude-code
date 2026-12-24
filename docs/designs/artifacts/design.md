@@ -26,15 +26,45 @@ The page has Claude Code's colors, dark or light. cmod delivers the rest.
 
 ## Related requests
 
-> remove the bespoke bullshit that slows down my terminals
+> agents need a programmable surface that they can edit & we can render with our various UIs
+> <cite>Jordan, 12-22</cite>
+
+The artifact is that surface, and this mod is one of the UIs that draw it.
+
+> make sure this proposal takes in to account that we have TWO f*cking consumers of artifacts & how can we best serve BOTH
 > <cite>Jordan, 12-23</cite>
 
-A session without an artifact runs none of this, and typing beside one stays as fast.
+cmod stores one artifact. The web app runs its page, and a terminal shows the running page as a picture.
+
+> replies should be formatted & artifacts used tactically inside for visuals & helping me understand shit
+> <cite>Jordan, 12-22</cite>
+
+An artifact is one line of a reply. The rest of the reply draws as today.
+
+> Sure just make sure that inline error messages are not 20 lines.
+> <cite>Jordan, 12-22</cite>
+
+An error is one line.
+
+> 1. why the f*ck does it scroll inside?
+> <cite>Jordan, 12-22, about an HTML page in a post</cite>
+
+A page is as tall as its content, so it never scrolls inside.
+
+> but make that a separate f*cking thread. for now remove the bespoke bullshit that slows down my terminals & makes them fcuking unreadable
+> <cite>Jordan, 12-23</cite>
+
+This is that separate work. A session without an artifact runs none of it, and typing beside one stays as fast.
 
 > Sessions that are idle and also sessions that are not focused can tune down their redraws.
 > <cite>Jordan, 12-22</cite>
 
-A session at rest keeps the last picture and runs no page.
+A session nobody can see draws no page. In one he can see, a page is drawn only when it changed.
+
+> make sure this isn't disparate work. Those are VERY f*cking connected ideas & should share 90% of their f*cking code.
+> <cite>Jordan, 12-22, about idle and unfocused sessions</cite>
+
+cmod works out once whether a person can see a session. Its own rest and this mod's pages read that one fact.
 
 ## Problem
 
@@ -58,11 +88,11 @@ A Markdown artifact is text in a thin box. A page is a live picture of a page in
 
 ## User's perspective
 
-They use a chart or a control inside the reply. What they set stays while the session runs. As approved, a page moves once a second while they read, and full screen starts it over in the web app. In a session at rest it stands still until they look again.
+They use a chart or a control inside the reply. What they set stays while the session runs. As approved, a page moves once a second for as long as they can see it, also when they only read, and full screen starts it over in the web app. Their letters go to the prompt, as today, except while they type in a text field of a page.
 
 ## UX
 
-An agent places a page that compares two searches. The title stands above it with the full screen icon, and the star turns. The page appears, the person types `anna` in its field, scrolls away and back, and the field still holds it. They press `Use this one`, and that answer stands in the prompt for them to send.
+An agent places a page that compares two searches. The title stands above it with the full screen icon, and the star turns. The page appears, the person types `anna` in its field, scrolls away and back, and the field still holds it. They press `Use this one`. That answer stands in the prompt, the prompt has their keys again, and Enter sends it.
 
 `UX.md` is new:
 
@@ -72,10 +102,10 @@ An agent places a page that compares two searches. The title stands above it wit
 + Sees: its title and the full screen icon on a line, the page or the text under it. The star while it loads. One line with Retry when it can't be read.
 + Goes to: stays
 + ## Use a page
-+ Sees: a press, a letter, and a drag at work in it. Escape gives the keys back.
++ Sees: a press and a drag at work in it. A press on a text field gives that field the keys, and it shows its ring and cursor, as in a browser. A press anywhere else, the page's own buttons included, or Escape gives the keys back to the prompt. The ring goes with that press, and after Escape within a second of the next letter in the prompt.
 + Goes to: stays
 + ## Answer from a page
-+ Sees: the answer of its button in the prompt, after what they had typed.
++ Sees: the answer of its button in the prompt, after what they had typed. The prompt has the keys, so Enter sends it.
 + Goes to: the prompt
 + ## Open an artifact full screen
 + Sees: the page from its start.
@@ -107,7 +137,7 @@ The title line and its icon are Slack's, for a file in a message. Retry is the b
 
 1. One Precedent: terminal-browser.
 2. This mod still draws another mod's data, as Lens does.
-3. The facts are the version, which cmod stores, what the person did, which the page holds, and what is on the screen, which Claude Code tells. Nothing new is stored.
+3. The facts are the version, which cmod stores, what the person did, which the page holds, which rows are on the screen, which Claude Code tells, and whether a person can see the session, which cmod tells. Nothing new is stored.
 4. Yes. The program already runs once per computer.
 5. Three calls: the next picture, what the person did, and that the page left.
 
@@ -197,7 +227,7 @@ The title line and its icon are Slack's, for a file in a message. Retry is the b
 
 ```diff
   - Its program, `cmod-claude-code serve`, provides `cmod/Harness` for claude-code. Its `sessions`, `changes`, and `messages` answer what each session holds, its `list` names the session a process carries, its `launch` and `list` take the profile a session runs on, as `cmod/Agents` `List` does, and its `capabilities` name the variable that holds a session's id. Its `plugins`, `changePlugin`, `configurePlugin`, `link`, `unlink`, `validate`, `test`, `types`, `pluginFiles`, `releaseFiles`, `changeSettings`, `hotkeys`, `bindKeys`, `linkRules`, and `configRoot` install, link, configure, and release Claude Code's plugins for cmod.
-+ - Its program provides `cmod-claude-code/Pages`, for this mod's own sessions: `next(page, after)` answers the next picture of a page once it changed, `use(page, events)` plays what the person did, and `leave(page)` says it is off the screen.
++ - Its program provides `cmod-claude-code/Pages`, for this mod's own sessions: `next(page, after)` answers the next picture of a page once it changed, with the place of each text field in it, `use(page, events)` plays what the person did, and `leave(page)` says it is off the screen.
   - `cmod-claude-code install` registers the program with cmod where no plugin is installed.
   - Its mod in each session provides `cmod/HarnessSession`: `abort`, `compact`, `reload`, and `callTool` for that session.
   - The `@cmodjs/claude-code` npm package, built from `claude-code/`: `registerMod`, `registerCmodPlugin`, `serveCmodPlugin`, `registerPermissionCheck`, and `registeredMod`, which this mod registers with Claude Code through, and the Claude Code test kit in `testing/`.
@@ -206,13 +236,14 @@ The title line and its icon are Slack's, for a file in a message. Retry is the b
 
 ### Depends on
 
+- cmod, for whether a person can see the session. It works that out today and tells no mod, so its next release has to.
 - cmod 34.3.0, for artifacts, and `open` for the icon, which shows once the web app opens artifacts.
 - Google Chrome or Chromium. Without it the line says so, with Retry.
 
 ## Related work
 
 - cmod's `docs/designs/artifacts/design.md` and `clients.md`, whose terminal half this is.
-- `docs/designs/usage-line-pace/design.md`: a page rests on the same beat.
+- `docs/designs/usage-line-pace/design.md`: the usage line slows down in a session nobody touches. A page does not, because a person reads without touching.
 
 ## Overlaps
 
@@ -227,16 +258,18 @@ The title line and its icon are Slack's, for a file in a message. Retry is the b
 ## Verification
 
 - `bun test cli/tests/pages.test.ts`, with a real Chrome: a press works, a filter stays, a killed Chrome comes back, no private address is reached, the picture limits hold.
-- `bun test tests/artifacts.test.ts`: a reply draws, redraws, and retries.
+- `bun test tests/artifacts.test.ts`: a reply draws, redraws, and retries. A page keeps changing in a session nobody touches, and stops in one nobody can see.
 - `bun run speed`: a reply without an artifact is as fast as today.
 
 ## Done when
 
 - In a real Claude Code session a reply draws a Markdown artifact and a page, and `cmod artifacts publish --to <id>` changes both in place.
-- A press, a letter, and a drag work, and a button fills the prompt.
+- A press, a letter, and a drag work. A button fills the prompt, and Enter then sends it.
+- After five minutes without a touch, the page still changes once a second.
 - The slowest 5% of keys take as long as without a page.
 - `cmod check`, `bun run test`, and `bun run speed` pass.
 
 ## Revisions
 
+- 2: a page runs for as long as a person can see it, and only its text fields take keys. The first design stopped a page 30 seconds after the last press, and did not say when the prompt gets the keys back.
 - 1: the first design under the approved artifacts. It replaces the plan that drew a page as its title only, which Jordan's words of 12-23 ended.
