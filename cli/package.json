@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "trap 'rm -f .*.bun-build' EXIT; for machine in ${CMOD_MACHINES:-darwin-arm64 darwin-x64 linux-arm64 linux-x64}; do bun build --compile --compile-exec-argv=--smol --bytecode --format=esm --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-$machine src/main.ts src/reads-worker.ts src/catalog-worker.ts src/exports-worker.ts src/bundle-worker.ts --outfile dist/cmod-claude-code-$machine || exit 1; done",
+    "build": "trap 'rm -f .*.bun-build' EXIT; for machine in ${CMOD_MACHINES:-darwin-arm64 linux-arm64 linux-x64}; do bun build --compile --compile-exec-argv=--smol --bytecode --format=esm --minify --no-compile-autoload-dotenv --no-compile-autoload-bunfig --target=bun-$machine src/main.ts src/reads-worker.ts src/catalog-worker.ts src/exports-worker.ts src/bundle-worker.ts --outfile dist/cmod-claude-code-$machine || exit 1; done",
     "check": "tsc --noEmit",
     "test": "bun test --parallel=4",
     "build:host": "CMOD_MACHINES=$(bun -p process.platform)-$(bun -p process.arch) bun run build"
@@ -18,6 +18,6 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@cmodjs/core": "^33.21.0"
+    "@cmodjs/core": "^34.0.0"
   }
 }
