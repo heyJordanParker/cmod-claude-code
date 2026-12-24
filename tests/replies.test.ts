@@ -872,6 +872,18 @@ test("a reply draws an agent by its session's title, a reply of a thread by the 
   expect((await tested.lines(Reply, reply as never))[1]).toContain(' Chips ')
 })
 
+test('a reply draws each reference by its name alone, the person included, whether it is written with @ or with #', async () => {
+  const board = boardOf({ th_u433li6gtpsc: 'Tags' })
+  const labels = async () => ({ threads: {}, messages: {}, agents: {}, channels: {}, projects: {}, people: { person: 'Jordan' }, names: {} })
+  const tested = testMod(cmodClaudeCode, { providers: [{ ...board, methods: { ...board.methods, labels } }] })
+  const at = new Date(Date.now() - 5 * 60_000 - 1000).toISOString().replace(/\.\d+/, '')
+  const reply = { text: `Asked @[person] in @th_u433li6gtpsc and #th_u433li6gtpsc, in @channel:cmod, @time:${at}.` }
+  await tested.lines(Reply, reply as never)
+  await tested.settle()
+
+  expect((await tested.lines(Reply, reply as never)).join(' ').trim()).toEqual('Asked  Jordan  in  Tags  and  Tags , in  cmod ,  5m ago .')
+})
+
 test('a reply names a thread that starts with a tag and bold text by its words', async () => {
   const tested = testMod(cmodClaudeCode, { providers: [boardOf({ th_x6dtactxgmcd: '@[person+ag_b6jsagi5gben] **A prototype goes through build review before Jordan sees it**' })] })
   const reply = { text: 'Read #th_x6dtactxgmcd first.' }
