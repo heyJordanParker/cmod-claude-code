@@ -86,6 +86,18 @@ test('a mod turned off for one project loads its rules in every other, and turne
   expect(existsSync(join(home, '.claude/rules/demo'))).toBe(false)
 })
 
+test('a mod turned back on for a project has its rules at the first sync', async () => {
+  install('demo')
+  write({ 'app/.claude/settings.local.json': { enabledPlugins: { 'demo@market': false } } })
+  const inApp = () => linkRules({ path: join(home, 'app') }, [{ name: 'demo' }])
+  await inApp()
+
+  write({ 'app/.claude/settings.local.json': { ...(read('app/.claude/settings.local.json') as object), enabledPlugins: { 'demo@market': true } } })
+
+  expect((await inApp()).linked).toMatchObject([{ mod: 'demo', rules: [{ name: 'demo' }] }])
+  expect(read('app/.claude/settings.local.json')).toEqual({ enabledPlugins: { 'demo@market': true } })
+})
+
 test('a mod linkRules no longer names loses its rules', async () => {
   install('demo')
   await linkRules({ path: home }, [{ name: 'demo' }])
