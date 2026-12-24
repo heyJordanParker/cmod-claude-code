@@ -5,7 +5,9 @@ import { dirname, join } from 'node:path'
 import type { Plugin } from '@cmodjs/core/plugins.js'
 
 const inherited = { ...process.env }
-const homes: string[] = []
+const programs = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-plugins-program-')))
+const program = join(programs, 'claude')
+const homes: string[] = [programs]
 let home = ''
 
 beforeEach(() => {
@@ -13,7 +15,7 @@ beforeEach(() => {
   homes.push(home)
   for (const key of Object.keys(process.env)) if (/^(CLAUDE|CMOD|XDG)/.test(key)) delete process.env[key]
   process.env['HOME'] = home
-  process.env['CLAUDE_CODE_EXECPATH'] = join(home, 'program')
+  process.env['CLAUDE_CODE_EXECPATH'] = program
 })
 
 afterAll(() => {
@@ -21,7 +23,7 @@ afterAll(() => {
   for (const each of homes) rmSync(each, { recursive: true, force: true })
 })
 
-const { changeSettings, hotkeys, bindKeys, linkRules, pluginFiles, plugins, releaseFiles } = await import('../src/plugins.ts')
+const { changePlugin, changeSettings, hotkeys, bindKeys, linkRules, pluginFiles, plugins, releaseFiles } = await import('../src/plugins.ts')
 const { watchPlugins } = await import('../src/serve-plugins.ts')
 const { longestHold, milliseconds } = await import('./long-session.ts')
 
@@ -35,8 +37,8 @@ function write(files: Readonly<Record<string, unknown>>): void {
 const read = (path: string): unknown => JSON.parse(readFileSync(join(home, path), 'utf8'))
 
 function answering(listed: readonly unknown[]): void {
-  writeFileSync(join(home, 'program'), `#!/bin/sh\necho "$*" >> ${home}/calls\necho '${JSON.stringify(listed)}'\n`)
-  chmodSync(join(home, 'program'), 0o755)
+  writeFileSync(program, `#!/bin/sh\necho "$*" >> ${home}/calls\necho '${JSON.stringify(listed)}'\n`)
+  chmodSync(program, 0o755)
 }
 
 function install(name: string): string {
@@ -106,6 +108,25 @@ test('plugins asks Claude Code once, and answers where each plugin came from and
   ])
   expect((await plugins()).find(({ name }) => name === 'demo')?.options).toEqual({ branch: 'main' })
   expect(readFileSync(join(home, 'calls'), 'utf8')).toBe('plugin list --json\n'.repeat(2))
+})
+
+test('an update runs in the scope and folder of its own install, and one whose folder is gone names that folder', async () => {
+  const root = install('demo')
+  write({ 'app/README.md': '' })
+  const [app, gone] = [join(home, 'app'), join(home, 'gone')]
+  const listed = [
+    { id: 'demo@market', version: '1.0.0', scope: 'user', enabled: true, installPath: root },
+    { id: 'demo@market', version: '1.0.0', scope: 'project', projectPath: app, enabled: true, installPath: root },
+    { id: 'demo@market', version: '1.0.0', scope: 'local', projectPath: gone, enabled: true, installPath: root },
+  ]
+  writeFileSync(program, `#!/bin/sh\nif [ "$2" = list ]; then echo '${JSON.stringify(listed)}'; else echo "$PWD $*" >> ${home}/calls; echo '{"outcome":"ok"}'; fi\n`)
+  chmodSync(program, 0o755)
+  const update = async (project?: string) => changePlugin({ type: 'update', plugin: (await plugins()).find((each) => each.project?.path === project) as Plugin })
+
+  expect(await update()).toMatchObject({ id: 'demo@market', project: null })
+  expect(await update(app)).toMatchObject({ id: 'demo@market', project: { path: app } })
+  await expect(update(gone)).rejects.toThrow(`demo@market is installed for ${gone}, a folder this computer no longer has, so Claude Code cannot change it from there.`)
+  expect(readFileSync(join(home, 'calls'), 'utf8')).toBe(`${process.cwd()} plugin update demo@market --scope user --json\n${app} plugin update demo@market --scope project --json\n`)
 })
 
 test('changeSettings with no changes takes back what a mod set, and leaves what the person changed since', async () => {
