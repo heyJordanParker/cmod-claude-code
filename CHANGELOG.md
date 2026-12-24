@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Added
+
+- cmod can change a session's title, model, effort, and agent, and delete a session, through this mod. Its next major version needs that.
+
 ## [0.4.1]
 
 ### Fixed

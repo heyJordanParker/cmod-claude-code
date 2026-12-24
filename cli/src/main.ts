@@ -17,6 +17,7 @@ import { namedProfiles } from './profile.js'
 import { servePlugins } from './serve-plugins.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
+import type { SessionChanges } from './session-files.js'
 import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
@@ -88,10 +89,12 @@ async function serve(): Promise<void> {
   }, report, (natives) => void reads.forgetDeleted(natives).catch(report))
   void reads.forgetDeleted().catch(report)
   reportWork(followed, report)
-  const transcriptReads = {
+  const transcripts = {
     sessions: timed('sessions', () => reads.sessions()),
     changes: timed('changes', (native: string, options: { readonly after: string | null }) => reads.changes(native, options)),
     messages: timed('messages', (native: string, places: readonly string[]) => reads.messages(native, places)),
+    update: timed('update', (native: string, changes: SessionChanges) => reads.update(native, changes)),
+    delete: timed('delete', (native: string) => reads.delete(native)),
   }
   provided = provide(harnessInterface, {
     capabilities: () => capabilities,
@@ -106,7 +109,7 @@ async function serve(): Promise<void> {
     end: timed('end', ({ id }) => end(nativeOf(claudeCodeHarness, SessionId.parse(id)).id)),
     translate,
     list: timed('list', list),
-    ...transcriptReads,
+    ...transcripts,
     ...servePlugins(report),
     exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
     importSession: timed('importSession', importIndexed),
