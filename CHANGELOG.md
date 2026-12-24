@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.3.1]
+
+### Fixed
+
+- `/accounts` opens Accounts whichever of oneclaude and cmod-claude-code was installed first, once oneclaude is updated too.
+
 ## [0.3.0]
 
 ### Added
