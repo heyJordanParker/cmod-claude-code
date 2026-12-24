@@ -6,6 +6,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ### Fixed
 
+- Plugin commands work on after Claude Code updates itself. They failed with "is not on PATH" until `cmod serve` restarted.
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
 - A page comes back within seconds after its browser dies. With several pages open it took up to 20 seconds.
 - A busy Mac no longer leaves a project's agents and Skills out of the lists because its reader started late.
