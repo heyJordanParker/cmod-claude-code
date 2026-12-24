@@ -1,5 +1,9 @@
 # A reply in Claude Code
 
+## Read a sentence that names a file
+Sees: the file's name as a chip in the sentence, and the file whole under the paragraph, once also when the paragraph names it twice: a picture, a diagram, or its text. A file still on its way shows its name with a circle, and one that can't be read shows why in one line.
+Goes to: stays
+
 ## Read an artifact
 Sees: its title and the full screen icon on a line, the page or the text under it. The star while it loads. One line with Retry when it can't be read.
 Goes to: stays
@@ -18,6 +22,12 @@ Goes to: the web app
 
 ## Retry an artifact
 Sees: the star, then the artifact or the line again.
+Goes to: stays
+
+# A prompt in Claude Code
+
+## Read a prompt that names a file
+Sees: the prompt as they wrote it, with the file's name as a chip and the file under that line, wherever they sent it from.
 Goes to: stays
 
 # Every place

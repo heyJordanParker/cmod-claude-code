@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Added
+
+- A file named in a sentence shows its name there, and the file itself right under that paragraph, in a reply and in your prompts.
+
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.

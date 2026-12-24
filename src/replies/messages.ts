@@ -6,8 +6,8 @@ import { Box, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { ifMissing } from '../../node_modules/@cmodjs/core/utils/paths.js'
 import { agentBadge, agentLook, type AgentLook } from './agents.js'
 import { artifactElement } from './artifacts.js'
-import { attachmentElement, loadAttachment, type AttachmentsState } from './attachments.js'
-import { runsOf, wrappedOf } from './emphasis.js'
+import { attachmentElement, loadAttachment, withFiles, type AttachmentsState, type NamedFile } from './attachments.js'
+import { runsOf, wrappedOf, type Look, type Segment } from './emphasis.js'
 import { iconNamed } from './icons.js'
 import { hasReference, keepTitles, referencesOf } from './references.js'
 import { storeOf } from '../store.js'
@@ -41,9 +41,31 @@ const shownIn = ({ attachments = [], artifacts = [] }: Partial<BoardMessage>): S
 
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
 
-const asTyped = (text: string, look: object) => [{ text, look }]
-
 const typedChip = { color: 'suggestion' } as const
+
+const fileLink = /!?\[([^\]\n]*)\]\(attachment:([\w-]+)\)/g
+
+const filesNamed = (text: string): readonly NamedFile[] => [...text.matchAll(fileLink)].map(([, name, id = '']) => ({ id, name: name || id }))
+
+function asTyped(text: string, look: Look): Segment[] {
+  const segments: Segment[] = []
+  let from = 0
+  for (const link of text.matchAll(fileLink)) {
+    if (link.index > from) segments.push({ text: text.slice(from, link.index), look })
+    segments.push({ text: ` ${link[1] || link[2]} `, look: { ...look, ...typedChip } })
+    from = link.index + link[0].length
+  }
+  return from < text.length ? [...segments, { text: text.slice(from), look }] : segments
+}
+
+function partsOf(text: string): string[] {
+  const parts: string[] = ['']
+  for (const line of text.split('\n')) {
+    parts.push(`${parts.pop() ?? ''}${line}\n`)
+    if (filesNamed(line).length > 0) parts.push('')
+  }
+  return parts.map((part) => part.replace(/\n$/, '')).filter((part, index) => index === 0 || part !== '')
+}
 
 const snippetRuns = (snippet: string) => runsOf(referencesOf(` · ${snippet}`, { dimColor: true }, asTyped))
 
@@ -124,8 +146,10 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
     return Text({ wrap: 'truncate-end', children: [shown, ...(channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })]), ...(snippet === '' ? [] : snippetRuns(snippet))] })
   }
 
+  const typedPart = (text: string) => withFiles(wrappedOf(referencesOf(text, { color: 'text' }, asTyped, typedChip)), filesNamed(text), pictureColumns)
+
   const typed = (text: string) =>
-    Box({ flexDirection: 'row', marginTop: 1, marginBottom: 1, backgroundColor: 'userMessageBackground', children: [Text({ color: 'subtle', children: '\u276F ' }), wrappedOf(referencesOf(text, { color: 'text' }, asTyped, typedChip))] })
+    Box({ flexDirection: 'row', marginTop: 1, marginBottom: 1, backgroundColor: 'userMessageBackground', children: [Text({ color: 'subtle', children: '\u276F ' }), Box({ flexDirection: 'column', children: partsOf(text).map(typedPart) })] })
 
   mod.styles.add({
     kind: Prompt,
@@ -142,8 +166,8 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
         return withShown(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), shown)
       }
       if (origin.kind === 'plugin' && origin.name !== cmodPluginName) return modRow(origin.name, snippetOf(text))
-      const isTyped = origin.kind === 'composer' || (origin.kind === 'unclassified' && from === undefined)
-      if (isTyped && hasReference(text)) return typed(text)
+      const isTyped = origin.kind === 'composer' || (origin.kind === 'plugin' && origin.asUser === true) || (origin.kind === 'unclassified' && from === undefined)
+      if (isTyped && (hasReference(text) || filesNamed(text).length > 0)) return typed(text)
       if (from === undefined) return Default({})
       const posted = boardPostOf(text)
       return posted === undefined ? row(from.name, snippetOf(text)) : withShown(row(from.name, subjectOf(posted.text), true, posted.channel), shownIn(messageIn(text)))

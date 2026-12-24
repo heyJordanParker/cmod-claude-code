@@ -9,7 +9,7 @@ In a reply:
 - A person can see what a code change adds and removes.
 - A person can open the file a code block shows.
 - A person can copy a code block.
-- A person can see a Board file in the reply that names it.
+- A person can see a Board file in the reply or the prompt that names it.
 - A person can see an artifact where a reply or a Board post places it.
 - A person can use a page an artifact holds, and answer Claude from it.
 - A person can open an artifact full screen in the web app.

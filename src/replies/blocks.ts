@@ -2,6 +2,7 @@ import type { Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { BlockQuote, Details, Heading, HtmlBlock, List, ThematicBreak } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Button, drawnIn, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { holdsArtifact } from './artifacts.js'
+import { holdsFile } from './attachments.js'
 import { cellsOf, paragraphOf, parsed, plainOf, runsOf, segmentsOf, wrappedOf, type Look, type Node, type Segment } from './emphasis.js'
 
 export type BlocksState = { readonly memory: { openedDetails: Readonly<Record<string, boolean>> } }
@@ -63,7 +64,7 @@ function sourceOf(text: string, node: Node): string {
 }
 
 function blockOf(text: string, node: Node, look: Look): JSX.Element {
-  return node.type === 'paragraph' && !holdsArtifact(node) ? paragraphOf(node, look) : Markdown({ text: sourceOf(text, node) })
+  return node.type === 'paragraph' && !holdsArtifact(node) && !holdsFile(node) ? paragraphOf(node, look) : Markdown({ text: sourceOf(text, node) })
 }
 
 function itemsOf(text: string, list: Node, lead: string, isSubitems: boolean): JSX.Element[] {
@@ -105,7 +106,7 @@ function citeOf(node: Node | undefined): { readonly said: Node | undefined; read
   const close = nodes.findIndex((each, index) => index > open && each.type === 'html' && citeClose.test(each.value ?? ''))
   if (open === -1 || close === -1 || nodes.slice(close + 1).some((each) => plainOf(each).trim() !== '')) return undefined
   const said = nodes.slice(0, open).map((each, index) => (index === open - 1 && each.value !== undefined ? { ...each, value: each.value.trimEnd() } : each))
-  return { said: said.some((each) => plainOf(each).trim() !== '') ? { type: 'paragraph', children: said } : undefined, cite: nodes.slice(open + 1, close) }
+  return { said: said.some((each) => plainOf(each).trim() !== '') ? { ...node, type: 'paragraph', children: said, ...(node?.position === undefined ? {} : { position: { start: node.position.start, end: nodes[open]?.position?.start ?? {} } }) } : undefined, cite: nodes.slice(open + 1, close) }
 }
 
 function quoteOf(source: string): JSX.Element {
