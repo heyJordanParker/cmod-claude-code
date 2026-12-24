@@ -7,17 +7,33 @@ The build of [design.md](design.md) follows this.
 - Claude Code swaps a picture that a reply's style drew, with no redraw of the reply.
 - The layer over the picture tells the mod each press, release, and letter, and the place it is drawn in. The mod needs that place for the swap.
 - Claude Code tells which rows of a reply are on the screen, again at each scroll.
+- A letter typed after a press on the layer went to the prompt. After a press on a field it went to the field, and stayed there after a press on the layer. Once the field's region was replaced, or after Escape, it went to the prompt.
+- In a session nobody touched for 65 seconds, a redraw asked every 5 seconds came every 5 seconds.
 
 ## When a page runs
 
 | The page | Runs |
 | --- | --- |
-| its reply is on the screen, in a session in use | yes |
-| off the screen or in a session at rest, never used | closed, its last picture stays. It opens again on return |
-| off the screen or in a session at rest, used | paused: no pictures are taken, and what was set stays |
+| its reply is on the screen, and a person can see the session | yes, however long nobody touches it |
+| scrolled away, or in a session nobody can see, never used | closed, its last picture stays. It opens again on return |
+| scrolled away, or in a session nobody can see, used | paused: no pictures are taken, and what was set stays |
 | its session ended | closed |
 
-A new version that arrives at rest is drawn on cmod's one beat a minute.
+cmod tells whether a person can see the session, from what Herdr and the web app show. In a terminal that tells cmod nothing, a session counts as seen.
+
+A new version is drawn at once in a session a person can see. The mod swaps the picture, or asks Claude Code itself for the redraw when the height changes, so cmod's one beat a minute for resting sessions does not hold it.
+
+## Who has the keys
+
+Claude Code gives the keys to a pressed region that listens for them, and leaves them there until Escape. So the layer over the picture listens for no key, and each text field of the page has a small region of its own that does. The program sends the place of each field with the picture.
+
+| The person | The keys go to |
+| --- | --- |
+| presses a button, a filter, or a chart | the prompt, as before |
+| presses a text field | that field, which shows its ring and cursor |
+| then presses anything else in the page | the prompt. The mod replaces the field's region, and Claude Code hands the keys back |
+| then presses Escape | the prompt. Claude Code tells no mod of this Escape. So while a field has its ring, the mod reads the prompt's text once a second, and the ring goes when it changed. No key waits on the mod |
+| answers from the page, by a button or by Enter in a field | the prompt, the same way |
 
 ## How many pictures a session gets
 
@@ -68,6 +84,7 @@ The proxy copies Stripe's Smokescreen, which keeps what a company runs for other
 - The same file: a page asks for `127.0.0.1`, `localhost`, `[::1]`, a private address, a public name that points to one, and a WebSocket. A server on this computer hears none of them.
 - The same file: a page that changes 60 times a second gives its session at most one picture a second, 5 while used, and none when nothing changed.
 - `bun test tests/artifacts.test.ts`: a reply draws the artifacts it places and none from a code block, a new version redraws, a read that fails shows one line, and Retry reads again. A page's button fills the prompt and sends nothing.
+- The same file: letters go to the prompt after a button, a filter, an answer, and Escape, and to a field only after a press on it. A page keeps changing with no touch, and stops in a session nobody can see.
 - `bun run speed`: a reply with no artifact draws as fast as today.
 - In a hidden Claude Code session: the page in dark and in light, typing beside it with one and with two terminals, and a letter and a drag timed inside it. The screenshots are compared with the four approved pictures.
 - After the release, in Herdr's own window on Jordan's Mac: a letter and a drag timed, before he is told it is done.
