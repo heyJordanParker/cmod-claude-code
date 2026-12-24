@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { personCatalog, projectCatalog } from '../src/catalog.ts'
 import { end, exportSession, fork, importIndexed, launch, list, openFromLastCompaction } from '../src/cmod/harness/claude-code.ts'
 import { translate } from '../src/cmod/harness/translate.ts'
+import { pngOf } from '../src/pictures.ts'
 import { cursor, exported, HELD_MS, home, longestHold, milliseconds, session } from './long-session.ts'
 
 // Every operation of the program stays inside the limits of
@@ -31,6 +32,19 @@ async function usedBy(run: (turn: number) => unknown): Promise<number> {
     measured.push(milliseconds(process.cpuUsage(before)))
   }
   return Math.min(...measured)
+}
+
+function bmpOf(pixels: Buffer, width: number, height: number): Buffer {
+  const head = Buffer.alloc(54)
+  head.write('BM')
+  head.writeUInt32LE(54 + pixels.length, 2)
+  head.writeUInt32LE(54, 10)
+  head.writeUInt32LE(40, 14)
+  head.writeInt32LE(width, 18)
+  head.writeInt32LE(height, 22)
+  head.writeUInt16LE(1, 26)
+  head.writeUInt16LE(32, 28)
+  return Buffer.concat([head, pixels])
 }
 
 const importedAs = (turn: number) => ({ paths: [exported], native: `e0000000-0000-4000-8000-00000000000${turn + 1}`, cwd: '/tmp' })
@@ -69,6 +83,16 @@ for (const [operation, run] of Object.entries(long))
     console.log(`${operation} holds the program: ${Math.min(...held).toFixed(1)} ms`)
     expect(Math.min(...held)).toBeLessThan(HELD_MS)
   }, 60_000)
+
+test(`other sessions wait at most ${HELD_MS} ms while a picture as large as the Board keeps becomes a PNG`, async () => {
+  const pixels = Buffer.alloc(2576 * 1449 * 4, 200)
+  for (let at = 0; at < pixels.length; at += 7) pixels[at] = at % 251
+  const picture = Buffer.from(await new Bun.Image(bmpOf(pixels, 2576, 1449)).webp({ quality: 80 }).bytes()).toString('base64')
+  const held: number[] = []
+  for (let turn = 0; turn < 3; turn += 1) held.push(await longestHold(() => pngOf(picture)))
+  console.log(`a picture holds the program: ${Math.min(...held).toFixed(1)} ms`)
+  expect(Math.min(...held)).toBeLessThan(HELD_MS)
+}, 60_000)
 
 test(`a fork of a 61 MB session holds at most ${PROGRAM_MB} MB`, () => {
   const program = `const { fork } = await import(${JSON.stringify(join(import.meta.dir, '../src/cmod/harness/claude-code.ts'))}); let most = 0; const look = () => (most = Math.max(most, process.memoryUsage.rss())); const each = setInterval(look, 1); await fork(${JSON.stringify(session)}); look(); clearInterval(each); console.log(most)`

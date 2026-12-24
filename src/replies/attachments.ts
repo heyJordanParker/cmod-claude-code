@@ -1,9 +1,11 @@
-import { board, messageOf, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
+import { board, messageOf, type InterfaceProvider, type Mod } from '../../node_modules/@cmodjs/core/mod.js'
 import { Attachment } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Image, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
+import type { PicturePng } from '../../types/index.js'
+import type { Section } from '../follow.js'
 
 type Loaded =
-  | { readonly name: string; readonly type: string; readonly size: number; readonly png?: { readonly data: string; readonly width: number; readonly height: number }; readonly text?: string }
+  | { readonly name: string; readonly type: string; readonly size: number; readonly png?: PicturePng; readonly text?: string }
   | { readonly failure: string }
   | { readonly isLoading: true }
 
@@ -15,23 +17,17 @@ const shownTextMax = 200_000
 
 const keptFiles = 16
 
-const imageBytesMax = 2 * 1024 * 1024
-
 const imageColumnsMax = 80
 
 const imageRowsMax = 40
 
 const languages: Readonly<Record<string, string>> = { ts: 'ts', tsx: 'tsx', js: 'js', jsx: 'jsx', json: 'json', py: 'python', rb: 'ruby', rs: 'rust', go: 'go', php: 'php', sh: 'sh', zsh: 'sh', yml: 'yaml', yaml: 'yaml', toml: 'toml', sql: 'sql', css: 'css', html: 'html', diff: 'diff', patch: 'diff', mmd: 'mermaid', mermaid: 'mermaid', csv: 'csv', log: 'text', txt: 'text' }
 
+const isPicture = (type: string) => type.startsWith('image/') && type !== 'image/svg+xml'
+
 const isText = (type: string) => type.startsWith('text/') || type === 'application/json' || type === 'image/svg+xml'
 
 const sizeText = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
-
-function pngSize(bytes: Uint8Array): { readonly width: number; readonly height: number } | undefined {
-  if (bytes.length < 24 || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) return undefined
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  return { width: view.getUint32(16), height: view.getUint32(20) }
-}
 
 function base64Of(bytes: Uint8Array): string {
   let text = ''
@@ -39,10 +35,17 @@ function base64Of(bytes: Uint8Array): string {
   return btoa(text)
 }
 
-async function load(id: string): Promise<Loaded> {
+let pictures: InterfaceProvider<'cmod-claude-code/Pictures'> | undefined
+
+const waiting = new Set<string>()
+
+async function load(mod: Mod<AttachmentsState>, id: string): Promise<Loaded> {
   const { data, name, type, size } = await board.download(id)
-  const png = type === 'image/png' && data.length <= imageBytesMax ? pngSize(data) : undefined
-  if (png !== undefined) return { name, type, size, png: { data: base64Of(data), ...png } }
+  if (isPicture(type)) {
+    const png = await pictures?.png(base64Of(data)).catch((error: unknown) => void mod.log(`cmod-claude-code draws ${name} by its name, because its program made no picture of it: ${messageOf(error)}`, { level: 'warning' }))
+    if (png === undefined) waiting.add(id)
+    return { name, type, size, ...(png === undefined || png === null ? {} : { png }) }
+  }
   if (isText(type) && data.length <= shownTextMax) return { name, type, size, text: new TextDecoder().decode(data) }
   return { name, type, size }
 }
@@ -83,7 +86,7 @@ export function loadAttachment<State extends AttachmentsState>(mod: Mod<State>, 
   const loaded = mod.state.memory.attachments[id]
   if (loaded === undefined) {
     keep({ isLoading: true })
-    void load(id).then(keep, (error: unknown) => keep({ failure: messageOf(error) }))
+    void load(mod as unknown as Mod<AttachmentsState>, id).then(keep, (error: unknown) => keep({ failure: messageOf(error) }))
   }
   return loaded
 }
@@ -92,9 +95,17 @@ export function attachmentElement<State extends AttachmentsState>(mod: Mod<State
   return drawn(id, label, loadAttachment(mod, id), columns)
 }
 
-export function attachments<State extends AttachmentsState>(mod: Mod<State>): void {
+export function attachments<State extends AttachmentsState>(mod: Mod<State>): Section<'cmod-claude-code/Pictures'> {
+  pictures = undefined
+  waiting.clear()
   mod.styles.add({
     kind: Attachment,
     render: (_current, { attachment: id, label, columns }) => attachmentElement(mod, id, label, columns),
   })
+  return (found) => {
+    pictures = found
+    if (waiting.size > 0) mod.state.memory.attachments = Object.fromEntries(Object.entries(mod.state.memory.attachments).filter(([id]) => !waiting.has(id)))
+    waiting.clear()
+    return () => void (pictures = undefined)
+  }
 }

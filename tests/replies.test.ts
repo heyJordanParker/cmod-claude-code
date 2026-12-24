@@ -8,6 +8,12 @@ import { cmodClaudeCode } from '../src/mod.js'
 
 const store = '/test/home/.local/share/cmod'
 
+const webp = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
+
+const png = { data: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDAAZ7AT8f0/MewAAAABJRU5ErkJggg==', width: 2, height: 1 }
+
+const pictures = { name: 'cmod-claude-code/Pictures', mod: 'cmod-claude-code', program: 'cmod-claude-code', methods: { png: (picture: string) => (picture === webp ? png : null) } } as const
+
 const auditor = { id: SessionId.parse('8e6bec5f-5eb4-4398-a2f7-f0c19ab73f82'), title: 'Independent orchestration audit', project: '/work/app', cwd: '/work/app', model: 'claude-opus-5-5', harness: claudeCodeHarness, isHeadless: false, metadata: {}, startedAt: '', lastAt: '', isRunning: true, agentType: 'cto' }
 
 test("another session's message draws as one line: its agent as a badge, its title, and the start of what it says", async () => {
@@ -347,9 +353,8 @@ test('a code block draws its title and language over its code, and a diff fence 
 })
 
 test('a file a reply names alone on its line draws there: an image as the picture, a text file as its text, and a file cmod cannot show as its name with the command that downloads it', async () => {
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDAAZ7AT8f0/MewAAAABJRU5ErkJggg=='
   const files: Readonly<Record<string, { name: string; type: string; data: string; size: number }>> = {
-    '6649fe37-f01': { name: 'after.png', type: 'image/png', data: png, size: atob(png).length },
+    '6649fe37-f01': { name: 'after.png', type: 'image/webp', data: webp, size: 42 },
     '6649fe37-f02': { name: 'run.log', type: 'text/plain', data: btoa('ran 12 tests\n'), size: 13 },
     '6649fe37-f03': { name: 'build.zip', type: 'application/zip', data: btoa('\0'.repeat(2048)), size: 2048 },
   }
@@ -358,7 +363,7 @@ test('a file a reply names alone on its line draws there: an image as the pictur
     if (file === undefined) throw new Error(`attachment not found: ${id}`)
     return { id, name: file.name, type: file.type, size: file.size, data: file.data }
   }
-  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }, pictures] })
   const text = '![the fix](attachment:6649fe37-f01)\n\n[run.log](attachment:6649fe37-f02)\n\n[build.zip](attachment:6649fe37-f03)\n\n[gone](attachment:6649fe37-f04)'
 
   await tested.lines(Reply, { text } as never)
@@ -368,7 +373,7 @@ test('a file a reply names alone on its line draws there: an image as the pictur
   expect(drawn).toEqual([
     '',
     'the fix',
-    'the fix · after.png · image/png · 73 B',
+    'the fix · after.png · image/webp · 42 B',
     '',
     'run.log · text/plain · 13 B',
     `${' '.repeat(70)}text Copy`,
@@ -771,16 +776,32 @@ test('a session keeps the last 16 files it drew, and a file drawn again after th
   expect(downloads).toEqual([...ids, first])
 })
 
+test('a picture drawn before the program runs shows its name, and becomes the picture once the program runs', async () => {
+  const download = (_as: string | null, id: string) => ({ id, name: 'after.png', type: 'image/webp', size: 42, data: webp })
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }, { ...pictures, isStarted: false }] })
+  const text = '![the fix](attachment:6649fe37-f01)'
+  await tested.start()
+  await tested.lines(Reply, { text } as never)
+  await tested.settle()
+  const before = await tested.lines(Reply, { text } as never)
+  tested.providers[1].start()
+  await tested.settle()
+  await tested.lines(Reply, { text } as never)
+  await tested.settle()
+
+  expect(before).toEqual(['', '▤ the fix · after.png · image/webp · 42 B · cmod board download 6649fe37-f01'])
+  expect(await tested.lines(Reply, { text } as never)).toEqual(['', 'the fix', 'the fix · after.png · image/webp · 42 B'])
+})
+
 test("a Board post's pictures draw under its row, and its other files draw as nothing more", async () => {
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDAAZ7AT8f0/MewAAAABJRU5ErkJggg=='
-  const download = (_as: string | null, id: string) => ({ id, name: 'pasted.png', type: 'image/png', size: atob(png).length, data: png })
+  const download = (_as: string | null, id: string) => ({ id, name: 'pasted.png', type: 'image/webp', size: 42, data: webp })
   const attachments = [
-    { id: '6649fe37-fa1', name: 'pasted.png', type: 'image/png', size: 73 },
+    { id: '6649fe37-fa1', name: 'pasted.png', type: 'image/webp', size: 42 },
     { id: '6649fe37-fa2', name: 'run.log', type: 'text/plain', size: 13 },
-    { id: '6649fe37-fa3', name: 'pasted.png', type: 'image/png', size: 73 },
+    { id: '6649fe37-fa3', name: 'pasted.png', type: 'image/webp', size: 42 },
   ]
   const event = { type: 'message.posted', message: { id: '6649fe37-d0c', channel: 'cmod', text: 'The login page breaks here.', attachments, author: { kind: 'person', handle: 'jordan', name: 'jordan', avatar: null } } }
-  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }] })
+  const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }, pictures] })
   await tested.start()
   await tested.raise.beforeMail({ id: MailId.parse(48525), text: `<board-event>${JSON.stringify(event)}</board-event>` })
   await tested.settle()
@@ -789,9 +810,9 @@ test("a Board post's pictures draw under its row, and its other files draw as no
   expect(await tested.lines(Prompt, prompt as never)).toEqual([
     'jordan in #cmod · The login page breaks here.',
     'pasted.png',
-    'pasted.png · image/png · 73 B',
+    'pasted.png · image/webp · 42 B',
     'pasted.png',
-    'pasted.png · image/png · 73 B',
+    'pasted.png · image/webp · 42 B',
   ])
 })
 
