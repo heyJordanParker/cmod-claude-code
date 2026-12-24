@@ -1,4 +1,5 @@
-import { BelowPrompt, commands, Dashboard, sessions, type Mod, type Timer } from '../../node_modules/@cmodjs/core/mod.js'
+import { BelowPrompt, Dashboard, sessions, type Mod, type Timer } from '../../node_modules/@cmodjs/core/mod.js'
+import { slashCommand } from '../../node_modules/@cmodjs/core/jobs/slash-command.js'
 import type { Reading } from '../../types/index.js'
 import { reader, type Section } from '../follow.js'
 import { accountsView, showUsage } from './accounts.js'
@@ -115,7 +116,13 @@ export function poolSection<State extends PoolState>(mod: Mod<State>): Section<'
       if (isActive) void tick()
     })
     const listening = pool.onChange(changed)
-    const command = commands.onRun({ name: 'accounts' }, () => void toggle())
+    const command = mod.use(
+      slashCommand({
+        name: 'accounts',
+        description: 'Show every Claude account: combined usage, pace, agents and the log',
+        reply: () => void toggle(),
+      }),
+    )
     pace(sessions.current.isActive)
     void status.refresh()
     return () => {

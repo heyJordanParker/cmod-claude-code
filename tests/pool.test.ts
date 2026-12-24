@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
-import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { partMethods } from '../node_modules/@cmodjs/core/runtime/ui.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
@@ -46,8 +45,6 @@ function withPool(view: { current: PoolView }, acted: string[] = []) {
     ],
   })
 }
-
-const accounts = (tested: Parameters<typeof claudeCodeOf>[0]) => claudeCodeOf(tested).fire('command.run', { command: 'accounts', args: '', origin: { kind: 'composer' } } as never, { text: '' } as never)
 
 test("the line below the prompt shows the pool's bar, usage, pace, and what needs the person, with + to open Accounts", async () => {
   const tested = withPool({ current: { reading: { status, blocks: {} }, problem: null } })
@@ -121,7 +118,7 @@ test('an active session reads the pool once for every change oneclaude tells wit
 
   await told(0.8)
   expect(await line()).toContain('70%')
-  await accounts(tested)
+  await tested.type('/accounts')
   for (let turn = 0; turn < 20 && !(await line()).includes('80%'); turn += 1) await tested.settle()
   expect(await line()).toContain('80%')
 })
@@ -152,7 +149,7 @@ test('/accounts shows the combined usage, every account with its pace and troubl
   const tested = withPool({ current: { reading: { status, blocks: {} }, problem: null } })
   await tested.start()
   await tested.settle()
-  await accounts(tested)
+  await tested.type('/accounts')
   await tested.settle()
   const pane = (await tested.shown.view.lines()).join('\n')
 
@@ -170,7 +167,7 @@ test('Sign in, Open dashboard, and Retry act through oneclaude', async () => {
   const tested = withPool({ current: { reading: { status: troubled, blocks: {} }, problem: null } }, acted)
   await tested.start()
   await tested.settle()
-  await accounts(tested)
+  await tested.type('/accounts')
   await tested.settle()
   await tested.shown.view.press('sign-in-jarvis')
   await tested.shown.view.press('open-dashboard')
@@ -242,7 +239,7 @@ test('the pool line and an open Accounts view stay while cmod tells that another
   })
   await tested.start()
   await tested.settle()
-  await accounts(tested)
+  await tested.type('/accounts')
   await tested.settle()
   tested.providers[1].start()
   await tested.settle()
