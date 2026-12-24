@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Added
+
+- cmod can read a session's parent, metadata, goal, state, and the full price of each reply through this mod. Its next major version needs that.
+
 ### Fixed
 
 - Plugin commands work on after Claude Code updates itself. They failed with "is not on PATH" until `cmod serve` restarted.
