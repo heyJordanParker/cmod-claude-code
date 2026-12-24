@@ -384,6 +384,22 @@ async function excludeFromGit(folder: string, files: readonly string[], isExclud
   if (!isExcluded && gone.some((line) => lines.includes(line))) await writeAtomically(path, lines.filter((each) => !gone.includes(each)).join('\n'))
 }
 
+async function copyTypes(root: string, folder: string): Promise<Record<string, unknown>> {
+  const read = await readJson(join(root, '.claude-plugin', 'plugin.json'))
+  const manifest = isObject(read) ? read : {}
+  await writeAtomically(join(folder, '.claude-plugin', 'plugin.json'), `${JSON.stringify(manifest)}\n`)
+  if (typeof manifest['types'] === 'string') await cp(join(root, dirname(manifest['types'])), join(folder, dirname(manifest['types'])), { recursive: true, dereference: true })
+  return manifest
+}
+
+async function addStandIn(folder: string, plugin: Plugin, dependency: string): Promise<string> {
+  const installed = await installedCopyFromFiles(dependency)
+  if (installed === undefined) throw new Error(`${plugin.name} depends on ${dependency}, which this computer does not have. Install ${dependency} with cmod install <owner/repo>, then run the command again.`)
+  const { version, types } = await copyTypes(installed, folder)
+  await writeAtomically(join(folder, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: dependency, version, types })}\n`)
+  return folder
+}
+
 // The API types Claude Code writes for a mod, from a copy that holds only its
 // manifest and types, so the checkout stays as it is.
 export async function claudeApi(plugin: Plugin): Promise<{ readonly path: string; readonly text: string }[]> {
@@ -394,14 +410,13 @@ export async function claudeApi(plugin: Plugin): Promise<{ readonly path: string
     await writeAtomically(join(cmodPlugin, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ name: 'cmod', version, types: './types/index.d.ts' })}\n`)
     await writeAtomically(join(cmodPlugin, 'types', 'index.d.ts'), cmodTypes)
     const copy = join(scratch, 'mod')
-    const manifest = (await readJson(join(plugin.root, '.claude-plugin', 'plugin.json'))) as Record<string, unknown>
-    const dependencies: unknown[] = Array.isArray(manifest['dependencies']) ? manifest['dependencies'] : []
-    await writeAtomically(join(copy, '.claude-plugin', 'plugin.json'), `${JSON.stringify({ ...manifest, dependencies: dependencies.filter((each) => each === 'cmod' || (isObject(each) && each['name'] === 'cmod')) })}\n`)
-    if (typeof manifest['types'] === 'string') await cp(join(plugin.root, dirname(manifest['types'])), join(copy, dirname(manifest['types'])), { recursive: true })
+    await copyTypes(plugin.root, copy)
+    const standIns: string[] = []
+    for (const each of (await dependencyNames(plugin.root)).filter((name) => name !== 'cmod')) standIns.push(await addStandIn(join(scratch, 'plugins', each), plugin, each))
     await writeAtomically(join(copy, 'hooks', 'hooks.json'), `${JSON.stringify({ modules: ['./register.js'] })}\n`)
     await writeAtomically(join(copy, 'hooks', 'register.js'), 'export function register() {}\n')
     const env = { ...process.env, CLAUDE_CONFIG_DIR: join(scratch, 'config'), CLAUDE_CODE_PLUGIN_DIR_WATCH: '1', ANTHROPIC_BASE_URL: 'http://127.0.0.1:9', ANTHROPIC_API_KEY: undefined, ANTHROPIC_AUTH_TOKEN: undefined, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
-    const claude = spawn([claudeCode(), ...pluginDirArguments(plugin.name === 'cmod' ? [copy] : [cmodPlugin, copy]), '-p', 'ok'], { cwd: copy, env, stdout: 'ignore', stderr: 'ignore' })
+    const claude = spawn([claudeCode(), ...pluginDirArguments([...(plugin.name === 'cmod' ? [] : [cmodPlugin]), ...standIns, copy]), '-p', 'ok'], { cwd: copy, env, stdout: 'ignore', stderr: 'ignore' })
     const timeout = setTimeout(() => claude.kill(), claudeApiMs)
     await claude.exited
     clearTimeout(timeout)
