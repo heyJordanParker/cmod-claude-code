@@ -51,6 +51,8 @@ Sessions:
 - A person can start a Claude Code session as any of their agents.
 - A person can find any of their Claude Code sessions.
 - A person can end a Claude Code session.
+- A person can change the title, model, effort, and agent of a Claude Code session.
+- A person can delete a Claude Code session.
 - A person can fork a Claude Code session.
 - A person can move a Claude Code session to another computer.
 - A person can go on with an old session under its agent's newest instructions.
