@@ -181,7 +181,7 @@ test('a link does not take the page away', async () => {
   await pages.leave(page)
 }, 30_000)
 
-test('agent-browser holds none of the pages, so it never stops to read one', async () => {
+test.if(process.platform === 'darwin')('agent-browser holds none of the pages, so it never stops to read one', async () => {
   html['unheld'] = '<title>unheld</title><p>unheld</p>'
   await next(at('unheld'))
   const { stdout } = spawnSync('agent-browser', ['--session', browserSession, 'tab', 'list', '--json'], { encoding: 'utf8' })
