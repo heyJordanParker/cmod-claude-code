@@ -7,6 +7,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+- What a mod asks a model, such as a summary, is told apart from the work of your task, so cmod counts it in no cost. This version needs cmod 36.3.0.
 
 ## [0.8.0]
 
