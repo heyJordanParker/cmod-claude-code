@@ -70,9 +70,20 @@ function taskTranscripts(main: Transcript): Transcript[] {
     .map(({ transcript }) => transcript)
 }
 
+const foundFolders = new Map<string, string>()
+
 function sessionFolder(session: SessionId, project: string): string | undefined {
-  const preferred = folderOf(project)
-  return [preferred, ...projectFolders().filter((folder) => folder !== preferred)].find((each) => existsSync(join(each, `${session}.jsonl`)))
+  const key = join(projectsFolder(), session)
+  const isHeldIn = (folder: string) => existsSync(join(folder, `${session}.jsonl`))
+  const known = foundFolders.get(key)
+  const folder = [folderOf(project), ...(known === undefined ? [] : [known])].find(isHeldIn) ?? projectFolders().find(isHeldIn)
+  if (folder === undefined) foundFolders.delete(key)
+  else foundFolders.set(key, folder)
+  return folder
+}
+
+export function hasTranscript(session: SessionId): boolean {
+  return sessionFolder(session, '') !== undefined
 }
 
 export function transcriptPaths(session: SessionId, project: string): string[] {

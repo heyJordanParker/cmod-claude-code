@@ -17,8 +17,8 @@ const answerOf = (ask: ReadsAsk): unknown => {
 
 self.onmessage = ({ data: ask }) => {
   try {
-    self.postMessage({ id: ask.id, value: answerOf(ask) })
+    self.postMessage({ value: answerOf(ask) })
   } catch (error) {
-    self.postMessage({ id: ask.id, error: messageOf(error) })
+    self.postMessage({ error: messageOf(error) })
   }
 }

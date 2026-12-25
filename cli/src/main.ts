@@ -92,10 +92,10 @@ async function serve(): Promise<void> {
   void reads.forgetDeleted().catch(report)
   reportWork(followed, report)
   const transcripts = {
-    sessions: timed('sessions', () => reads.sessions()),
-    changes: timed('changes', (native: string, options: { readonly after: string | null }) => reads.changes(native, options)),
-    messages: timed('messages', (native: string, places: readonly string[]) => reads.messages(native, places)),
-    state: timed('state', (native: string) => reads.state(native)),
+    sessions: cancellable(timed('sessions', (signal?: AbortSignal) => reads.sessions(signal))),
+    changes: cancellable(timed('changes', (native: string, options: { readonly after: string | null }, signal?: AbortSignal) => reads.changes(native, options, signal))),
+    messages: cancellable(timed('messages', (native: string, places: readonly string[], signal?: AbortSignal) => reads.messages(native, places, signal))),
+    state: cancellable(timed('state', (native: string, signal?: AbortSignal) => reads.state(native, signal))),
     update: timed('update', (native: string, changes: SessionChanges) => reads.update(native, changes)),
     delete: timed('delete', (native: string) => reads.delete(native)),
   }
