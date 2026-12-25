@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- It needs cmod 35.3.0 or newer.
+
 ### Fixed
 
 - `cmod update <mod>` no longer fails when another update of that mod runs at the same moment, for a mod held at a release.
