@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { NativeId } from '@cmodjs/core/ids.js'
 import { exportSession, readExports, type Roots } from '../src/cmod/harness/claude-code.ts'
 import { moveSummarized } from '../src/cmod/harness/summarized.ts'
@@ -47,4 +47,27 @@ test("a session's default export leaves its built-in subagents out and keeps wha
   expect(owned(exported)).toEqual(['summarized.json', 'summarized/1.jsonl', 'tool-results/result.txt'])
   expect(owned(all)).toEqual(['subagents/agent-a.jsonl', 'summarized.json', 'summarized/1.jsonl', 'tool-results/result.txt'])
   expect(JSON.stringify(readExports([exported], 'messages', {}))).toContain('Plan the release before the compaction.')
+})
+
+test('an export of a session that went on in another folder holds the file Claude Code writes to', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-export-'))
+  process.env['XDG_DATA_HOME'] = join(home, 'share')
+  const roots: Roots = { home, claude: join(home, 'claude'), claudeTmp: join(home, 'tmp'), checkout: '/work/app', cmod: join(home, 'share', 'cmod') }
+  const write = (folder: string, text: string, at: number) => {
+    const file = join(roots.claude, 'projects', folder, `${session}.jsonl`)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${JSON.stringify(row('user', 'u0000000-0000-4000-8000-000000000001', null, text))}\n`)
+    utimesSync(file, at, at)
+  }
+  // The file system lists the two folders in one order, so each of them holds
+  // the newest file once.
+  for (const [older, newer] of [['-work-one', '-work-two'], ['-work-two', '-work-one']] as const) {
+    write(older, 'The old question.', 1000)
+    write(newer, 'The new question.', 2000)
+    const exported = join(home, `${newer}.export`)
+
+    await exportSession(NativeId.parse(session), { path: exported }, roots)
+
+    expect(namesIn(exported).filter((name) => name.endsWith(`${session}.jsonl`))).toEqual([`claude/projects/${newer}/${session}.jsonl`])
+  }
 })

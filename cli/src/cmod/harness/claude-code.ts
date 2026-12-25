@@ -10,7 +10,7 @@ import { claudeCodeProcess, type ClaudeCodeStatus } from '@cmodjs/core/runtime/c
 import type { TaskData } from '@cmodjs/core/session/conversation.js'
 import type { HarnessCapabilities, HarnessChange, HarnessRunning, LaunchIntent, LaunchSpec } from '@cmodjs/core/session/session.js'
 import { backgroundAgents, claudeCode, pluginDirArguments } from '../claude.js'
-import { folderOf, leadingJson, projectsFolder, sessionTranscripts, transcriptPaths } from '../history.js'
+import { folderOf, leadingJson, newestTranscript, projectsFolder, sessionTranscripts, transcriptPaths } from '../history.js'
 import { exportFormat, exportVersion } from '../export.js'
 import { observe, quietAfterMs, quietScanMs, type ObserverWork } from '../observer.js'
 import { writeAtomically } from '../files.js'
@@ -448,7 +448,7 @@ export function openFromLastCompaction(native: NativeId, cwd: string): Promise<v
 }
 
 export async function fork(source: NativeId, { at, native }: { readonly at?: string; readonly native?: string } = {}): Promise<NativeId> {
-  const [main] = sessionTranscripts(indexedAs(source), '')
+  const [main] = sessionTranscripts(indexedAs(source))
   if (main === undefined) throw new Error(`session ${source} has no transcript yet, so it has nothing to fork.`)
   if (native !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(native)) throw new Error(`Claude Code starts a session only under a lowercase UUID, not ${native}.`)
   const forked = NativeId.parse(native ?? randomUUID())
@@ -615,7 +615,7 @@ function transcriptOf(session: string, claude: string, before: Cursor): string |
   const known = Object.keys(before.marks).find((name) => name.startsWith('claude/projects/') && name.endsWith(`/${session}.jsonl`) && name.split('/').length === 4)
   if (known !== undefined && existsSync(join(claude, known.slice('claude/'.length)))) return join(claude, known.slice('claude/'.length))
   const projects = join(claude, 'projects')
-  return existsSync(projects) ? readdirSync(projects).map((folder) => join(projects, folder, `${session}.jsonl`)).find((path) => existsSync(path)) : undefined
+  return existsSync(projects) ? newestTranscript(readdirSync(projects).map((folder) => join(projects, folder, `${session}.jsonl`))) : undefined
 }
 
 type Seen = { readonly file: SessionFile; readonly size: number; readonly mtimeMs: number; readonly from: number; readonly end: number }
