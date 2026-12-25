@@ -186,6 +186,10 @@ declare module 'claude-code' {
     readonly icon?: string
   }
 
+  interface PluginState {
+    'cmod-claude-code': { AbovePrompt: number; PromptHint: number; SessionMode: number; Spinner: number; TurnDuration: number }
+  }
+
   interface CmodInterfaces {
     'anyhost/Machines': {
       methods: {

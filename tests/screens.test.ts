@@ -1,14 +1,20 @@
 import { expect, test } from 'bun:test'
-import { defineMod, Prompt, Reply, ToolCall, ToolResult, type Message, type ModAsk, type ModRow, type Pane } from '../node_modules/@cmodjs/core/mod.js'
+import { AbovePrompt, BelowPrompt, Dashboard, defineMod, Prompt, Reply, ToolCall, ToolResult, TurnEnd, Working, type Message, type ModAsk, type ModRow, type Pane, type WidgetInit } from '../node_modules/@cmodjs/core/mod.js'
 import { slashCommand } from '../node_modules/@cmodjs/core/jobs/slash-command.js'
 import { conversationMethods } from '../node_modules/@cmodjs/core/runtime/sessions.js'
-import { findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
+import { elements, findElement, rowsOf } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { Box, Button, elementData, Text } from '../node_modules/@cmodjs/core/ui/elements.js'
+import { machinesMemory } from '../src/anyhost/machines.js'
+import { follow } from '../src/follow.js'
+import { resultsMemory } from '../src/rulebook/results.js'
 import { history, historyMemory, historySession } from '../src/screens/history.js'
 import { followReloads, notices } from '../src/screens/notices.js'
+import { screens } from '../src/screens/screens.js'
 import { settings, settingsMemory, settingsSession } from '../src/screens/settings.js'
+import { sidebarSession } from '../src/screens/sidebar.js'
 import { steps, stepsMemory } from '../src/screens/steps.js'
+import { followBands, widgetsMemory, widgetsSession } from '../src/screens/widgets.js'
 
 declare const Bun: { sleep(ms: number): Promise<void> }
 
@@ -230,7 +236,7 @@ const settingsScreen = defineMod({
   state: { session: settingsSession, memory: settingsMemory },
 
   setup(mod) {
-    const view = settings(mod, () => pane.isShown)
+    const view = settings(mod, () => pane.isShown, () => Text({ children: 'No widgets' }))
     const pane: Pane = mod.panes.add({ id: 'sidebar', title: 'Sidebar', render: () => view.draw() })
     void view.start()
     mod.use(
@@ -780,4 +786,272 @@ test('a mod that stops building while Claude works is told once the turn ends', 
 
   expect(during).toEqual([])
   expect(toasts()).toEqual(['demo does not build: no JavaScript'])
+})
+
+const label = (id: string, text: string, areas: WidgetInit['areas'], place: WidgetInit['place'] = {}): WidgetInit<ScreensTest> => ({ id, title: id, areas, place, render: () => Text({ children: text }) })
+
+type ScreensTest = { readonly memory: { branch: string } }
+
+const branch: WidgetInit<ScreensTest> = { id: 'branch', title: 'Branch', areas: [BelowPrompt, AbovePrompt, Dashboard], render: (mod) => Text({ children: mod.state.memory.branch }) }
+
+const allScreens = (added: readonly WidgetInit<ScreensTest>[]) =>
+  defineMod({
+    name: 'cmod-claude-code',
+    state: {
+      session: { ...historySession, ...settingsSession, ...sidebarSession, ...widgetsSession },
+      memory: { ...historyMemory, ...machinesMemory, ...resultsMemory, ...settingsMemory, ...stepsMemory, ...widgetsMemory, branch: 'main' },
+    },
+
+    setup(mod) {
+      const shown = screens(mod)
+      for (const widget of added) shown.widgets.add(widget)
+      const roles = shown.views.add({ id: 'roles', title: 'Roles', render: (_mod, { columns }) => Text({ children: `Every role, ${columns} columns` }) })
+      const accounts = shown.views.add({ id: 'accounts', title: 'Accounts', render: () => Text({ children: 'Combined usage' }) })
+      follow(mod, 'anyhost/Machines', shown.sections.machines)
+      follow(mod, 'rulebook/Results', shown.sections.results)
+      void shown.start()
+      const command = (name: string, reply: () => unknown) => mod.use(slashCommand({ name, description: name, immediate: true, reply: () => void reply() }))
+      command('sidebar', shown.toggle)
+      command('mods', shown.toggleSettings)
+      command('history', () => shown.history.toggle({ focus: true }))
+      command('machines', () => shown.machines.toggle({ focus: true }))
+      command('rulebook', () => shown.results.toggle({ focus: true }))
+      command('roles', () => roles.toggle({ focus: true }))
+      command('accounts', () => accounts.toggle({ focus: true }))
+      command('checkout', () => (mod.state.memory.branch = 'fix-login'))
+    },
+  })
+
+const store = '/test/home/.local/share/cmod'
+
+const placesFile = `${screensFolder}/widgets.json`
+
+const placed = (areas: object, hidden: readonly string[] = []) => JSON.stringify({ areas: { abovePrompt: [], belowPrompt: [], working: [], turnEnd: [], dashboard: [], ...areas }, hidden })
+
+const left = (...ids: readonly string[]) => [{ left: ids.map((id) => `cmod-claude-code/${id}`), right: [] }]
+
+const ownWidgets = [branch, label('clock', '00:03', [BelowPrompt], { side: 'right' })]
+
+function testScreens({ files = {}, open, added = ownWidgets }: { readonly files?: Readonly<Record<string, string>>; readonly open?: unknown; readonly added?: readonly WidgetInit<ScreensTest>[] } = {}) {
+  const tested = testMod(allScreens(added), {
+    projectRoot: '/work/app',
+    files,
+    providers: [
+      { name: 'cmod/Mods', mod: 'cmod', program: 'cmod', methods: { list: () => [...rowsFor()] } },
+      { name: 'anyhost/Machines', mod: 'anyhost', program: 'anyhost', methods: { machines: () => [{ id: 'mac-id', name: 'macbook', os: 'darwin', arch: 'arm64', isReached: true, seenAt: '2026-11-06T09:00:00.000Z', isHere: true }], candidates: () => [], adding: () => [], add: () => undefined, remove: () => undefined } },
+      { name: 'rulebook/Results', mod: 'rulebook', program: 'rulebook', methods: { results: () => ({ status: 'failed', error: 'no rules' }) } },
+    ],
+  })
+  tested.fakes.process.run = async (argv) => ({ exitCode: 0, stdout: argv.includes('preferences') ? JSON.stringify(preferences) : '[]', stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+  const calls = cmodCalls(tested, { 'cmod:openSteps': () => [], 'cmod:closeStep': () => [], 'cmod:screens': () => open ?? { isDrawn: false, tabs: [], shown: 'dashboard' }, 'cmod:drawStep': () => ({ draw: 1, tree: elementData(Text({ children: 'Sign in with GitHub' }), () => 0) }) })
+  const lines = async () => {
+    await tested.settle()
+    await tested.shown.pane.lines()
+    await tested.settle()
+    return tested.shown.pane.lines()
+  }
+  const band = async (component: string, props: object, below: string, requestId = component, columns = 44) => {
+    await tested.start()
+    await tested.settle()
+    const drawn = await bandOf.draw?.(claude, { surface: 'terminal', component, requestId, props, viewport: { columns, rows: 24 } }, async () => elements.Text({ children: below }))
+    return rowsOf(drawn as never, columns).map((row) => row.trimEnd())
+  }
+  const hint = () => band('PromptHint', { isDraft: false, isWorking: false, hint: '' }, '? for shortcuts')
+  const hintWords = async () => (await hint()).map((row) => row.trim())
+  return { tested, calls, lines, band, hint, hintWords }
+}
+
+const versions: Record<string, number> = {}
+
+const claude = { state: { get: async ({ key }: { readonly key: string }) => ({ version: versions[key] ?? 0 }), set: async ({ key }: { readonly key: string }, version: number) => void (versions[key] = version) } }
+
+const bandOf: { draw?: (...args: readonly unknown[]) => Promise<unknown> } = {}
+
+followBands(((_event: string, _matcher: object, hook: never) => void (bandOf.draw = hook)) as never)
+
+test('the Sidebar shows the Dashboard first, each open tab under its number, and Settings at the right end, and a press shows a tab without moving another', async () => {
+  const { tested, lines } = testScreens()
+  await tested.type('/roles')
+  await tested.type('/machines')
+  const machinesShown = await lines()
+  await tested.shown.pane.press('tab:roles')
+  const rolesShown = await lines()
+  await tested.shown.pane.press('tab:dashboard')
+
+  expect(machinesShown[1]).toBe(` 0: Dashboard  1: Roles  ×   2: Machines  ×${' '.repeat(25)}9: Settings`)
+  expect(machinesShown.join('\n')).toContain('macbook')
+  expect(rolesShown[1]).toBe(machinesShown[1] as string)
+  expect(rolesShown.slice(4, 7)).toEqual([` ╭─ cmod-claude-code ${'─'.repeat(57)}╮`, ` │ Every role, 74 columns${' '.repeat(53)}│`, ` ╰${'─'.repeat(76)}╯`])
+  expect(rolesShown.at(-1)).toBe(' ↑↓ scroll  tab move  esc hide')
+  expect((await lines()).join('\n')).toContain('Nothing is on the Dashboard yet.')
+})
+
+test('each tab of the Sidebar draws its screen', async () => {
+  const { tested, lines } = testScreens()
+  await tested.add({ type: Prompt, text: 'fix the login bug' })
+  await tested.endTurn()
+  const drawn: Record<string, string> = {}
+  for (const name of ['history', 'accounts', 'rulebook', 'machines', 'mods']) {
+    await tested.type(`/${name}`)
+    drawn[name] = (await lines()).join('\n')
+  }
+
+  expect(drawn['history']).toContain('fix the login bug')
+  expect(drawn['accounts']).toContain('Combined usage')
+  expect(drawn['rulebook']).toContain('rulebook failed: no rules')
+  expect(drawn['machines']).toContain('[Add a machine]')
+  expect(drawn['mods']).toContain('demo')
+})
+
+test('× closes a tab and shows the one beside it, and the last one takes the Sidebar with it', async () => {
+  const { tested, lines } = testScreens()
+  await tested.type('/roles')
+  await tested.type('/accounts')
+  await tested.shown.pane.press('close:accounts')
+  const beside = (await lines()).join('\n')
+  await tested.shown.pane.press('close:roles')
+
+  expect(beside).toContain('Every role')
+  expect(beside).not.toContain('Accounts')
+  expect(tested.shown.openPanes.has('sidebar')).toBe(false)
+})
+
+test('a command shows the Sidebar on its tab and hides it again', async () => {
+  const { tested, lines } = testScreens()
+  await tested.type('/sidebar')
+  const first = (await lines()).join('\n')
+  await tested.type('/mods')
+  const second = (await lines()).join('\n')
+  await tested.type('/mods')
+
+  expect(first).toContain('Nothing is on the Dashboard yet.')
+  expect(second).toContain('demo')
+  expect(tested.shown.openPanes.has('sidebar')).toBe(false)
+})
+
+test('a session keeps the tabs cmod had open and the one it showed, without the tabs of other mods', async () => {
+  const { tested, lines } = testScreens({ open: { isDrawn: false, tabs: [{ mod: 'git', id: 'log', params: null }, { mod: 'cmod-claude-code', id: 'roles', params: null }, { mod: 'cmod', id: 'history', params: null }], shown: 'cmod-claude-code/roles' } })
+  await tested.start()
+  await tested.settle()
+  await tested.type('/sidebar')
+  const drawn = await lines()
+
+  expect(drawn[1]).toBe(` 0: Dashboard  1: Roles  ×   2: History  ×${' '.repeat(26)}9: Settings`)
+  expect(drawn.join('\n')).toContain('Every role')
+})
+
+test('the setup of a mod opens as a tab named for it, and × closes the step in that mod', async () => {
+  const { tested, calls, lines } = testScreens()
+  await tested.start()
+  await tellAsk(tested, { mod: 'demo', asks: 'step', is: 'opened' })
+  const drawn = await lines()
+  await tested.shown.pane.press('close:setup:demo')
+
+  expect(drawn[1]).toContain('1: Install demo  ×')
+  expect(drawn.join('\n')).toContain('Sign in with GitHub')
+  expect(calls).toContain('cmod:closeStep')
+})
+
+test('each widget stands where the person put it in cmod', async () => {
+  const { tested, hintWords, lines } = testScreens({ files: { [`${store}/widgets.json`]: placed({ dashboard: left('branch') }) } })
+  await tested.type('/sidebar')
+  const drawn = await lines()
+
+  expect(drawn.slice(4, 7)).toEqual([` ╭─ Widgets ${'─'.repeat(66)}╮`, ` │ main${' '.repeat(71)}│`, ` ╰${'─'.repeat(76)}╯`])
+  expect(await hintWords()).toEqual(['? for shortcuts', '00:03'])
+})
+
+test('a widget nobody placed stands in the first row of its first place, and nothing is written', async () => {
+  const { tested, hint } = testScreens()
+
+  expect(await hint()).toEqual(['? for shortcuts', `main${' '.repeat(31)}00:03`])
+  await expect(tested.fakes.fs.read!(placesFile)).rejects.toThrow('ENOENT')
+})
+
+test('a widget draws above the prompt, while Claude works, and under the turn that ended', async () => {
+  const { tested, band } = testScreens({
+    added: [
+      label('above', 'ahead by 2', [AbovePrompt]),
+      label('working', 'tests run', [Working]),
+      { id: 'ended', title: 'Ended', areas: [TurnEnd], render: (_mod, context) => Text({ children: context.area === TurnEnd ? `answered: ${context.turn.prompt.text}` : '' }) },
+    ],
+  })
+  await tested.add({ type: Prompt, text: 'fix the build' })
+  await tested.endTurn()
+
+  expect(await band('AbovePrompt', { hasSurvey: false, bodyColumns: 44 }, '')).toContain('ahead by 2')
+  expect(await band('Spinner', {}, 'Thinking…')).toEqual(['Thinking…', 'tests run'])
+  expect(await band('TurnDuration', {}, 'Worked for 3s', 'row-1')).toEqual(['Worked for 3s', 'answered: fix the build'])
+  expect(await band('TurnDuration', {}, 'Worked for 9s', 'row-0')).toEqual(['Worked for 9s'])
+})
+
+test('Arrange widgets opens the Widgets of Settings, where a press moves a widget to the Dashboard', async () => {
+  const { tested, lines, hintWords } = testScreens()
+  await tested.type('/sidebar')
+  await lines()
+  await tested.shown.pane.press('arrange-widgets')
+  const listed = (await lines()).join('\n')
+  await tested.shown.pane.press('widget:cmod-claude-code/branch')
+  await tested.shown.pane.press('move:down')
+  await tested.shown.pane.press('move:down')
+  await tested.shown.pane.press('tab:dashboard')
+
+  expect(listed).toContain('Below the prompt')
+  expect(listed).toContain("Claude Code's mode labels")
+  expect((await lines()).join('\n')).toContain('│ main')
+  expect(await hintWords()).toEqual(['? for shortcuts', '00:03'])
+  expect(JSON.parse(await tested.fakes.fs.read!(placesFile) as string).areas.dashboard).toEqual(left('branch'))
+})
+
+test('a press in Widgets hides a widget and shows it again, and moves it along its row and to the row above the prompt', async () => {
+  const { tested, lines, hintWords, band } = testScreens()
+  await tested.type('/mods')
+  await lines()
+  await tested.shown.pane.press('mod:cmod')
+  await tested.shown.pane.press('widget:cmod-claude-code/branch')
+  const press = async (key: string) => {
+    await tested.shown.pane.press(key)
+    return hintWords()
+  }
+
+  expect(await press('hide')).toEqual(['? for shortcuts', '00:03'])
+  expect(await press('hide')).toEqual(['? for shortcuts', `main${' '.repeat(31)}00:03`])
+  expect(await press('move:right')).toEqual(['? for shortcuts', 'main  00:03'])
+  expect(await press('move:up')).toEqual(['? for shortcuts', '00:03'])
+  expect((await band('AbovePrompt', { hasSurvey: false, bodyColumns: 44 }, '')).at(-1)?.trim()).toBe('main')
+})
+
+test("hiding Claude Code's hint puts the widgets beside its permission mode, and hiding its mode labels draws none", async () => {
+  const { hint, band } = testScreens({ files: { [placesFile]: placed({ belowPrompt: left('branch') }, ['claude/hint', 'claude/modes']) } })
+
+  expect(await hint()).toEqual(['main  00:03'])
+  expect(await band('SessionMode', { modes: ['auto mode on'] }, 'auto mode on')).toEqual([])
+})
+
+test('a widget moved in another session moves here', async () => {
+  const { tested, hint } = testScreens()
+  const ticks: (() => void)[] = []
+  tested.fakes.clock.every = (_ms, run) => (ticks.push(run), { cancel: () => undefined })
+  await hint()
+  await tested.fakes.fs.write!(placesFile, placed({ belowPrompt: left('clock', 'branch') }))
+  for (const tick of ticks) tick()
+  await tested.settle()
+
+  expect(await hint()).toEqual(['? for shortcuts', '00:03  main'])
+})
+
+test('a widget that changes draws only its own row again, and a change it does not show draws none', async () => {
+  const { tested, hint } = testScreens()
+  await hint()
+  for (const component of ['PromptHint', 'AbovePrompt']) await bandOf.draw?.(claude, { surface: 'terminal', component, requestId: component, props: { hasSurvey: false, bodyColumns: 44 }, viewport: { columns: 44, rows: 24 } }, async () => elements.Text({ children: '' }))
+  await tested.settle()
+  const before = { ...versions }
+  await tested.type('/roles')
+  await tested.settle()
+  const unchanged = { ...versions }
+  await tested.type('/checkout')
+  await tested.settle()
+
+  expect(unchanged).toEqual(before)
+  expect(versions).toEqual({ ...before, PromptHint: (before['PromptHint'] ?? 0) + 1 })
 })

@@ -72,7 +72,7 @@ async function hashOf(text: string): Promise<string> {
 
 export type SettingsView = { readonly title: string; draw(): JSX.Element; start(): Promise<void>; open(name?: string): Promise<void> }
 
-export function settings<State extends SettingsState>(mod: Mod<State>, isShown: () => boolean): SettingsView {
+export function settings<State extends SettingsState>(mod: Mod<State>, isShown: () => boolean, drawPlaces: () => JSX.Element): SettingsView {
   const { claude } = engineOf(mod)
   const { memory, session } = mod.state
 
@@ -235,7 +235,7 @@ export function settings<State extends SettingsState>(mod: Mod<State>, isShown: 
       ...notice(),
       ...(options.length === 0 ? [] : [section('options', 'Options', Box({ flexDirection: 'column', gap: 1, children: options.map((option) => optionRow(row.name, option)) }))]),
       ...(row.hotkeys.length === 0 ? [] : [section('hotkeys', 'Hotkeys', Box({ flexDirection: 'column', gap: 1, children: row.hotkeys.map((hotkey) => hotkeyRow(row.name, hotkey)) }))]),
-      ...(isCmod ? [section('log', 'Log', failures.draw()), section('preferences', 'Preferences', Box({ flexDirection: 'column', gap: 1, children: memory.preferences.map(preferenceRow) }))] : []),
+      ...(isCmod ? [section('widgets', 'Widgets', drawPlaces()), section('log', 'Log', failures.draw()), section('preferences', 'Preferences', Box({ flexDirection: 'column', gap: 1, children: memory.preferences.map(preferenceRow) }))] : []),
       ...(sections.length === 0 ? [] : [section('changelog', 'Changelog', Box({ flexDirection: 'column', gap: 1, children: versions(row, sections) }))]),
     ]
     return Box({
