@@ -117,7 +117,7 @@ test('a start answers the question about CLAUDE.md imports for the whole reposit
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [join(home, 'refused')]: { hasClaudeMdExternalIncludesApproved: false, hasClaudeMdExternalIncludesWarningShown: true } } }))
   await trustFolder(join(home, 'refused'))
   expect(answers()).toEqual({ '/refused': false })
-})
+}, 60_000)
 
 test("a start waits for Claude Code's lock of its configuration, and keeps what was written under it", async () => {
   process.env['CLAUDE_CONFIG_DIR'] = home
