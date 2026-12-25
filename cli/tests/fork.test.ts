@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NativeId } from '@cmodjs/core/ids.js'
@@ -73,4 +74,27 @@ test('other sessions are answered while a session with a long history forks', as
 
   expect(said.length).toBe(3)
   expect(answered).toBeGreaterThan(3)
+})
+
+test('a fork reads a conversation at most twice, however its messages are ordered', async () => {
+  const count = 40
+  const earlier = Array.from({ length: count }, (_, index) => row(1000 + index, null, 'x'.repeat(100_000)))
+  // Each answer stands in the file before the message it answers.
+  const rows = Array.from({ length: count }, (_, index) => row(count - index, index === count - 1 ? null : count - index - 1, `Message ${count - index}. ${'x'.repeat(100_000)}`))
+  const folder = sessionOf([...earlier, ...rows])
+  const transcript = join(folder, `${session}.jsonl`)
+  const handle = await open(transcript)
+  const files = Object.getPrototypeOf(handle) as { read(...asked: unknown[]): Promise<{ bytesRead: number }> }
+  await handle.close()
+  const { read } = files
+  let bytes = 0
+  files.read = async function (...asked) {
+    const answer = await read.apply(this, asked)
+    bytes += answer.bytesRead
+    return answer
+  }
+  const { said } = await forked(folder, uuid(count)).finally(() => void (files.read = read))
+
+  expect(said.map((each: string) => each.split('.')[0])).toEqual(Array.from({ length: count }, (_, index) => `Message ${index + 1}`))
+  expect(bytes).toBeLessThanOrEqual(2 * statSync(transcript).size)
 })

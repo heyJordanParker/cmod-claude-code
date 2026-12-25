@@ -8,6 +8,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
 - A session that Claude Code asks for permission no longer shows as waiting for you when your settings turn permissions off, because that question is answered without you.
+- A session forked from a long conversation starts in about a second. The fork read the whole conversation again for every message it could not find at once, 41 times over for one of 230 MB.
 
 ## [0.7.3]
 

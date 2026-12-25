@@ -5,7 +5,12 @@ export type TranscriptRow = Readonly<Record<string, unknown>>
 
 export type FoundRow = { readonly row: TranscriptRow; readonly at: number }
 
+// A line stands in a transcript from one byte to another, without its newline.
+export type Line = { readonly from: number; readonly to: number }
+
 const windowBytes = 1024 * 1024
+
+const blockBytes = 4 * windowBytes
 
 const newline = 10
 
@@ -40,72 +45,76 @@ export class TranscriptRows {
     return last === undefined ? 0 : last.at + last.length
   }
 
-  // lastBefore is the newest row before the offset that matches and, when a
-  // text is given, holds it.
-  async lastBefore(before: number, matches: (row: TranscriptRow) => boolean, text?: string): Promise<FoundRow | undefined> {
-    const mark = Buffer.from(text ?? '\n')
+  // lastBefore is the newest row before the offset that matches.
+  async lastBefore(before: number, matches: (row: TranscriptRow) => boolean): Promise<FoundRow | undefined> {
     for (let end = before; end > 0; ) {
-      const hit = await this.lastIndexOf(mark, end)
-      if (hit === undefined && text !== undefined) return undefined
-      const [from, to] = text === undefined ? [hit === undefined ? 0 : hit + 1, end] : await this.lineAt(hit!)
-      const row = rowOf(await this.read(from, to))
+      const from = (await this.newlineBefore(end)) + 1
+      const row = await this.rowAt({ from, to: end })
       if (row !== undefined && matches(row)) return { row, at: from }
-      end = text === undefined ? (hit ?? 0) : from
+      end = from - 1
     }
     return undefined
+  }
+
+  async rowAt({ from, to }: Line): Promise<TranscriptRow | undefined> {
+    return rowOf(await this.read(from, to))
+  }
+
+  // blocks is one pass over the transcript, as pieces that end at a line's end.
+  // Each piece is overwritten by the next one.
+  async *blocks(): AsyncGenerator<{ readonly bytes: Buffer; readonly at: number }> {
+    const size = this.size
+    let block = Buffer.allocUnsafe(Math.min(blockBytes, size))
+    let held = 0
+    for (let at = 0; at + held < size; ) {
+      const to = Math.min(size, at + block.length)
+      await this.fill(block.subarray(held), at + held, to)
+      const length = to - at
+      const end = to === size ? length : block.subarray(0, length).lastIndexOf(newline) + 1
+      if (end === 0) {
+        const longer = Buffer.allocUnsafe(block.length * 2)
+        block.copy(longer, 0, 0, length)
+        block = longer
+        held = length
+        continue
+      }
+      yield { bytes: block.subarray(0, end), at }
+      block.copy(block, 0, end, length)
+      held = length - end
+      at += end
+    }
   }
 
   // holding is every line that holds one of the texts, oldest first.
   async holding(texts: readonly string[]): Promise<Buffer[]> {
-    const marks = texts.map((text) => Buffer.from(text))
-    const overlap = Math.max(...marks.map((mark) => mark.length)) - 1
-    const hits = new Set<number>()
-    const size = this.size
-    const chunk = Buffer.allocUnsafe(windowBytes)
-    for (let at = 0; at < size; at += chunk.length - overlap) {
-      const read = await this.fill(chunk, at, Math.min(size, at + chunk.length))
-      for (const mark of marks) for (let found = read.indexOf(mark); found >= 0; found = read.indexOf(mark, found + 1)) hits.add(at + found)
-    }
-    const starts = new Set<number>()
     const lines: Buffer[] = []
-    for (const hit of [...hits].sort((one, other) => one - other)) {
-      const [from, to] = await this.lineAt(hit)
-      if (starts.has(from)) continue
-      starts.add(from)
-      lines.push(Buffer.from(await this.read(from, to)))
+    for await (const { bytes } of this.blocks()) {
+      const held = new Map(texts.flatMap((text) => linesHolding(bytes, text).map(({ from, to }) => [from, to] as const)))
+      for (const [from, to] of [...held].sort(([one], [other]) => one - other)) lines.push(Buffer.from(bytes.subarray(from, to)))
     }
     return lines
   }
 
-  private async lineAt(offset: number): Promise<readonly [number, number]> {
-    const before = await this.lastIndexOf(Buffer.from('\n'), offset)
-    const size = this.size
-    for (let at = offset; at < size; at += windowBytes) {
-      const found = (await this.read(at, Math.min(size, at + windowBytes))).indexOf(newline)
-      if (found >= 0) return [before === undefined ? 0 : before + 1, at + found]
-    }
-    return [before === undefined ? 0 : before + 1, size]
-  }
-
-  private async lastIndexOf(mark: Buffer, before: number): Promise<number | undefined> {
-    for (let end = before; end >= mark.length; ) {
-      const isHeld = this.windowAt <= end - mark.length && end <= this.windowAt + this.window.length
-      if (!isHeld) {
-        const from = Math.max(0, end - windowBytes)
-        this.window = await this.fill(Buffer.allocUnsafe(end - from), from, end)
-        this.windowAt = from
-      }
-      const found = this.window.subarray(0, end - this.windowAt).lastIndexOf(mark)
+  private async newlineBefore(before: number): Promise<number> {
+    for (let end = before; end > 0; end = this.windowAt) {
+      if (this.windowAt >= end || end > this.windowAt + this.window.length) await this.hold(Math.max(0, end - windowBytes), end)
+      const found = this.window.subarray(0, end - this.windowAt).lastIndexOf(newline)
       if (found >= 0) return this.windowAt + found
-      if (this.windowAt === 0) return undefined
-      end = this.windowAt + mark.length - 1
     }
-    return undefined
+    return -1
   }
 
+  // The next row read is mostly near this one on the same side, so the window
+  // goes on from the last one in its direction.
   private async read(from: number, to: number): Promise<Buffer> {
-    if (this.windowAt <= from && to <= this.windowAt + this.window.length) return this.window.subarray(from - this.windowAt, to - this.windowAt)
-    return this.fill(Buffer.allocUnsafe(to - from), from, to)
+    if (from < this.windowAt) await this.hold(Math.min(from, Math.max(0, to - windowBytes)), to)
+    else if (to > this.windowAt + this.window.length) await this.hold(from, Math.max(to, Math.min(this.size, from + windowBytes)))
+    return this.window.subarray(from - this.windowAt, to - this.windowAt)
+  }
+
+  private async hold(from: number, to: number): Promise<void> {
+    this.window = await this.fill(Buffer.allocUnsafe(to - from), from, to)
+    this.windowAt = from
   }
 
   private async fill(into: Buffer, from: number, to: number): Promise<Buffer> {
@@ -120,6 +129,26 @@ export class TranscriptRows {
     }
     return into.subarray(0, done)
   }
+}
+
+export function linesHolding(bytes: Buffer, text: string): (Line & { readonly found: number })[] {
+  const lines = []
+  for (let found = bytes.indexOf(text); found >= 0; found = bytes.indexOf(text, found + text.length)) {
+    const to = bytes.indexOf(newline, found)
+    lines.push({ from: bytes.lastIndexOf(newline, found) + 1, to: to < 0 ? bytes.length : to, found })
+  }
+  return lines
+}
+
+export function linesStarting(bytes: Buffer, starts: readonly Buffer[]): Line[] {
+  const lines = []
+  for (let from = 0; from < bytes.length; ) {
+    const found = bytes.indexOf(newline, from)
+    const to = found < 0 ? bytes.length : found
+    if (starts.some((start) => bytes[from + start.length - 1] === start[start.length - 1] && start.equals(bytes.subarray(from, from + start.length)))) lines.push({ from, to })
+    from = to + 1
+  }
+  return lines
 }
 
 export function rowOf(bytes: Buffer): TranscriptRow | undefined {
