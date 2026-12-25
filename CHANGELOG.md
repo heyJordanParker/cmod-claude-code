@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.1]
+
 ### Fixed
 
 - What a mod asks a model, such as a summary, is told apart from the work of your task, so cmod counts it in no cost. This version needs cmod 36.3.0.
