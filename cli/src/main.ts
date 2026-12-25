@@ -125,7 +125,7 @@ async function serve(): Promise<void> {
   provide('cmod-claude-code/Pictures', { png: timed('picture', pngOf) })
   const pages = await servePages({
     browserSession: `cmod-claude-code-${Bun.hash(process.env['CMOD_CACHE'] ?? '').toString(36)}`,
-    read: async (artifact) => (await theBoard()).artifactRead(null, artifact).then(({ text }) => text),
+    read: async (artifact) => (await theBoard()).artifactRead({ account: 'app+claude-code' }, artifact).then(({ text }) => text),
     running: async () => new Set(list().map(({ native }) => native.id)),
     report,
   })
