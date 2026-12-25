@@ -174,17 +174,27 @@ function starterOf(entry: RunningEntry, entries: readonly RunningEntry[], carrie
   return found === entry.session ? undefined : found
 }
 
+const permissionPrompt = 'permission prompt'
+
+// Where permissions are off, no person answers what Claude Code still asks: a hook does within a moment, or Claude Code blocks the call itself.
+function arePermissionsOff(root: string): boolean {
+  const settings = leadingJson(readIfPresent(join(root, 'settings.json')) ?? '')
+  return isObject(settings) && isObject(settings['permissions']) && settings['permissions']['defaultMode'] === 'bypassPermissions'
+}
+
 export function list(profile?: string): Running[] {
   const root = profileRoot(profile)
   const entries = runningEntries(root)
   const { carriedBy } = registryOf(root)
   const running = new Set(entries.map((entry) => `${entry.pid} ${entry.startedAt}`))
   for (const key of carriedBy.keys()) if (!running.has(key)) carriedBy.delete(key)
+  const isPermission = (entry: RunningEntry) => entry.status === 'waiting' && entry.waitingFor === permissionPrompt
+  const isSettled = entries.some(isPermission) && arePermissionsOff(root)
   return entries
     .filter((entry) => entry.entrypoint !== sdkEntrypoint)
     .map((entry): Running => {
       const starter = starterOf(entry, entries, carriedBy)
-      const { status, hasBackgroundWork } = claudeCodeProcess(entry.status)
+      const { status, hasBackgroundWork } = claudeCodeProcess(isSettled && isPermission(entry) ? 'busy' : entry.status)
       return {
         native: { harness: claudeCodeHarness, id: NativeId.parse(entry.session) },
         pid: entry.pid,

@@ -1,30 +1,109 @@
 # Capabilities
 
-- A person sees `<mark>`, `<kbd>`, `<ins>`, `<del>`, `<small>`, `<progress>`, and `<icon>` in a reply drawn as pills, keys, text, bars, and glyphs, and presses a `<button>` to send its label as the next prompt (`src/replies/emphasis.ts`).
-- A person sees headings, banners, rules, quotes with their source, callouts, nested and task lists, and tables drawn in their style, and opens and closes a `<details>` block (`src/replies/blocks.ts`).
-- A person sees a code block with its title, language, and diff marks, and opens its file or copies it (`src/replies/code.ts`).
-- A person sees a Board file a reply or a prompt names drawn in place (`src/replies/attachments.ts`).
+In a reply:
+
+- A person can spot a status, a key, or a change in a reply at a glance.
+- A person can answer a reply by pressing a button in it.
+- A person can scan a long reply by its headings, callouts, lists, and tables.
+- A person can see which part of a list belongs to which.
+- A person can see which items of a checklist are done.
+- A person can tell a quote and its source from the rest of a reply.
+- A person can spot a release or a milestone in a reply.
+- A person can spot the name of a Skill in a reply.
+- A person can open the details of a reply only when they want them.
+- A person can see what a code change adds and removes.
+- A person can read a note beside a line of code.
+- A person can see which files of a folder a change touches.
+- A person can open the file a code block shows.
+- A person can open a file from a file tree in a reply.
+- A person can copy a code block.
+- A person can see a Board file in the reply or the prompt that names it.
 - A person can see an artifact where a reply or a Board post places it.
 - A person can use a page an artifact holds, and answer Claude from it.
 - A person can open an artifact full screen in the web app.
-- A person sees a thread, an agent, a channel, or a project a reply, a Board post, or the person's own prompt names in the Board's form drawn as a chip with its title, and opens a thread, channel, or project in the browser app by pressing it (`src/replies/references.ts`).
-- A person reads one time the same way in every app, and opens its date and clock time from the label (`src/replies/references.ts`).
-- A person sees another session's message, cmod mail, a Board post, and another mod's prompt as one line with the sender's badge (`src/replies/messages.ts`).
-- A person sees how full the session's context is, toward its next compaction, as a bar below the prompt (`src/widgets/context.tsx`).
-- A person sees the agent the session runs as below the prompt (`src/replies/agents.ts`).
-- A person sees the session's roles below the prompt (`src/roles/roles.tsx`).
-- A person opens Roles with /roles, and sees every role with its rules, each problem with a role or agent file, and the folders roles live in (`src/roles/roles.tsx`).
-- A person sees the session's recall below the prompt (`src/totalrecall/recall.tsx`).
-- A person sees the pool's usage below the prompt, at most 30 seconds old, and opens Accounts, which is live, with + or /accounts (`src/oneclaude/pool.tsx`).
-- A person sees every account's usage, trouble, weekly resets, the Usage table and chart, and the log in Accounts, and retries, resets, signs in, opens the dashboard, and asks Claude to optimize usage there (`src/oneclaude/accounts.tsx`).
-- An agent's Agent call starts a cmod subagent of its session, which a person reads, messages, stops, and converts like any session (`src/subagents.ts`).
-- cmod starts, lists, ends, forks, exports, and imports Claude Code sessions through this mod's program, and a resumed session works from its agent's current file and roles (`cli/src/main.ts`).
-- cmod aborts, compacts, reloads, and calls a tool in a Claude Code session through this mod in that session (`src/harness.ts`).
-- A person reads what each session cmod starts or resumes did and cost with cmod telemetry query, because the session exports its OpenTelemetry events to cmod serve (`cli/src/cmod/harness/claude-code.ts`).
-- cmod lists the agents, Skills, hooks, and instruction files Claude Code reads, its bundled Skills and the account's among them, says which Skills a person and an agent may call and which agent runs when a start names none, and starts a session as any of its agents (`cli/src/catalog.ts`).
+- A person can read the title of any thread, agent, channel, or project a message names.
+- A person can open a thread, a channel, or a project from the message that names it.
+- A person can read a time in their own time zone.
+- A person can tell who sent each message a session gets.
+- A person can see the pictures and artifacts of a Board post a session gets.
+
+Below the prompt:
+
+- A person can see how full a session's context is.
+- A person can see which agent a session runs as.
+- A person can see which roles a session holds.
+- A person can see what a session recalls.
+- A person can see how much of their Claude usage is left.
+- A person can see whether they spend their usage too fast.
+- A person can see when their next usage refills.
+- A person can see how many agents run on their accounts.
+- A person can find the account that needs them.
+
+Roles:
+
+- A person can read every role and its rules.
+- A person can find what is wrong with a role or an agent.
+- A person can find the folder a role lives in.
+
+Accounts:
+
+- A person can see the usage of each Claude account.
+- A person can see when each Claude account resets.
+- A person can see the usage of each Codex account.
+- A person can see which agents run on each account.
+- A person can see what their usage cost.
+- A person can see what each model, agent type, and project used.
+- A person can see their usage of each day.
+- A person can read the log of what happened to their accounts.
+- A person can open their usage dashboard.
+- A person can sign in to a Claude account.
+- A person can add a Claude account.
+- A person can use a reset on a Claude account.
+- A person can retry a Claude account that failed.
+- A person can ask Claude to optimize their usage.
+
+Sessions:
+
+- An agent can hand work to a subagent.
+- An agent can hand work to a copy of itself.
+- An agent can give a subagent its own worktree.
+- A person can drive a subagent like any other session.
+- A person can restart a session while its agents work on.
+- A person can start a Claude Code session as any of their agents.
+- A person can start a session that goes straight to work.
+- A person can run a session on any of their Claude Code profiles.
+- A person can open a finished session again.
+- A person can find any of their Claude Code sessions.
+- A person can end a Claude Code session.
 - A person can change the title, model, effort, and agent of a Claude Code session.
 - A person can delete a Claude Code session.
 - A person can leave a session that a safety flag moved to another model, and it returns to the model they gave it.
+- A person can fork a Claude Code session.
+- A person can move a Claude Code session to another computer.
+- A person can keep a copy of a Claude Code session.
+- A person can read a Claude Code session whole, however long it is.
+- A person can go on with an old session under its agent's newest instructions.
+- A person can stop what a Claude Code session is doing.
+- A person can compact a Claude Code session.
+- A person can reload a Claude Code session.
+- An agent can call a tool in another Claude Code session.
+- A person can see what each session did and cost.
+- A person can see every agent, Skill, hook, and instruction file Claude Code uses.
+- A person can see which Skills only they can run.
+- An app can read the question a session waits at.
+- An agent can run without a permission question of Claude Code.
+
+Plugins:
+
+- A person can install, update, and remove a Claude Code plugin.
+- A person can turn a Claude Code plugin off and on.
+- A person can change the options and hotkeys of a Claude Code plugin.
+- A person can keep a Claude Code plugin at one version.
+- A person can get the rules a mod brings.
+- A mod's author can work on a mod in the sessions of its folder.
+- A mod's author can check that Claude Code loads a mod.
+- A mod's author can try a mod in a throwaway session.
+- A mod's author can write a mod for Claude Code.
 
 Releases:
 
