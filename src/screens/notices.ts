@@ -28,15 +28,21 @@ export function followReloads(addHook: AddHook): void {
 
 type Versions = ReadonlyMap<string, string>
 
+// Claude Code loads the next build of a linked mod by itself most of the time,
+// so its version says nothing, and mods.needsReload names one it did not load.
+const linked = 'linked'
+
 function versionsOf(rows: readonly ModRow[], folder: string): Versions {
   const loads = rows.filter(({ isEnabled, version, projectPath }) => isEnabled && version !== '' && (projectPath === undefined || projectPath === folder))
   const projectLast = loads.toSorted((left, right) => Number(left.projectPath !== undefined) - Number(right.projectPath !== undefined))
-  return new Map(projectLast.map(({ name, version }) => [baseName(name), version]))
+  return new Map(projectLast.map(({ name, version, isLinked }) => [baseName(name), isLinked ? linked : version]))
 }
 
-function changesOf(loaded: Versions, now: Versions): readonly string[] {
+function changesOf(loaded: Versions, now: Versions, stale: readonly string[]): readonly string[] {
+  const updated = [...now].filter(([name, version]) => loaded.has(name) && loaded.get(name) !== version)
   return [
-    ...[...now].filter(([name, version]) => loaded.has(name) && loaded.get(name) !== version).map(([name, version]) => `${name} updated to ${version}`),
+    ...updated.map(([name, version]) => (version === linked ? `${name} changed` : `${name} updated to ${version}`)),
+    ...stale.filter((name) => !updated.some(([each]) => each === name)).map((name) => `${name} changed`),
     ...[...now.keys()].filter((name) => !loaded.has(name)).map((name) => `${name} turned on`),
     ...[...loaded.keys()].filter((name) => !now.has(name)).map((name) => `${name} turned off`),
   ]
@@ -79,8 +85,8 @@ export function notices(mod: Mod<object>): void {
     offer('Reloads when this turn ends.')
   }
 
-  const showChanges = (now: Versions) => {
-    const changes = changesOf(loaded ?? now, now)
+  const showChanges = (now: Versions, stale: readonly string[]) => {
+    const changes = changesOf(loaded ?? now, now, stale)
     loaded ??= now
     if (isReloadDue) return
     if (changes.length > 0) return offer(`${changes.length > shownChanges ? `${changes.length} plugins changed` : changes.join(', ')}. Reload to use them in this session.`, { label: 'Reload', onClick: reload })
@@ -112,8 +118,8 @@ export function notices(mod: Mod<object>): void {
   let checking = Promise.resolve()
   const read = async () => {
     const folder = await claude.session.root()
-    const rows = await mods.list({ folder })
-    showChanges(versionsOf(rows, folder))
+    const [rows, stale] = await Promise.all([mods.list({ folder }), mods.needsReload()])
+    showChanges(versionsOf(rows, folder), stale)
     showFailures(failuresOf(rows, updateCmod))
     showRemoved(rows)
   }
@@ -121,6 +127,7 @@ export function notices(mod: Mod<object>): void {
   const check = () => list.refresh()
 
   mods.onChange(check)
+  mods.onAsk((asked) => (asked.asks === 'reload' ? check() : undefined))
   reloadListeners.add(() => {
     loaded = undefined
     isReloadDue = false
