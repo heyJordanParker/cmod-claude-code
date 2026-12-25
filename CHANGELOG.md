@@ -7,6 +7,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+- A shell command that doesn't hold the word `claude` no longer needs an answer from this mod before it runs. It takes effect with the cmod version that asks a mod only about the calls it listens for.
 
 ## [0.7.2]
 
