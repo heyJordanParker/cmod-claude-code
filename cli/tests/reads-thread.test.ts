@@ -1,0 +1,79 @@
+import { afterAll, expect, test } from 'bun:test'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startReads } from '../src/reads-thread.ts'
+
+const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-reads-thread-'))
+process.env['CLAUDE_CONFIG_DIR'] = join(home, 'claude')
+const folders = 300
+const sessionsInFolder = 20
+const nativeOf = (index: number) => `e0000000-0000-4000-8000-${String(index).padStart(12, '0')}`
+const projectOf = (folder: number) => join(home, 'claude', 'projects', `-work-app-${folder}`)
+const rowOf = (native: string, index: number, text: string) => `${JSON.stringify({ type: 'user', uuid: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, sessionId: native, cwd: '/work/app', timestamp: '2026-12-22T02:00:01.000Z', message: { role: 'user', content: text } })}\n`
+for (let folder = 0; folder < folders; folder += 1) {
+  mkdirSync(projectOf(folder), { recursive: true })
+  for (let index = 0; index < sessionsInFolder; index += 1) {
+    const native = nativeOf(folder * sessionsInFolder + index)
+    writeFileSync(join(projectOf(folder), `${native}.jsonl`), rowOf(native, 1, 'Find the slow query.'))
+  }
+  utimesSync(projectOf(folder), 1000, 1000)
+}
+const read = nativeOf(folders * sessionsInFolder - 1)
+
+const reads = startReads(join(home, 'reads'))
+afterAll(() => {
+  reads.close()
+  rmSync(home, { recursive: true, force: true })
+})
+
+test('a page of a session answers while a list of 6,000 sessions runs', async () => {
+  await reads.state(read)
+  const answered: string[] = []
+  const list = reads.sessions().then((held) => {
+    answered.push('list')
+    return held
+  })
+  const page = await reads.changes(read, { after: null })
+  answered.push('page')
+
+  expect(page.changes.length).toBeGreaterThan(0)
+  expect(await list).toHaveLength(folders * sessionsInFolder)
+  expect(answered).toEqual(['page', 'list'])
+}, 60_000)
+
+test('a second list with nothing changed takes under 0.1 s of work, and one names what changed since', async () => {
+  const first = await reads.sessions()
+  // Processor time, as in speed.test.ts, because other work on the computer
+  // only adds to the time on the clock.
+  const took: number[] = []
+  for (let turn = 0; turn < 3; turn += 1) {
+    const before = process.cpuUsage()
+    const again = await reads.sessions()
+    const { user, system } = process.cpuUsage(before)
+    took.push((user + system) / 1000)
+    console.log(`a second list: ${took.at(-1)?.toFixed(1)} ms`)
+    expect(again).toEqual(first)
+  }
+  expect(Math.min(...took)).toBeLessThan(100)
+
+  const added = nativeOf(folders * sessionsInFolder)
+  appendFileSync(join(projectOf(7), `${nativeOf(140)}.jsonl`), rowOf(nativeOf(140), 2, 'Add the index.'))
+  writeFileSync(join(projectOf(9), `${added}.jsonl`), rowOf(added, 1, 'A new one.'))
+  const next = await reads.sessions()
+
+  expect(next.slice(0, 2).map(({ native }) => native as string)).toEqual(expect.arrayContaining([nativeOf(140), added]))
+  expect(next).toHaveLength(first.length + 1)
+}, 60_000)
+
+test('a read its caller cancelled before it started never runs', async () => {
+  const started = reads.state(read)
+  const cancelled = new AbortController()
+  const waiting = reads.delete(nativeOf(0)).then(() => 'deleted')
+  const dropped = reads.changes(nativeOf(0), { after: null }, cancelled.signal).then(() => 'read', (error: unknown) => error)
+  cancelled.abort(new Error('The caller gave up.'))
+
+  expect(await dropped).toEqual(new Error('The caller gave up.'))
+  expect(await started).not.toBeNull()
+  expect(await waiting).toBe('deleted')
+})

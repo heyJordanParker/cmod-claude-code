@@ -8,7 +8,7 @@ import { ToolResult } from '@cmodjs/core/session/context/turn/message/tool-resul
 import { createConversation, emptyConversation, metadataOf, type ConversationState, type SessionChange } from '@cmodjs/core/session/conversation.js'
 import { UsageChange } from '@cmodjs/core/session/session.js'
 import type { Request } from '@cmodjs/core/telemetry.js'
-import { factsAfter, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
+import { factsAfter, hasTranscript, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
 
 export type HeldSession = { readonly native: NativeId; readonly revision: string }
 
@@ -41,19 +41,44 @@ const transcriptName = /^(.+)\.jsonl$/
 
 const subagentName = /^agent-(.+)\.jsonl$/
 
+type Listing = { readonly changedAt: number; readonly names: ReadonlySet<string> }
+
+// A folder's own time changes with each file added to it or removed from it, so
+// a folder is listed again only then, as git's untracked cache does. One changed
+// within the last second is listed each time, because a file system's clock can
+// give two changes one time.
+const settledMs = 1000
+
+let listings: ReadonlyMap<string, Listing> = new Map()
+
+const noNames: ReadonlySet<string> = new Set()
+
+function namesIn(folder: string, listed: Map<string, Listing>): ReadonlySet<string> {
+  const changedAt = statSync(folder, { throwIfNoEntry: false })?.mtimeMs
+  if (changedAt === undefined) return noNames
+  const known = listings.get(folder)
+  const listing = known?.changedAt === changedAt ? known : { changedAt, names: new Set(readdirSync(folder)) }
+  if (Date.now() - changedAt > settledMs) listed.set(folder, listing)
+  return listing.names
+}
+
 export function sessions(): HeldSession[] {
+  const listed = new Map<string, Listing>()
   const found = new Map<NativeId, { readonly revision: string; readonly changedAt: number }>()
   for (const folder of projectFolders()) {
-    for (const name of readdirSync(folder)) {
+    const names = namesIn(folder, listed)
+    for (const name of names) {
       const native = transcriptName.exec(name)?.[1]
       if (!NativeId.is(native) || found.has(native)) continue
       const subagents = join(folder, native, 'subagents')
-      const files = [join(folder, name), ...(existsSync(subagents) ? readdirSync(subagents).filter((each) => subagentName.test(each)).map((each) => join(subagents, each)) : [])]
+      const tasks = names.has(native) ? [...namesIn(subagents, listed)].filter((each) => subagentName.test(each)) : []
+      const files = [join(folder, name), ...tasks.map((each) => join(subagents, each))]
       const stats = files.map((path) => statSync(path, { throwIfNoEntry: false }))
       const seen = stats.map((stat) => (stat === undefined ? '' : `${stat.size}:${stat.mtimeMs}`))
       found.set(native, { revision: Bun.hash(seen.join()).toString(36), changedAt: stats.reduce((latest, stat) => Math.max(latest, stat?.mtimeMs ?? 0), 0) })
     }
   }
+  listings = listed
   return [...found].toSorted(([, one], [, other]) => other.changedAt - one.changedAt).map(([native, { revision }]) => ({ native, revision }))
 }
 
@@ -77,7 +102,7 @@ export function changes(native: string, { after }: { readonly after: string | nu
 }
 
 export function state(native: string, folder: string): ConversationState | null {
-  if (!isHeld(native, projectFolders())) return null
+  if (!hasTranscript(sessionOf(native))) return null
   const transcripts = transcriptsOf(native)
   const kept = lastKept(folder, native)
   let read = kept !== undefined && isReadOn(kept, transcripts) ? kept : undefined
@@ -262,14 +287,10 @@ function keep(folder: string, native: string, cursor: string, kept: Kept, asked:
   for (const name of readdirSync(join(folder, native))) if (!wanted.has(name)) rmSync(join(folder, native, name))
 }
 
-function isHeld(native: string, projects: readonly string[]): boolean {
-  return projects.some((project) => existsSync(join(project, `${native}.jsonl`)))
-}
-
 export function forgetDeleted(folder: string, natives: readonly string[] | undefined): void {
   const kept = natives ?? (existsSync(folder) ? readdirSync(folder) : [])
-  const projects = projectFolders()
+  const transcripts = new Set(projectFolders().flatMap((project) => readdirSync(project)))
   for (const native of kept) {
-    if (NativeId.is(native) && !isHeld(native, projects)) rmSync(join(folder, native), { recursive: true, force: true })
+    if (NativeId.is(native) && !transcripts.has(`${native}.jsonl`)) rmSync(join(folder, native), { recursive: true, force: true })
   }
 }
