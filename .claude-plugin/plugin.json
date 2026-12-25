@@ -1,7 +1,7 @@
 {
   "name": "cmod-claude-code",
   "displayName": "cmod for Claude Code",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "cmod's Claude Code adapter and UI: draws reply styling, the role pill and Roles view, the recall badge, and the combined usage line and Accounts view from each mod's interface.",
   "author": {
     "name": "Jordan Parker"
@@ -17,7 +17,7 @@
   "dependencies": [
     {
       "name": "cmod",
-      "version": ">=34.4.0"
+      "version": ">=35.3.1"
     }
   ]
 }

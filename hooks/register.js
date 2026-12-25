@@ -96,8 +96,9 @@ function firstLine(text) {
   return text.split(`
 `).find((line) => line.trim() !== "")?.trim() ?? "";
 }
+var drawnTags = /<\/?(?:mark|kbd|ins|del|small|icon|progress|header|cite|details|summary|br|sub|sup)(?![\w-])[^<>]*>/gi;
 function replyPreview(text) {
-  const lines = text.replace(/<\/?[A-Za-z][^<>]*>/g, "").split(`
+  const lines = text.replace(drawnTags, "").split(`
 `);
   const isTableRule = (line) => /^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/.test(line);
   const plain = lines.filter((line) => !/^\s*(`{3,}|~{3,})/.test(line) && !isTableRule(line)).map(plainLine);
@@ -413,7 +414,7 @@ function readAgentSettings(declared) {
   }
   return { agentSettings: declared };
 }
-var coreVersion = "34.5.0";
+var coreVersion = "35.3.1";
 var oldestCmodVersion = "20.13.0";
 function hotkeyCommand(mod, hotkey) {
   return `${mod}--${hotkey}`;
@@ -3066,6 +3067,7 @@ var ToolResult = "toolResult";
 
 // node_modules/@cmodjs/core/session/context/turn/message/message.js
 var Message = "message";
+var mailBlocks = new RegExp(`<${mailTag} [^]*</${mailTag}>`);
 
 // node_modules/@cmodjs/core/session/context/turn/turn.js
 var TurnStart = "turnStart";
@@ -3230,7 +3232,8 @@ var conversationMethods = {
   sessionMetadata: "cmod:sessionMetadata",
   currentSession: "cmod:currentSession",
   harnesses: "cmod:harnesses",
-  start: "cmod:start"
+  start: "cmod:start",
+  starter: "cmod:starter"
 };
 var sessionFields = { id: true, agent: true, instance: true, title: true, color: true, project: true, cwd: true, model: true, parent: true, startedBy: true, openedBy: true, isHeadless: true, metadata: true, startedAt: true, lastAt: true, forkedFrom: true, isRunning: true, pinned: true, resting: true, activity: true, agentType: true, repository: true, repositoryUrl: true, root: true, effort: true, profile: true, contextPercent: true, visitedAt: true, device: true, waitingFor: true, lastTurn: true, openCall: true, restore: true, task: true };
 async function commandsOf(claude) {
@@ -4177,10 +4180,12 @@ var untagged2 = (text) => {
   }
   return kept + text.slice(at);
 };
-function threadLabel(text) {
+function titleOf(text) {
   const title = replyPreview(untagged2(text)).replace(/^[\s,:;]+/, "");
-  return (title === "" ? firstLine(text) : title).slice(0, labelLength);
+  return title === "" ? firstLine(text) : title;
 }
+var cutTitle = (title) => title.slice(0, labelLength);
+var threadLabel = (text) => cutTitle(titleOf(text));
 var isTime = (id) => {
   const at = new Date(id);
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 16) === id.slice(0, 16);
@@ -4865,7 +4870,7 @@ function createUi({ name, claude, router, report, announce, mod, borrowed, nextD
   const paneReads = new Set;
   const markdownRenders = new Map;
   const rowRenders = new Map;
-  const heldReplies = new Set;
+  const heldReplies = new Map;
   let read;
   let stylers = [];
   let stylersSeen = 0;
@@ -5439,7 +5444,7 @@ function createUi({ name, claude, router, report, announce, mod, borrowed, nextD
   };
   const rowDrawing = async ({ row, props, surface, columns }) => {
     if (row === "commandOutput" && typeof props["text"] === "string") {
-      for (const held of heldReplies) {
+      for (const held of heldReplies.keys()) {
         const data = await held(props["text"]);
         if (data !== undefined)
           return () => elementOf(data, `${name}/command:`, () => {
@@ -5575,11 +5580,12 @@ function createUi({ name, claude, router, report, announce, mod, borrowed, nextD
     markdownIn,
     markdownDrawing,
     rowDrawing,
-    keepReplies(held) {
-      heldReplies.add(held);
+    keepReplies(held, isAnyKept) {
+      heldReplies.set(held, isAnyKept);
       send({ parts: partList() });
     },
     restyled: (stylers) => hear(stylers, true),
+    drawsOnScreen: async () => name === cmodPluginName || styles.size > 0 || panes.size > 0 || (await Promise.all([...heldReplies.values()].map((isAnyKept) => isAnyKept()))).includes(true),
     told: async () => {
       if (queued === undefined)
         return;
@@ -5942,6 +5948,7 @@ function createToaster(claude, name, version) {
       sent.clear();
     else
       sent.delete(String(id));
+    const shownBefore = entries.size;
     for (const entry of entries.values()) {
       if (id !== undefined && entry.id !== id && !entry.merged.has(String(id)))
         continue;
@@ -5950,7 +5957,8 @@ function createToaster(claude, name, version) {
       disarm(entry);
       entries.delete(entry.id);
     }
-    changed();
+    if (entries.size < shownBefore)
+      changed();
   };
   const put = (type, message, options, actions, hides) => {
     const id = options.id ?? (lastId += 1);
@@ -7215,7 +7223,8 @@ function createLifecycle(definition, permissionRoutes = () => {
       const failed = (error) => void toastFailure({ id: `listens:${String(call.caller)}`, message: `${String(call.caller)} hears nothing from this session`, error });
       activeRouter.dispatch("cmod.call", call, async () => ({ deny: noMethod(definition.name, call.method) })).then((answer) => ("deny" in answer) ? failed(new Error(answer.deny)) : undefined, failed);
     }
-    runtime.claude.ui.invalidate("ui.render");
+    const { claude: engine } = runtime;
+    active.area.drawsOnScreen().then((isDrawing) => void (isDrawing && engine.ui.invalidate("ui.render")), report);
     runSteps(active.mod).catch((error) => toastFailure({ id: "cmod:steps", message: "Its installer stopped", error, isCritical: true }));
     const missed = missedSessionStart;
     missedSessionStart = undefined;
@@ -8005,6 +8014,13 @@ async function createMod(definition, runtime) {
     followed = { id, title: title ?? "", project: modState.root, cwd, model, harness: claudeCodeHarness, isHeadless, metadata: {}, startedAt: new Date(usage.startedAt).toISOString(), ...forkedFrom === undefined ? {} : { forkedFrom }, ...agentType === undefined ? {} : { agentType } };
     client.follow(followed);
   };
+  const followPrompted = async (id, title) => {
+    if (followed?.id !== id)
+      return followCurrent(id, title);
+    followed = { ...followed, title: title ?? "", project: modState.root, cwd };
+    client.follow(followed);
+    followCurrent(id, title).catch((error) => report({ id: "cmod:current", message: "Kept the details of the session from before", error }));
+  };
   router.add("classic.SessionStart", async (e, next) => {
     agentType = e.agent_id === undefined ? e.agent_type ?? agentType : agentType;
     const previous = followed?.id;
@@ -8027,11 +8043,11 @@ async function createMod(definition, runtime) {
   });
   router.add("classic.UserPromptSubmit", async (e, next) => {
     staleCwd = undefined;
-    await followSession();
-    if (e.session_id !== await claude.session.id())
+    const [, own] = await Promise.all([followSession(), claude.session.id()]);
+    if (e.session_id !== own)
       return next(e);
     const isPerson = e.source === undefined || e.source === "user" || e.source === "sdk";
-    await followCurrent(SessionId.parse(e.session_id), e.session_title || (isPerson && !hasEarlierPrompts && client.sessions.current.title === "" ? firstLine(e.prompt) : undefined)).catch((error) => report({ id: "cmod:current", message: "Kept the details of the session from before", error }));
+    await followPrompted(SessionId.parse(e.session_id), e.session_title || (isPerson && !hasEarlierPrompts && client.sessions.current.title === "" ? firstLine(e.prompt) : undefined)).catch((error) => report({ id: "cmod:current", message: "Kept the details of the session from before", error }));
     return next(e);
   });
   for (const event of ["classic.PostToolUse", "classic.PostToolUseFailure"]) {
@@ -8427,7 +8443,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8473,7 +8489,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8803,7 +8819,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8841,7 +8857,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8899,7 +8915,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -8949,7 +8965,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -9000,7 +9016,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -9057,11 +9073,11 @@ function contextWidget(mod) {
   sessions.current.onUsageChange(take);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/hooks/clients.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/hooks/clients.ts
 var star = (artifact) => Client({ key: `page-star:${artifact}`, module: "./star.tsx", width: 1, height: 1, props: {} });
 var pageInput = (artifact, key, { x, y, columns, rows }, takesKeys) => Box({ position: "absolute", top: y, left: x, width: columns, height: rows, children: [Client({ key, module: "./page-input.tsx", width: columns, height: rows, props: { artifact, x, y, takesKeys } })] });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/pages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/pages.ts
 var placeKey = /(?:^|[^a-z-])(page|page-star):(ar_[a-z2-7]{12})$/;
 var screen;
 var places = new Map;
@@ -9249,7 +9265,7 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/references.ts
 var referencesMemory = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var shownIn;
@@ -9271,13 +9287,13 @@ function drawArrived(mod) {
     arrived.hrefs.clear();
   });
 }
-function titleOf(mod, key) {
+function titleOf2(mod, key) {
   const drawn = mod.state.memory.titles[key] ?? null;
   return arrived.titles.has(key) ? arrived.titles.get(key) ?? null : drawn;
 }
 function keepTitle(mod, key, title) {
   asked.set(key, "heard");
-  if (title === titleOf(mod, key))
+  if (title === titleOf2(mod, key))
     return;
   arrived.titles.set(key, title);
   drawArrived(mod);
@@ -9368,7 +9384,7 @@ function labelOf2({ kind, id }) {
     return;
   const titled = titledBy({ kind, id });
   const key = keyOf(titled);
-  const known = titleOf(mod, key) ?? undefined;
+  const known = titleOf2(mod, key) ?? undefined;
   if (asked.has(key))
     return known;
   asked.set(key, "asking");
@@ -9453,7 +9469,7 @@ function referencesIn(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/artifacts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/artifacts.ts
 var artifactsMemory = { artifacts: {} };
 var columnsMax = 80;
 var address = /^artifact:(ar_[a-z2-7]{12})$/;
@@ -9782,7 +9798,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/attachments.ts
 var address2 = "attachment:";
 function fileOf(node) {
   if (node.type !== "link" && node.type !== "image" || node.url?.startsWith(address2) !== true)
@@ -9892,7 +9908,7 @@ function attachments(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 var buttonsSession = { buttons: {} };
 var buttons;
@@ -10217,7 +10233,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -10370,7 +10386,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -10495,7 +10511,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -10504,7 +10520,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/replies/messages.ts
 var nothingShown = { pictures: [], artifacts: [] };
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, posts: {} };
@@ -10965,7 +10981,7 @@ function addressOf(line) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/profile.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/profile.ts
 function tellProfile(mod) {
   const { claude } = engineOf(mod);
   let told;
@@ -10988,7 +11004,7 @@ function tellProfile(mod) {
   sessions.current.onSessionStart(() => tell.refresh());
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/own-model.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/own-model.ts
 var ownModelSession = { flagged: null };
 var longestWait = 16;
 var isFlag = false;
@@ -11079,10 +11095,10 @@ function ownModel(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -11116,7 +11132,7 @@ function keepSkills(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -11223,7 +11239,7 @@ function serveCommandReplies({ claude, router, name, data, command, registered, 
     }
     return;
   };
-  keepReplies(kept);
+  keepReplies(kept, async () => isObject(await values.get(await claude.session.id(), "commandReplies")));
   router.add("classic.UserPromptSubmit", async (e, next) => {
     isTurnRunning = true;
     return next(e);
@@ -11345,7 +11361,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -11455,7 +11471,7 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "proxy unreachable",
   "plugin-off": "plugin off",
@@ -11584,7 +11600,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -11610,7 +11626,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -11709,7 +11725,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -11797,7 +11813,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11873,7 +11889,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -12375,7 +12391,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/pool.tsx
 var ACTIVE_READ_MS = 30000;
 var REST_READ_MS = 60000;
 function poolSection(mod) {
@@ -12520,7 +12536,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -12556,7 +12572,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -12569,14 +12585,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/state.ts
 var initialState = {
   session: { ...buttonsSession, ...ownModelSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -12610,7 +12626,7 @@ var cmodClaudeCode = defineMod({
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/restarted-agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/src/restarted-agents.ts
 var unfinished = /^<task-notification>[\s\S]*before the previous session ended/;
 var taskId = /<task-id>([^<]+)<\/task-id>/g;
 var cmodId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -12624,7 +12640,7 @@ function leaveOutRestartedAgents(addHook) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-E1evG8/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   followFlags(addHook);

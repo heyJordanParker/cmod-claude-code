@@ -4,6 +4,17 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.7.1]
+
+### Changed
+
+- It needs cmod 35.3.1 or newer.
+
+### Fixed
+
+- A session you open again draws its conversation fewer times while it starts, so it answers sooner.
+- `cmod update <mod>` no longer fails when another update of that mod runs at the same moment, for a mod held at a release.
+
 ## [0.7.0]
 
 ### Added
