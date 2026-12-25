@@ -1,12 +1,13 @@
 import type { AgentSettings as ClaudeAgentSettings, CmodDependencies as ClaudeDependencies, CmodInterfaces as ClaudeInterfaces } from 'claude-code'
 import type { AgentDefinition, AgentRecord, File, Folder, Hook as HarnessHook, Listed, Project, SkillDefinition, Tool } from '../../node_modules/@cmodjs/core/agent.js'
-import type { Artifact, ArtifactRead, ArtifactVersion, BoardAttachment, BoardBlockedBy, BoardCall, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
-import type { Contact } from '../../node_modules/@cmodjs/core/records.js'
+import type { Artifact, ArtifactRead, ArtifactVersion, BoardAccount, BoardAttachment, BoardBlockedBy, BoardCall, BoardChange, BoardChannel, BoardChannelOptions, BoardChannels, BoardChannelsQuery, BoardClaim, BoardClaimTarget, BoardEvent, BoardEvents, BoardLabels, BoardEventsQuery, BoardInboxItem, BoardInboxSettings, BoardInboxPage, BoardInboxQuery, BoardMessage, BoardPost, BoardReply, BoardSchedule, BoardScheduleEdit, BoardScheduleView, BoardSchedulesQuery, BoardTaskInput, BoardTasks, BoardTasksQuery, BoardThread, BoardThreads, BoardVersion, BoardThreadsQuery, BoardWrite, Role, SessionWire } from '../../node_modules/@cmodjs/core/mod.js'
+import type { Contact, SessionMetadata } from '../../node_modules/@cmodjs/core/records.js'
 import type { Change, DatabaseInfo, Document, DocumentWrite, Revision, RevisionsMissing, RevisionsOffered } from '../../node_modules/@cmodjs/core/store.js'
-import type { BoundKey, LinkedRules, Plugin, PluginChange, Release, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
+import type { BoundKey, LinkedRules, ModRow, Plugin, PluginChange, Release, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
 import type { Device } from '../../node_modules/@cmodjs/core/session/context/turn/device.js'
 import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, HarnessQuestion, QuestionAnswer, HeldSession, ChangePage, ProcessStatus, Refusal } from '../../node_modules/@cmodjs/core/session/session.js'
 import type { Unplaced } from '../../node_modules/@cmodjs/core/session/context/turn/message/message.js'
+import type { ConversationState } from '../../node_modules/@cmodjs/core/session/conversation.js'
 import type { Attributes, Request } from '../../node_modules/@cmodjs/core/telemetry.js'
 import type { Workspace, WorkspaceAnswer, WorkspaceChange, WorkspaceChanged } from '../../node_modules/@cmodjs/core/workspace.js'
 
@@ -26,6 +27,9 @@ declare module 'claude-code' {
     }
     'cmod/Board': {
       methods: {
+        accountsList(as: string | null): BoardAccount[]
+        accountsCreate(as: string | null, name: string, options?: { empty?: boolean }): { id: string }
+        accountsDelete(as: string | null, name: string): { ok: true }
         upload(as: string | null, file: { data: string; name: string; type?: string }): BoardAttachment
         download(as: string | null, id: string): BoardAttachment & { data: string }
         post(as: string | null, channel: string, input: BoardPost): BoardMessage
@@ -123,10 +127,13 @@ declare module 'claude-code' {
         end(session: SessionWire): { isEnded: boolean }
         translate(record: Attributes): Request | null
         list(profile?: string): HarnessRunning[]
+        question(screen: string): HarnessQuestion | null
         sessions(): HeldSession[]
         changes(native: string, options: { after: string | null }): ChangePage
         messages(native: string, places: string[]): (Unplaced | null)[]
-        question(screen: string): HarnessQuestion | null
+        state(native: string): ConversationState | null
+        update(native: string, changes: { title?: string; metadata?: SessionMetadata; model?: string; effort?: string; agentType?: string }): null
+        delete(native: string): null
         launch(intent: LaunchIntent): { program: string; args: string[]; env: Record<string, string>; cwd: string; isDetached?: boolean }
         fork(source: string, options?: { at?: string; native?: string }): string
         exportSession(native: string, to: { path: string; since?: string; isAll?: boolean }): { cursor: string }
@@ -159,8 +166,12 @@ declare module 'claude-code' {
       }
     }
     'cmod/Store': {
-      methods: { changed(part: 'plugins' | 'widgets' | 'buildFailures' | 'preferences' | 'links' | 'pluginsOff'): void }
-      events: { Change: { readonly part: 'plugins' | 'widgets' | 'buildFailures' | 'preferences' | 'links' | 'pluginsOff' } }
+      methods: { changed(part: 'plugins' | 'widgets' | 'buildFailures' | 'preferences' | 'links' | 'pluginsOff' | 'mods'): void }
+      events: { Change: { readonly part: 'plugins' | 'widgets' | 'buildFailures' | 'preferences' | 'links' | 'pluginsOff' | 'mods' } }
+    }
+    'cmod/Mods': {
+      methods: { list(folder: string): readonly ModRow[] }
+      events: { Change: { readonly folder: string } }
     }
     'cmod/Telemetry': {
       methods: {

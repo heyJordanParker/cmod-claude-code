@@ -30,12 +30,14 @@ function timeOf(at: string): string {
 
 export const copyPath = (mod: Mod<object>, name: string) => `${mod.dataFolder}/screens/${name}.json`
 
-// Runs a cmod command that answers JSON, and keeps the answer as the copy the
-// next session draws while the command runs.
-export async function answerOf<Answer>(args: readonly string[], path: string, parse: (value: unknown) => Answer | Promise<Answer>, cwd?: string): Promise<Answer> {
-  const { exitCode, stdout, stderr } = await process.run(['cmod', ...args, '--json'], cwd === undefined ? {} : { cwd })
+export async function askCmod(args: readonly string[]): Promise<unknown> {
+  const { exitCode, stdout, stderr } = await process.run(['cmod', ...args, '--json'])
   if (exitCode !== 0) throw new Error(`cmod ${args.join(' ')} ${formatExit(exitCode, cmodError(stderr, args[0]))}`)
-  const answer = await parse(JSON.parse(stdout))
+  return JSON.parse(stdout)
+}
+
+// Keeps an answer as the copy the next session draws until it has its own.
+export async function keepCopy<Answer>(path: string, answer: Answer): Promise<Answer> {
   const text = JSON.stringify(answer)
   if (text !== JSON.stringify(await readJson(path).catch(() => undefined))) await fs.write(path, text)
   return answer
@@ -94,7 +96,7 @@ export function log<State extends LogState>(mod: Mod<State>, act: Act) {
         .catch((error: unknown) => (mod.log(`cmod-claude-code reads the Log again, because its copy is broken: ${messageOf(error)}`, { level: 'warning' }), null))
     },
     async refresh(): Promise<void> {
-      memory.log = await answerOf(['log'], path, (value) => parseLog(value, 'cmod log'))
+      memory.log = await keepCopy(path, parseLog(await askCmod(['log']), 'cmod log'))
     },
     draw(): JSX.Element {
       const entries = memory.log
