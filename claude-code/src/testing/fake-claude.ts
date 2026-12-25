@@ -12,7 +12,7 @@ import { untagged } from '../../../node_modules/@cmodjs/core/session/context/tur
 import { elements } from './fake-elements.js'
 import { ranged, fakeFiles } from '../../../node_modules/@cmodjs/core/testing/fake-files.js'
 import type { FileSystem } from '../../../node_modules/@cmodjs/core/runtime/files.js'
-import { fakeHome, fakeServe, programSockets, type FakeServe } from '../../../node_modules/@cmodjs/core/testing/fake-serve.js'
+import { fakeHome, fakeServe, programSockets, type FakeServe, type ServeClock } from '../../../node_modules/@cmodjs/core/testing/fake-serve.js'
 import { harnessSessionInterface, type HarnessAct, type Implementation, type SessionComputer } from '../../../node_modules/@cmodjs/core/runtime/interfaces.js'
 import { abortedWith, ownDispatch } from '../../../node_modules/@cmodjs/core/testing/dispatch.js'
 
@@ -24,7 +24,7 @@ export type TestCall = {
 export type Fakes = {
   process: { run?: ModSession['process']['run']; spawn?: ModSession['process']['spawn']; hookEnv?: ModSession['process']['hookEnv'] }
   fs: { read?: (path: string) => Promise<string>; write?: ModSession['fs']['write']; rename?: ModSession['fs']['rename']; list?: ModSession['fs']['list']; exists?: ModSession['fs']['exists']; stat?: ModSession['fs']['stat'] }
-  http: { fetch?: ModSession['http']['fetch'] }
+  http: { fetch?: ModSession['http']['fetch']; stream?: ModSession['http']['stream'] }
   settings: { read?: ModSession['settings']['read'] }
   config: { list?: ModSession['config']['list'] }
   command: { list?: ModSession['command']['list']; run?: ModSession['command']['run'] }
@@ -68,6 +68,7 @@ export type FakeClaude = {
   readonly store: Map<string, unknown>
   readonly serve: FakeServe
   settle(): Promise<void>
+  headlessTurnEnds(): Promise<void>
   placePane(id: string): void
   isInOwnToolCall(): boolean
 }
@@ -112,7 +113,7 @@ function fakeHarness({ claude, calls, fakes }: Pick<FakeClaude, 'claude' | 'call
   }
 }
 
-export function fakeClaude(plugin: { readonly name: string; readonly root: string }, served: { readonly board?: Implementation } = {}): FakeClaude {
+export function fakeClaude(plugin: { readonly name: string; readonly root: string }, served: { readonly board?: Implementation; readonly mods?: Implementation; readonly clock?: ServeClock } = {}): FakeClaude {
   const calls: TestCall[] = []
   const fakes: Fakes = { process: {}, fs: {}, http: {}, settings: {}, config: {}, command: {}, ui: {}, session: {}, prompt: {}, model: {}, agent: {}, clock: {}, cmod: {}, tool: {}, device: {}, serve: {}, harness: {} }
   const emptyDisk = fakeFiles({})
@@ -162,6 +163,17 @@ export function fakeClaude(plugin: { readonly name: string; readonly root: strin
   let ownToolCalls = 0
   const fetchFake = rejected('http.fetch', () => fakes.http.fetch)
   const spawnFake = faked('process.spawn', () => fakes.process.spawn)
+  const openFetches = new Set<Promise<unknown>>()
+
+  const httpAnswer: ModSession['http']['fetch'] = async (url, init) => {
+    if (fakes.http.fetch === undefined && (init?.socketPath?.endsWith('/serve.sock') === true || init?.socketPath?.startsWith(programSockets) === true)) {
+      const answer = await serve.fetch(url, init)
+      const bytes = new TextEncoder().encode(answer.text).length
+      if (bytes > fetchBodyLimit) throw new Error(`$.http.fetch: ${url} refused: body of ${bytes} bytes is over the ${fetchBodyLimit}-byte limit`)
+      return answer
+    }
+    return fetchFake(url, init)
+  }
 
   const clonedAsClaudeCodeDoes = <Args,>(args: Args): Args => {
     try {
@@ -262,19 +274,23 @@ export function fakeClaude(plugin: { readonly name: string; readonly root: strin
       stat: rejected('fs.stat', () => fakes.fs.stat ?? emptyDisk.stat),
     },
     http: {
-      fetch: (url, init) =>
-        abortedWith(
-          async () => {
-            if (fakes.http.fetch === undefined && (init?.socketPath?.endsWith('/serve.sock') === true || init?.socketPath?.startsWith(programSockets) === true)) {
-              const answer = await serve.fetch(url, init)
-              const bytes = new TextEncoder().encode(answer.text).length
-              if (bytes > fetchBodyLimit) throw new Error(`$.http.fetch: ${url} refused: body of ${bytes} bytes is over the ${fetchBodyLimit}-byte limit`)
-              return answer
-            }
-            return fetchFake(url, init)
-          },
+      fetch: (url, init) => {
+        const answer = abortedWith(
+          () => httpAnswer(url, init),
           (event) => ({ status: 0, text: `HooksError: ${event}: superseded` }) as Awaited<ReturnType<ModSession['http']['fetch']>>,
-        ),
+        )
+        openFetches.add(answer)
+        const closed = () => void openFetches.delete(answer)
+        answer.then(closed, closed)
+        return answer
+      },
+      stream: async function* (url, init, options) {
+        if (fakes.http.stream !== undefined) return yield* fakes.http.stream(url, init, options)
+        const cancelled = new Promise<never>((_, reject) => options?.signal?.addEventListener('abort', () => reject(new Error(`$.http.stream(${url}): This operation was aborted`)), { once: true }))
+        const answer = await Promise.race([httpAnswer(url, init), cancelled])
+        if (answer.text !== '') yield { text: answer.text }
+        return { ...answer, text: '' }
+      },
     },
     settings: { read: rejected('settings.read', () => fakes.settings.read ?? (async () => ({}))) },
     config: {
@@ -364,11 +380,13 @@ export function fakeClaude(plugin: { readonly name: string; readonly root: strin
     } while (calls.length + serve.requests !== seen)
   }
 
+  const headlessTurnEnds = async () => void (await Promise.allSettled(openFetches))
+
   const placePane = (id: string) => {
     if (unplacedPanes.delete(id)) shown.openPanes.add(id)
   }
 
-  return { claude, calls, fakes, shown, store, serve, settle, placePane, isInOwnToolCall: () => ownToolCalls > 0 }
+  return { claude, calls, fakes, shown, store, serve, settle, headlessTurnEnds, placePane, isInOwnToolCall: () => ownToolCalls > 0 }
 }
 
 const fetchBodyLimit = 4_194_304
