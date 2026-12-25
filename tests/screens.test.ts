@@ -517,7 +517,7 @@ test('Settings shows where each web app opens on other devices, or why it does n
   expect(page).not.toContain('quiet')
 })
 
-const cmodCalls = (tested: Tested, answers: Readonly<Record<string, (input: { readonly name: string }) => unknown>>) => {
+const cmodCalls = (tested: Pick<Tested, 'fakes'>, answers: Readonly<Record<string, (input: { readonly name: string }) => unknown>>) => {
   const asked: string[] = []
   const { call } = tested.fakes.cmod
   tested.fakes.cmod.call = async (request) => {
@@ -543,7 +543,7 @@ test('a mod with setup left says so in Settings, Finish setup makes it ask, and 
   expect(await shown()).not.toContain('Needs setup')
 })
 
-const tellAsk = async (tested: Tested, asked: ModAsk) => {
+const tellAsk = async (tested: Pick<Tested, 'fire' | 'settle'>, asked: ModAsk) => {
   await tested.fire('cmod.call', { to: 'cmod-claude-code', method: 'cmod:asked', input: asked, caller: 'cmod' })
   await tested.settle()
 }
@@ -649,6 +649,24 @@ test('one Plugins changed toast names what changed since the session loaded its 
   expect(atStart).toEqual([])
   expect(changed).toEqual(['Plugins changed: demo updated to 0.3.0, new turned on. Reload to use them in this session.'])
   expect(many).toEqual(['Plugins changed: 5 plugins changed. Reload to use them in this session.'])
+  expect(toasts()).toEqual([])
+})
+
+test('a linked mod whose new build the session has not loaded is named in the toast, and its new version alone is not', async () => {
+  const linked = (version: string) => rowsFor({ isLinked: true, version })
+  const { tested, change, toasts } = await testNotices(linked('0.2.0'))
+  let stale: readonly string[] = []
+  cmodCalls(tested, { 'cmod:needsReload': () => stale })
+  await change(linked('0.3.0'))
+  const loadedByItself = toasts()
+  stale = ['demo']
+  await tellAsk(tested, { mod: 'demo', asks: 'reload', is: 'opened' })
+  const old = toasts()
+  stale = []
+  await tellAsk(tested, { mod: 'demo', asks: 'reload', is: 'closed' })
+
+  expect(loadedByItself).toEqual([])
+  expect(old).toEqual(['Plugins changed: demo changed. Reload to use them in this session.'])
   expect(toasts()).toEqual([])
 })
 

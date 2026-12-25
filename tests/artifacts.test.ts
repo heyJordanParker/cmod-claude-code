@@ -29,7 +29,7 @@ function session(held: Readonly<Record<string, Held>>, use: (events: readonly Pa
         program: 'cmod',
         methods: {
           artifacts: async () => Object.values(held) as never,
-          artifactRead: async (_as: string | null, id: string) => held[id] as never,
+          artifactRead: async (_as: unknown, id: string) => held[id] as never,
         },
       },
       {

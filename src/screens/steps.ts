@@ -51,6 +51,7 @@ export function steps<State extends StepsState>(mod: Mod<State>, asks: Asks): St
     async start() {
       mods.onAsk((asked) => {
         if (asked.asks === 'settings') return asks.settings(asked.mod)
+        if (asked.asks !== 'step') return
         if (asked.is !== 'closed') opened(asked.mod)
         if (asked.is === 'opened') asks.opened(asked.mod)
         if (asked.is !== 'closed') return
