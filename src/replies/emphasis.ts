@@ -5,7 +5,6 @@ import { Box, Button, drawnIn, Link, Text } from '../../node_modules/@cmodjs/cor
 import { fromMarkdown, gfm, gfmFromMarkdown } from '../../node_modules/@cmodjs/core/vendor-markdown.js'
 import { holdsArtifact, withArtifacts } from './artifacts.js'
 import { fileOf, filesIn, holdsFile, withFiles } from './attachments.js'
-import { iconNamed } from './icons.js'
 import { hasReference, referenceChip, referencesOf } from './references.js'
 
 export type Node = { readonly type: string; readonly value?: string; readonly url?: string; readonly alt?: string | null; readonly ordered?: boolean | null; readonly start?: number | null; readonly checked?: boolean | null; readonly align?: readonly (string | null)[]; readonly children?: readonly Node[]; readonly position?: { readonly start: { readonly offset?: number; readonly column: number }; readonly end: { readonly offset?: number } } }
@@ -32,12 +31,6 @@ const drawnButtons = new Set<string>()
 
 const tagged = /<(mark|kbd|ins|del|small|progress|icon|button)\b[^>]*>/i
 
-const iconTag = /^<icon\b([^>]*?)\/?>$/i
-
-const iconClose = /^<\/icon\s*>$/i
-
-const iconName = /\bname\s*=\s*["']([^"']*)["']/i
-
 export function cellsOf(text: string): number {
   return [...text].length
 }
@@ -50,7 +43,10 @@ export function setCommands(names: readonly string[]): void {
   commandNames = new Set(names.map((name) => name.replace(/^\//, '')))
 }
 
-const hiddenTag = /^<\/?progress\b[^>]*>$/i
+const hiddenTag = /^<\/?(progress|icon)\b[^>]*>$/i
+
+// Words before a tag that draws nothing keep their space only when more words follow with none of their own.
+const leavesSpace = /^(?:[\s.,;:!?)]|$)/
 
 const openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i
 
@@ -67,22 +63,7 @@ const toneWords: Readonly<Record<Tone, readonly string[]>> = {
   info: [],
 }
 
-const wordIcons: Readonly<Record<string, string>> = {
-  failed: 'x', failing: 'x', fail: 'x', error: 'x', rejected: 'x', blocked: 'ban', broken: 'chain-broken', unsafe: 'shield', down: 'arrow-down', 'costs money': 'dollar', destructive: 'trash', irreversible: 'lock',
-  'needs you': 'user', decision: 'branch', unverified: 'question', partial: 'adjust', skipped: 'forward', 'in progress': 'spinner', pending: 'clock', waiting: 'clock', 'at risk': 'warning', review: 'eye', todo: 'tasks', stale: 'history', draft: 'pencil-square-o',
-  done: 'check', passed: 'check', pass: 'check', fixed: 'wrench', verified: 'check', observed: 'eye', shipped: 'rocket', live: 'rocket', ready: 'check', merged: 'branch', approved: 'thumbs-up', safe: 'shield', healthy: 'heart', complete: 'check', completed: 'check', ok: 'check',
-  inferred: 'lightbulb',
-}
-
-const knownWords = Object.keys(wordIcons).sort((a, b) => b.length - a.length)
-
 export const codeChip: Look = { color: 'permission', backgroundColor: 'userMessageBackground' }
-
-function wordIconOf(label: string): string | undefined {
-  const word = label.replace(/\s+/g, ' ').trim().toLowerCase()
-  const known = knownWords.find((each) => word === each || (word.startsWith(each) && /[ :]/.test(word.charAt(each.length))))
-  return known === undefined ? undefined : iconNamed(wordIcons[known])
-}
 
 export function toneOf(label: string, attributes = ''): Tone {
   const named = /\bclass\s*=\s*["']?(success|warning|danger|info)\b/i.exec(attributes)?.[1]?.toLowerCase()
@@ -122,10 +103,7 @@ function badgeOf(inside: readonly Node[], attributes: string, look: Look): Segme
   const label = inside.map(plainOf).join('')
   const color = toneColors[toneOf(label, attributes)]
   const frame: Look = { bold: true, color: 'inverseText', backgroundColor: color }
-  const first = inside[0]
-  const hasOwnIcon = first?.type === 'html' && iconTag.test(first.value ?? '')
-  const wordIcon = drawnIn().hasNerdFont && !hasOwnIcon ? wordIconOf(label) : undefined
-  const body = [...(wordIcon === undefined ? [] : [{ text: `${wordIcon} `, look: frame }]), ...framed(inside, look, frame)]
+  const body = framed(inside, look, frame)
   if (drawnIn().hasNerdFont) return [{ text: '', look: { color } }, ...body, { text: '', look: { color } }]
   return [{ text: ' ', look: frame }, ...body, { text: ' ', look: frame }]
 }
@@ -168,7 +146,14 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
     const node = nodes[at] as Node
     if (node.type === 'html' && hiddenTag.test(node.value ?? '')) {
       const before = segments.at(-1)
-      if (before !== undefined && before.element === undefined) segments.splice(-1, 1, { ...before, text: before.text.trimEnd() })
+      const next = nodes[at + 1]
+      const isLineStart = segments.every(({ text }) => text === '') || before?.text.endsWith('\n') === true
+      if (isLineStart && next?.type === 'text') {
+        segments.push(...segmentsOf([{ ...next, value: (next.value ?? '').trimStart() }], look, inner))
+        at += 1
+      } else if (!isLineStart && before !== undefined && before.element === undefined && before.look.backgroundColor === undefined && (next === undefined || (next.type === 'text' && leavesSpace.test(next.value ?? '')))) {
+        segments.splice(-1, 1, { ...before, text: before.text.trimEnd() })
+      }
       continue
     }
     const open = node.type === 'html' ? openTag.exec(node.value ?? '') : null
@@ -190,12 +175,7 @@ export function segmentsOf(nodes: readonly Node[], look: Look = {}, inner: Insid
       segments.push({ text: ` ${file.name} `, look: { ...look, ...referenceChip } })
       continue
     }
-    const icon = node.type === 'html' ? iconTag.exec(node.value ?? '') : null
-    const glyph = icon === null ? undefined : iconNamed(iconName.exec(icon[1] ?? '')?.[1])
-    if (glyph !== undefined) {
-      segments.push({ text: glyph, look })
-      if (nodes[at + 1]?.type === 'html' && iconClose.test(nodes[at + 1]?.value ?? '')) at += 1
-    } else if (node.type === 'text' && inner.isPlain !== true) segments.push(...referencesOf(node.value ?? '', look, mentionsOf))
+    if (node.type === 'text' && inner.isPlain !== true) segments.push(...referencesOf(node.value ?? '', look, mentionsOf))
     else if (node.type === 'text' || node.type === 'html') segments.push({ text: node.value ?? '', look })
     else if (node.type === 'break') segments.push({ text: '\n', look })
     else if (node.type === 'inlineCode') segments.push({ text: chip(node.value ?? ''), look: { ...look, ...codeChip } })
@@ -249,8 +229,9 @@ export function asMarkdown(source: string): string {
     .replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, '`$1`')
     .replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, '~~$1~~')
     .replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
-    .replace(/ ?<\/?progress\b[^>]*>/gi, '')
-    .replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes: string) => iconNamed(iconName.exec(attributes)?.[1]) ?? tag)
+    .replace(/^((?:<\/?(?:progress|icon)\b[^>]*>[ \t]*)+)/gim, '')
+    .replace(/[ \t]?(?:<\/?(?:progress|icon)\b[^>]*>)+(?=[\s.,;:!?)]|$)/gi, '')
+    .replace(/<\/?(?:progress|icon)\b[^>]*>/gi, '')
     .replace(/\uE000(\d+)\uE000/g, (_placeholder, index: string) => spans[Number(index)] ?? '')
 }
 

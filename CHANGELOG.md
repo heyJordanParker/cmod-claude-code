@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- The text of a reply holds no icon. One an agent wrote is left out, and a status and a callout show their words alone.
+
 ## [0.6.1]
 
 ### Fixed
