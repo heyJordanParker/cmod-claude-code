@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.6.1]
+
+### Fixed
+
+- A session cmod starts no longer stops at "Allow external CLAUDE.md file imports?" before its first turn. An answer of No you gave stands.
+
 ## [0.6.0]
 
 ### Added

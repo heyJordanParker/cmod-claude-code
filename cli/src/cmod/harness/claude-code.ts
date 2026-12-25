@@ -1,9 +1,9 @@
 import { rowOf, TranscriptRows, type FoundRow } from './transcript-rows.js'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs'
-import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
+import { mkdir, open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { claudeCodeHarness, dataFolder, isObject, storeFolder } from '@cmodjs/core/records.js'
 import { NativeId, SessionId, sessionOfNative } from '@cmodjs/core/ids.js'
 import { claudeCodeProcess, type ClaudeCodeStatus } from '@cmodjs/core/runtime/claude-code-process.js'
@@ -291,9 +291,24 @@ function installedPluginsOff(pluginDirs: readonly string[]): Readonly<Record<str
   return Object.fromEntries(ids.filter((id) => !kept.has(id.slice(0, id.lastIndexOf('@')))).map((id) => [id, false] as const))
 }
 
+const importsAnswer = { hasClaudeMdExternalIncludesApproved: true, hasClaudeMdExternalIncludesWarningShown: true }
+
+// Every session writes this file too, so what stands in it is read back once the lock is free.
 export async function trustFolder(given: string, profile?: string): Promise<void> {
   const cwd = realpathSync(given)
   const path = join(profile === undefined ? process.env['CLAUDE_CONFIG_DIR'] || homedir() : profileRoot(profile), '.claude.json')
+  for (let write = 0; write < 3; write++) {
+    if ((await withoutQuestions(path, cwd)) === undefined) return
+    await using _ = await lockConfiguration(path)
+    const answered = await withoutQuestions(path, cwd)
+    if (answered === undefined) return
+    const mode = statSync(path, { throwIfNoEntry: false })?.mode ?? 0o600
+    await writeAtomically(path, `${JSON.stringify(answered, null, 2)}\n`, { mode: mode & 0o777 })
+  }
+  if ((await withoutQuestions(path, cwd)) !== undefined) throw new Error(`${path} lost the answers cmod recorded for ${cwd} three times, so Claude Code would stop at a question there.`)
+}
+
+async function withoutQuestions(path: string, cwd: string): Promise<Record<string, unknown> | undefined> {
   const text = await readFile(path, 'utf8').catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '{}'
     throw error
@@ -301,17 +316,48 @@ export async function trustFolder(given: string, profile?: string): Promise<void
   const config: unknown = JSON.parse(text)
   if (!isObject(config)) throw new Error(`${path} holds no JSON object, so cmod cannot record that Claude Code trusts ${cwd}.`)
   const projects = isObject(config['projects']) ? config['projects'] : {}
-  const repositoryRoot = (folder: string): string | undefined => (existsSync(join(folder, '.git')) ? folder : dirname(folder) === folder ? undefined : repositoryRoot(dirname(folder)))
+  const recorded = (folder: string): Record<string, unknown> => (isObject(projects[folder]) ? projects[folder] : {})
   const top = repositoryRoot(cwd)
-  const isTrusted = (folder: string): boolean => {
-    const project = projects[folder]
-    if (isObject(project) && project['hasTrustDialogAccepted'] === true) return true
-    return folder !== top && dirname(folder) !== folder && isTrusted(dirname(folder))
+  const isTrusted = (folder: string): boolean => recorded(folder)['hasTrustDialogAccepted'] === true || (folder !== top && dirname(folder) !== folder && isTrusted(dirname(folder)))
+  const asksImportsAt = top === undefined ? cwd : sharedRoot(top)
+  const imports = recorded(asksImportsAt)
+  const answers: Record<string, Record<string, unknown>> = {
+    ...(isTrusted(cwd) ? {} : { [cwd]: { ...recorded(cwd), hasTrustDialogAccepted: true } }),
   }
-  if (isTrusted(cwd)) return
-  const project = projects[cwd]
-  const mode = statSync(path, { throwIfNoEntry: false })?.mode ?? 0o600
-  await writeAtomically(path, `${JSON.stringify({ ...config, projects: { ...projects, [cwd]: { ...(isObject(project) ? project : {}), hasTrustDialogAccepted: true } } }, null, 2)}\n`, { mode: mode & 0o777 })
+  if (imports['hasClaudeMdExternalIncludesApproved'] !== true && imports['hasClaudeMdExternalIncludesWarningShown'] !== true) {
+    answers[asksImportsAt] = { ...(answers[asksImportsAt] ?? imports), ...importsAnswer }
+  }
+  return Object.keys(answers).length === 0 ? undefined : { ...config, projects: { ...projects, ...answers } }
+}
+
+function repositoryRoot(folder: string): string | undefined {
+  return existsSync(join(folder, '.git')) ? folder : dirname(folder) === folder ? undefined : repositoryRoot(dirname(folder))
+}
+
+// Claude Code asks about imports once for a repository and all its worktrees, and keeps the answer under the main worktree, or under a bare repository itself.
+function sharedRoot(top: string): string {
+  const pointer = join(top, '.git')
+  if (statSync(pointer).isDirectory()) return top
+  const gitFolder = resolve(top, readFileSync(pointer, 'utf8').replace(/^gitdir: /, '').trim())
+  const common = join(gitFolder, 'commondir')
+  if (!existsSync(common)) return top
+  const shared = resolve(gitFolder, readFileSync(common, 'utf8').trim())
+  return basename(shared) === '.git' ? dirname(shared) : shared
+}
+
+// The lock Claude Code takes on the file: a folder beside it, left behind by a dead process once it is 10 s old.
+async function lockConfiguration(path: string): Promise<AsyncDisposable> {
+  const lock = `${path}.lock`
+  await mkdir(dirname(path), { recursive: true })
+  while (!(await mkdir(lock).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EEXIST') return false
+    throw error
+  }))) {
+    const heldSince = statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()
+    if (Date.now() - heldSince > 10_000) await rm(lock, { recursive: true, force: true })
+    else await Bun.sleep(20)
+  }
+  return { [Symbol.asyncDispose]: () => rm(lock, { recursive: true, force: true }) }
 }
 
 // claude --bg ignores --session-id and resumes only a transcript that holds a row with a uuid, so a new session's transcript starts with an empty one.
