@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.0]
+
 ### Added
 
 - An agent can show you options, and you pick from them in its reply or its post. Press them and use the keys: open an option for its details, comment on it, and pick. Submit sends your picks straight to the agent, and your prompt stays as it was. This version needs cmod 36.1.0.
