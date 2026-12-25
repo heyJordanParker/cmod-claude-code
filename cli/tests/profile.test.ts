@@ -79,6 +79,50 @@ test('a folder is trusted on the profile a session starts on', async () => {
   expect(existsSync(join(home, '.claude.json'))).toBe(false)
 })
 
+test('a start answers the question about CLAUDE.md imports for the whole repository, where Claude Code reads it', async () => {
+  process.env['CLAUDE_CONFIG_DIR'] = home
+  const git = (...args: string[]) => Bun.spawnSync(['git', '-C', join(home, 'repo'), '-c', 'user.name=t', '-c', 'user.email=t@t', ...args])
+  write('repo/sub/CLAUDE.md', '@../../shared.md\n')
+  write('refused/CLAUDE.md', '@../shared.md\n')
+  git('init', '-q')
+  git('add', '-A')
+  git('commit', '-qm', 'first')
+  git('worktree', 'add', '-q', join(home, 'tree'))
+  const answers = () => {
+    const { projects } = JSON.parse(readFileSync(join(home, '.claude.json'), 'utf8'))
+    return Object.fromEntries(Object.entries(projects as Record<string, Record<string, unknown>>).flatMap(([folder, { hasClaudeMdExternalIncludesApproved: answer }]) => (answer === undefined ? [] : [[folder.slice(home.length), answer]])))
+  }
+
+  await trustFolder(join(home, 'repo/sub'))
+  expect(answers()).toEqual({ '/repo': true })
+
+  writeFileSync(join(home, '.claude.json'), '{}')
+  await trustFolder(join(home, 'tree/sub'))
+  expect(answers()).toEqual({ '/repo': true })
+
+  writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [join(home, 'refused')]: { hasClaudeMdExternalIncludesApproved: false, hasClaudeMdExternalIncludesWarningShown: true } } }))
+  await trustFolder(join(home, 'refused'))
+  expect(answers()).toEqual({ '/refused': false })
+})
+
+test("a start waits for Claude Code's lock of its configuration, and keeps what was written under it", async () => {
+  process.env['CLAUDE_CONFIG_DIR'] = home
+  const config = join(home, '.claude.json')
+  const folders = [join(home, 'one'), join(home, 'two')]
+  for (const folder of folders) mkdirSync(folder)
+  writeFileSync(config, '{}')
+  mkdirSync(`${config}.lock`)
+  const started = Promise.all(folders.map((folder) => trustFolder(folder)))
+  await Bun.sleep(50)
+  expect(readFileSync(config, 'utf8')).toBe('{}')
+  writeFileSync(config, JSON.stringify({ theme: 'dark' }))
+  rmSync(`${config}.lock`, { recursive: true })
+  await started
+
+  const { theme, projects } = JSON.parse(readFileSync(config, 'utf8'))
+  expect({ theme, trusted: folders.map((folder) => projects[folder].hasTrustDialogAccepted), isLocked: existsSync(`${config}.lock`) }).toEqual({ theme: 'dark', trusted: [true, true], isLocked: false })
+})
+
 test('a session on a profile is ended by the Claude Code of that profile', async () => {
   write('claude', `#!/bin/sh\necho "$CLAUDE_CONFIG_DIR $*" > ${home}/told\n`)
   running(profile, other)
