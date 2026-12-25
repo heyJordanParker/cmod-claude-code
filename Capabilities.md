@@ -21,6 +21,11 @@ In a reply:
 - A person can see an artifact where a reply or a Board post places it.
 - A person can use a page an artifact holds, and answer Claude from it.
 - A person can open an artifact full screen in the web app.
+- A person can pick from an agent's options in a reply or a post.
+- A person can open each option for its details.
+- A person can comment on each option.
+- A person can send what they picked to the agent that asked.
+- A person can look back at each answer they sent.
 - A person can read the title of any thread, agent, channel, or project a message names.
 - A person can open a thread, a channel, or a project from the message that names it.
 - A person can read a time in their own time zone.

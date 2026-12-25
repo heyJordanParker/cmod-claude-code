@@ -16,9 +16,45 @@ Goes to: stays
 Sees: a press and a drag at work in it. A press on a text field gives that field the keys, and it shows its ring and cursor, as in a browser. A press anywhere else, the page's own buttons included, or Escape gives the keys back to the prompt. The ring goes with that press, and after Escape within a second of the next letter in the prompt.
 Goes to: stays
 
-## Answer from a page
-Sees: the answer of its button in the prompt, after what they had typed. The prompt has the keys, so Enter sends it.
-Goes to: the prompt
+## Send an answer from a page
+Sees: the answer of its button goes to the agent at once, and the prompt stays as it was.
+Goes to: stays
+
+## Read an agent's options
+Sees: a tab for each question and one for Submit, with a filled box on each answered question. Under them the question, its options with the text beside each, and how many are answered. One question has no tabs.
+Goes to: stays
+
+## Press the options
+Sees: the options take the keys, with a line that names each key. Escape gives the keys back to the prompt, which stays as it was.
+Goes to: stays
+
+## Open an option
+Sees: its details under it, drawn as a reply draws them, with any diagram, picture, or artifact in them. The same key closes it.
+Goes to: stays
+
+## Comment on an option
+Sees: their comment beside that option, after a pencil.
+Goes to: stays
+
+## Pick an option
+Sees: a check on the option, and the box of its question filled.
+Goes to: stays
+
+## Review the answer before it goes
+Sees: on the Submit tab, each question with its pick and comments, and "No answer yet" in red where one is missing. A press on one goes back to it.
+Goes to: stays
+
+## Submit the options
+Sees: the options as they sent them, with "Sent 14:20" and "Answer again" on the title line. The prompt stays as it was. A refused answer stands in the options again, with the reason.
+Goes to: stays
+
+## Answer the options again
+Sees: the options open again, from the picks they sent.
+Goes to: stays
+
+## Look back at an answer
+Sees: what they picked, on the version they answered. A newer version stands there unanswered, with "Sent 14:20" for the one before.
+Goes to: stays
 
 ## Open an artifact full screen
 Sees: the page from its start.

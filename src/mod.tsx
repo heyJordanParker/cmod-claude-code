@@ -1,4 +1,6 @@
 import { commands, defineMod, messageOf, sessions } from '../node_modules/@cmodjs/core/mod.js'
+import { keepAnswers } from './answers.js'
+import { keysOf } from './keys.js'
 import { agentWidget } from './replies/agents.js'
 import { contextWidget } from './widgets/context.js'
 import { artifactsIn } from './replies/artifacts.js'
@@ -37,7 +39,8 @@ export const cmodClaudeCode = defineMod({
     rolesOf(mod)
     messageRows(mod)
     referencesIn(mod)
-    const showPages = artifactsIn(mod)
+    const answers = keepAnswers(mod)
+    const showPages = artifactsIn(mod, keysOf(mod), answers)
     emphasis(mod)
     blocks(mod)
     const showPictures = attachments(mod)
@@ -55,5 +58,7 @@ export const cmodClaudeCode = defineMod({
     follow(mod, 'cmod-claude-code/DefaultModel', keepsModel)
     follow(mod, 'cmod-claude-code/Pages', showPages)
     follow(mod, 'cmod-claude-code/Pictures', showPictures)
+    follow(mod, 'cmod/Board', answers.showBoard)
+    follow(mod, 'anyhost/KeyValue', answers.showShared)
   },
 })

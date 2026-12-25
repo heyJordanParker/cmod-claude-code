@@ -16,7 +16,8 @@ It copies Lens and k9s, clients of the Kubernetes API: each mod serves its data 
 
 ## Depends on
 
-- cmod, for the session, `cmod serve`, its `cmod/Agents` catalog, each session's `roles`, and the Board's `references`, `describe`, and `open`.
+- cmod, for the session, `cmod serve`, its `cmod/Agents` catalog, each session's `roles`, the Board's `references`, `describe`, and `open`, and the artifacts with the answers a person gives in them.
 - Whichever mod provides `cmod/Opener` for a thread, a channel, or a project, as cmod-web-ui does, to open a reference a person presses.
 - agent-browser, whose hidden browser draws the pages of artifacts. Without it a page is one line that says so.
+- anyhost (`anyhost/KeyValue`), which keeps what a person picked in an agent's options and has not sent on each of their devices. Without it a session keeps its own.
 - totalrecall (`totalrecall/Recall`) and oneclaude (`oneclaude/Pool`), each only while it provides its interface.

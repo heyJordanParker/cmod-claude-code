@@ -130,7 +130,7 @@ export type PageAt = {
 export type PageField = { readonly x: number; readonly y: number; readonly columns: number; readonly rows: number }
 
 // A page's newest picture, `at` naming it for the next ask, the texts its
-// buttons answered since, and why it can't be read.
+// buttons answered since with what the page stored, and why it can't be read.
 export type PageAnswer = {
   readonly at?: number
   readonly png?: string
@@ -138,6 +138,7 @@ export type PageAnswer = {
   readonly rows?: number
   readonly fields?: readonly PageField[]
   readonly replies?: readonly string[]
+  readonly stored?: Readonly<Record<string, string>>
   readonly failure?: string
 }
 
@@ -154,6 +155,14 @@ declare module 'claude-code' {
   }
 
   interface CmodInterfaces {
+    // What each app keeps for the person on every device they have.
+    'anyhost/KeyValue': {
+      methods: {
+        all(store: string): Readonly<Record<string, unknown>> | null
+        set(store: string, key: string, value: unknown): void
+      }
+      events: { Change: { readonly store: string; readonly keys: readonly string[] } }
+    }
     'cmod-claude-code/Pages': {
       methods: {
         next(page: PageAt, after: number | null): PageAnswer | null
