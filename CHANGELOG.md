@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Fixed
+
+- A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+
 ## [0.8.0]
 
 ### Added
@@ -18,7 +22,6 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ### Fixed
 
-- A drag in a page follows your hand sooner, because its moves no longer wait for each other.
 - A session opens at once while cmod lists all your sessions, and right after cmod starts. Each read waited for the list, and for a check of every kept session that ran for minutes on a busy computer.
 
 ## [0.7.5]
