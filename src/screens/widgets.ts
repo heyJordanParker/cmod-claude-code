@@ -114,9 +114,16 @@ function moved(places: Places, widget: Listed, move: Move): Places {
 
 type Band = 'AbovePrompt' | 'PromptHint' | 'SessionMode' | 'Spinner' | 'TurnDuration'
 
-const bands: readonly Band[] = ['AbovePrompt', 'PromptHint', 'SessionMode', 'Spinner', 'TurnDuration']
+// Claude Code takes each value it follows only as a constant of its own.
+const abovePrompt = { plugin: 'cmod-claude-code', key: 'AbovePrompt' } as const
 
-const drawnOf = <Of extends Band>(band: Of) => ({ plugin: 'cmod-claude-code', key: band }) as const
+const promptHint = { plugin: 'cmod-claude-code', key: 'PromptHint' } as const
+
+const sessionMode = { plugin: 'cmod-claude-code', key: 'SessionMode' } as const
+
+const spinner = { plugin: 'cmod-claude-code', key: 'Spinner' } as const
+
+const turnDuration = { plugin: 'cmod-claude-code', key: 'TurnDuration' } as const
 
 type Render = Parameters<typeof styledAt>[0]
 
@@ -127,10 +134,20 @@ let redrawBand: ((band: Band) => Promise<void>) | undefined
 // Claude Code draws a row again when a value its drawing read changes, so a
 // widget that changes draws its own row again and no other part of the screen.
 export function followBands(addHook: AddHook): void {
-  addHook('ui.render', { component: [...bands] }, async ($, e, next) => {
+  addHook('ui.render', { component: ['AbovePrompt', 'PromptHint', 'SessionMode', 'Spinner', 'TurnDuration'] }, async ($, e, next) => {
     if (drawBand === undefined) return next(e)
-    redrawBand ??= async (band) => void (await $.state.set(drawnOf(band), (await $.state.get(drawnOf(band))).version + 1))
-    await $.state.get(drawnOf(e.component as Band))
+    redrawBand ??= async (band) => {
+      if (band === 'AbovePrompt') await $.state.set(abovePrompt, (await $.state.get(abovePrompt)).version + 1)
+      if (band === 'PromptHint') await $.state.set(promptHint, (await $.state.get(promptHint)).version + 1)
+      if (band === 'SessionMode') await $.state.set(sessionMode, (await $.state.get(sessionMode)).version + 1)
+      if (band === 'Spinner') await $.state.set(spinner, (await $.state.get(spinner)).version + 1)
+      if (band === 'TurnDuration') await $.state.set(turnDuration, (await $.state.get(turnDuration)).version + 1)
+    }
+    if (e.component === 'AbovePrompt') await $.state.get(abovePrompt)
+    if (e.component === 'PromptHint') await $.state.get(promptHint)
+    if (e.component === 'SessionMode') await $.state.get(sessionMode)
+    if (e.component === 'Spinner') await $.state.get(spinner)
+    if (e.component === 'TurnDuration') await $.state.get(turnDuration)
     return (await drawBand(e as never, next as never)) as never
   })
 }
