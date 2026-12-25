@@ -5,7 +5,7 @@ import * as elements from '../node_modules/@cmodjs/core/ui/elements.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import { contextHidden } from './layout.js'
 
-const role = (name: string, color = ''): Role => ({ name, description: '', color, instructions: '', permissions: { deny: [], ask: [] }, settings: {} })
+const role = (name: string, color = ''): Role => ({ name, description: '', color, instructions: '', permissions: { deny: [], ask: [] }, model: null, effort: null, tools: null, settings: {} })
 
 const folder = '/test/home/.agents/roles'
 

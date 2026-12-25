@@ -92,10 +92,10 @@ test('a reply tells what its price needs, and a later page tells it again once a
   expect(readFrom(folder, null).requests.at(-2)).toEqual(final)
 })
 
-test("a session's metadata, parent, and goal are in what it says of itself", () => {
+test("a session's metadata and the session it is a fork of are in what it says of itself", () => {
   const folder = newSession()
   const { cursor } = readFrom(folder, null).last
-  const metadata = { harness: 'claude-code', parent: 'e1000000-0000-4000-8000-000000000000', isHeadless: true, metadata: { lane: 'reads' } }
+  const metadata = { harness: 'claude-code', forkedFrom: 'e1000000-0000-4000-8000-000000000000', isHeadless: true, metadata: { lane: 'reads' } }
   updateSession(session, { metadata: metadata as never })
 
   expect(readFrom(folder, cursor).last.session.metadata).toEqual(metadata as never)
