@@ -4,6 +4,17 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Added
+
+- A session that a safety flag moved to another model goes back to its own model once the turn ends, with the same effort. Each new flag makes it wait longer: 2 turns, 4, 8, and at most 16. A model you pick yourself stays, and so does your default for new sessions.
+- cmod can read the question a session waits at, with each choice, off its terminal. Its next version shows it on the Board.
+
+### Changed
+
+- The text of a reply holds no icon. One an agent wrote is left out, and a status and a callout show their words alone.
+
 ## [0.6.1]
 
 ### Fixed

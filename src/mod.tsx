@@ -12,6 +12,7 @@ import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
 import { harnessSession } from './harness.js'
 import { tellProfile } from './profile.js'
+import { ownModel } from './own-model.js'
 import { keepSkills } from './skills.js'
 import { subagentsOf } from './subagents.js'
 import { rolesOf } from './roles/roles.js'
@@ -28,6 +29,7 @@ export const cmodClaudeCode = defineMod({
     harnessSession(mod)
     keepSkills(mod)
     tellProfile(mod)
+    const keepsModel = ownModel(mod)
     const pool = poolSection(mod)
     contextWidget(mod)
     agentWidget(mod)
@@ -50,6 +52,7 @@ export const cmodClaudeCode = defineMod({
     sessions.current.onPrompt(readCommands)
     follow(mod, 'totalrecall/Recall', recall)
     follow(mod, 'oneclaude/Pool', pool)
+    follow(mod, 'cmod-claude-code/DefaultModel', keepsModel)
     follow(mod, 'cmod-claude-code/Pages', showPages)
     follow(mod, 'cmod-claude-code/Pictures', showPictures)
   },

@@ -6,7 +6,7 @@ cmod-claude-code is the Claude Code adapter and UI of [Claude Mod Manager](https
 ██████████▌█████████  52% · next refill in 34m · 34 agents [ + ]  agent cto  role unlocked
 ```
 
-- **Reply styling.** `<mark>`, `<kbd>`, `<icon>`, callouts, `<details>`, and framed, diffed code draw as pills, keys, glyphs, and boxes.
+- **Reply styling.** `<mark>`, `<kbd>`, callouts, `<details>`, and framed, diffed code draw as pills, keys, and boxes.
 - **Roles.** The session's roles show below the prompt, and /roles opens every role with its rules and problems.
 - **oneclaude.** The combined usage line below the prompt, and the Accounts view on + or /accounts.
 - **totalrecall.** The recall badge, once totalrecall provides `totalrecall/Recall`.

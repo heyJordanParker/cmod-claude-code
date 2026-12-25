@@ -8427,7 +8427,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8473,7 +8473,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8803,7 +8803,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -8841,7 +8841,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -8899,7 +8899,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -8949,7 +8949,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -9000,7 +9000,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -9057,11 +9057,11 @@ function contextWidget(mod) {
   sessions.current.onUsageChange(take);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/hooks/clients.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/hooks/clients.ts
 var star = (artifact) => Client({ key: `page-star:${artifact}`, module: "./star.tsx", width: 1, height: 1, props: {} });
 var pageInput = (artifact, key, { x, y, columns, rows }, takesKeys) => Box({ position: "absolute", top: y, left: x, width: columns, height: rows, children: [Client({ key, module: "./page-input.tsx", width: columns, height: rows, props: { artifact, x, y, takesKeys } })] });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/pages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/pages.ts
 var placeKey = /(?:^|[^a-z-])(page|page-star):(ar_[a-z2-7]{12})$/;
 var screen;
 var places = new Map;
@@ -9249,7 +9249,7 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/references.ts
 var referencesMemory = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var shownIn;
@@ -9453,7 +9453,7 @@ function referencesIn(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/artifacts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/artifacts.ts
 var artifactsMemory = { artifacts: {} };
 var columnsMax = 80;
 var address = /^artifact:(ar_[a-z2-7]{12})$/;
@@ -9782,7 +9782,7 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/attachments.ts
 var address2 = "attachment:";
 function fileOf(node) {
   if (node.type !== "link" && node.type !== "image" || node.url?.startsWith(address2) !== true)
@@ -9892,15 +9892,12 @@ function attachments(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
 var tagged = /<(mark|kbd|ins|del|small|progress|icon|button)\b[^>]*>/i;
-var iconTag = /^<icon\b([^>]*?)\/?>$/i;
-var iconClose = /^<\/icon\s*>$/i;
-var iconName2 = /\bname\s*=\s*["']([^"']*)["']/i;
 function cellsOf(text) {
   return [...text].length;
 }
@@ -9909,7 +9906,8 @@ var commandNames = new Set;
 function setCommands(names) {
   commandNames = new Set(names.map((name) => name.replace(/^\//, "")));
 }
-var hiddenTag = /^<\/?progress\b[^>]*>$/i;
+var hiddenTag = /^<\/?(progress|icon)\b[^>]*>$/i;
+var leavesSpace = /^(?:[\s.,;:!?)]|$)/;
 var openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i;
 var closeTag = /^<\/(mark|kbd|ins|del|small|button)\s*>$/i;
 var toneColors = { success: "success", warning: "warning", danger: "error", info: "suggestion" };
@@ -9919,57 +9917,7 @@ var toneWords = {
   success: ["done", "passed", "pass", "fixed", "verified", "observed", "shipped", "live", "ready", "merged", "approved", "safe", "healthy", "complete", "completed", "ok"],
   info: []
 };
-var wordIcons = {
-  failed: "x",
-  failing: "x",
-  fail: "x",
-  error: "x",
-  rejected: "x",
-  blocked: "ban",
-  broken: "chain-broken",
-  unsafe: "shield",
-  down: "arrow-down",
-  "costs money": "dollar",
-  destructive: "trash",
-  irreversible: "lock",
-  "needs you": "user",
-  decision: "branch",
-  unverified: "question",
-  partial: "adjust",
-  skipped: "forward",
-  "in progress": "spinner",
-  pending: "clock",
-  waiting: "clock",
-  "at risk": "warning",
-  review: "eye",
-  todo: "tasks",
-  stale: "history",
-  draft: "pencil-square-o",
-  done: "check",
-  passed: "check",
-  pass: "check",
-  fixed: "wrench",
-  verified: "check",
-  observed: "eye",
-  shipped: "rocket",
-  live: "rocket",
-  ready: "check",
-  merged: "branch",
-  approved: "thumbs-up",
-  safe: "shield",
-  healthy: "heart",
-  complete: "check",
-  completed: "check",
-  ok: "check",
-  inferred: "lightbulb"
-};
-var knownWords = Object.keys(wordIcons).sort((a, b) => b.length - a.length);
 var codeChip = { color: "permission", backgroundColor: "userMessageBackground" };
-function wordIconOf(label) {
-  const word = label.replace(/\s+/g, " ").trim().toLowerCase();
-  const known = knownWords.find((each) => word === each || word.startsWith(each) && /[ :]/.test(word.charAt(each.length)));
-  return known === undefined ? undefined : iconNamed(wordIcons[known]);
-}
 function toneOf(label, attributes = "") {
   const named = /\bclass\s*=\s*["']?(success|warning|danger|info)\b/i.exec(attributes)?.[1]?.toLowerCase();
   if (named !== undefined)
@@ -10010,10 +9958,7 @@ function badgeOf(inside, attributes, look) {
   const label = inside.map(plainOf).join("");
   const color = toneColors[toneOf(label, attributes)];
   const frame = { bold: true, color: "inverseText", backgroundColor: color };
-  const first = inside[0];
-  const hasOwnIcon = first?.type === "html" && iconTag.test(first.value ?? "");
-  const wordIcon = drawnIn().hasNerdFont && !hasOwnIcon ? wordIconOf(label) : undefined;
-  const body = [...wordIcon === undefined ? [] : [{ text: `${wordIcon} `, look: frame }], ...framed(inside, look, frame)];
+  const body = framed(inside, look, frame);
   if (drawnIn().hasNerdFont)
     return [{ text: "", look: { color } }, ...body, { text: "", look: { color } }];
   return [{ text: " ", look: frame }, ...body, { text: " ", look: frame }];
@@ -10058,8 +10003,15 @@ function segmentsOf(nodes, look = {}, inner = {}) {
     const node = nodes[at];
     if (node.type === "html" && hiddenTag.test(node.value ?? "")) {
       const before = segments.at(-1);
-      if (before !== undefined && before.element === undefined)
+      const next = nodes[at + 1];
+      const isLineStart = segments.every(({ text }) => text === "") || before?.text.endsWith(`
+`) === true;
+      if (isLineStart && next?.type === "text") {
+        segments.push(...segmentsOf([{ ...next, value: (next.value ?? "").trimStart() }], look, inner));
+        at += 1;
+      } else if (!isLineStart && before !== undefined && before.element === undefined && before.look.backgroundColor === undefined && (next === undefined || next.type === "text" && leavesSpace.test(next.value ?? ""))) {
         segments.splice(-1, 1, { ...before, text: before.text.trimEnd() });
+      }
       continue;
     }
     const open = node.type === "html" ? openTag.exec(node.value ?? "") : null;
@@ -10085,13 +10037,7 @@ function segmentsOf(nodes, look = {}, inner = {}) {
       segments.push({ text: ` ${file.name} `, look: { ...look, ...referenceChip } });
       continue;
     }
-    const icon = node.type === "html" ? iconTag.exec(node.value ?? "") : null;
-    const glyph = icon === null ? undefined : iconNamed(iconName2.exec(icon[1] ?? "")?.[1]);
-    if (glyph !== undefined) {
-      segments.push({ text: glyph, look });
-      if (nodes[at + 1]?.type === "html" && iconClose.test(nodes[at + 1]?.value ?? ""))
-        at += 1;
-    } else if (node.type === "text" && inner.isPlain !== true)
+    if (node.type === "text" && inner.isPlain !== true)
       segments.push(...referencesOf(node.value ?? "", look, mentionsOf));
     else if (node.type === "text" || node.type === "html")
       segments.push({ text: node.value ?? "", look });
@@ -10144,7 +10090,7 @@ function hasTag(source) {
 }
 function asMarkdown(source) {
   const spans = [];
-  return source.replace(/`+[^`]*?`+/g, (span) => `${spans.push(span) - 1}`).replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, "**$1**").replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, "`$1`").replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, "~~$1~~").replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, "$2").replace(/ ?<\/?progress\b[^>]*>/gi, "").replace(/<icon\b([^>]*?)\/?>(?:\s*<\/icon\s*>)?/gi, (tag, attributes) => iconNamed(iconName2.exec(attributes)?.[1]) ?? tag).replace(/\uE000(\d+)\uE000/g, (_placeholder, index) => spans[Number(index)] ?? "");
+  return source.replace(/`+[^`]*?`+/g, (span) => `${spans.push(span) - 1}`).replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, "**$1**").replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, "`$1`").replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, "~~$1~~").replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, "$2").replace(/^((?:<\/?(?:progress|icon)\b[^>]*>[ \t]*)+)/gim, "").replace(/[ \t]?(?:<\/?(?:progress|icon)\b[^>]*>)+(?=[\s.,;:!?)]|$)/gi, "").replace(/<\/?(?:progress|icon)\b[^>]*>/gi, "").replace(/\uE000(\d+)\uE000/g, (_placeholder, index) => spans[Number(index)] ?? "");
 }
 function paragraphOf(node, look = {}, inner = {}) {
   return wrappedOf(segmentsOf(node.children ?? [], look, inner));
@@ -10271,17 +10217,17 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
 var bannerBackground = /\bbackground(?:-color)?\s*:\s*([a-z]+)/i;
 var calloutTypes = {
-  note: { icon: "ℹ", color: "suggestion", title: "Note" },
-  tip: { icon: "✓", color: "success", title: "Tip" },
-  important: { icon: "◆", color: "merged", title: "Important" },
-  warning: { icon: "⚠", color: "warning", title: "Warning" },
-  caution: { icon: "✕", color: "error", title: "Caution" }
+  note: { color: "suggestion", title: "Note" },
+  tip: { color: "success", title: "Tip" },
+  important: { color: "merged", title: "Important" },
+  warning: { color: "warning", title: "Warning" },
+  caution: { color: "error", title: "Caution" }
 };
 var citeOpen = /^<cite\b[^>]*>$/i;
 var citeClose = /^<\/cite\s*>$/i;
@@ -10356,7 +10302,7 @@ function calloutOf(source) {
     borderColor: color,
     paddingX: 1,
     flexDirection: "column",
-    children: [wrappedOf([{ text: `${type.icon} `, look: { color, bold: true } }, ...title === "" ? [{ text: type.title, look: { color, bold: true } }] : segmentsOf(parsed2(title)[0]?.children ?? [], { color, bold: true })]), ...body === "" ? [] : [Markdown({ text: body })]]
+    children: [wrappedOf(title === "" ? [{ text: type.title, look: { color, bold: true } }] : segmentsOf(parsed2(title)[0]?.children ?? [], { color, bold: true })), ...body === "" ? [] : [Markdown({ text: body })]]
   });
 }
 function citeOf(node) {
@@ -10424,7 +10370,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -10549,7 +10495,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -10558,7 +10504,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/replies/messages.ts
 var nothingShown = { pictures: [], artifacts: [] };
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {}, posts: {} };
@@ -11019,7 +10965,7 @@ function addressOf(line) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/profile.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/profile.ts
 function tellProfile(mod) {
   const { claude } = engineOf(mod);
   let told;
@@ -11042,10 +10988,101 @@ function tellProfile(mod) {
   sessions.current.onSessionStart(() => tell.refresh());
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/own-model.ts
+var ownModelSession = { flagged: null };
+var longestWait = 16;
+var isFlag = false;
+var isGoingBack = false;
+function followFlags(addHook) {
+  addHook("session.append", { message: { name: "model_refusal_fallback" } }, (_claude, e, next) => {
+    if (e.agentId === undefined)
+      isFlag = true;
+    return next(e);
+  });
+  addHook("classic.PreModelSwitch", { source: "command" }, async (_claude, e, next) => {
+    const answer = await next(e);
+    return isGoingBack && answer?.permissionDecision !== "deny" ? { ...answer, permissionDecision: "allow" } : answer;
+  });
+}
+var settled = (wait) => Math.max(2, wait);
+function afterFlag(before, model) {
+  if (before === null)
+    return { model, turns: 1, wait: 0, clean: 0 };
+  if (before.model !== null)
+    return before;
+  const wait = Math.min(settled(before.wait * 2), longestWait);
+  return { model, turns: wait + 1, wait, clean: 0 };
+}
+function ownModel(mod) {
+  const { claude } = engineOf(mod);
+  let defaults;
+  let carried = null;
+  const keep = (flagged) => mod.state.session.flagged = carried = flagged;
+  const goBack = async (model) => {
+    if (defaults === undefined)
+      throw new Error("the program that keeps the default model does not run");
+    const [root, home] = await Promise.all([claude.env.configHome(), claude.env.home()]);
+    const hold = await defaults.hold({ root: root || `${home}/.claude` });
+    isGoingBack = true;
+    try {
+      await claude.command.run({ command: "model", args: model });
+    } finally {
+      isGoingBack = false;
+      await defaults.release(hold);
+    }
+  };
+  const tryBack = async () => {
+    const { flagged } = mod.state.session;
+    if (flagged === null || flagged.model === null)
+      return;
+    await goBack(flagged.model).catch((error) => {
+      keep({ ...flagged, turns: 1 });
+      mod.log(`This session stays on the model it was moved to, and tries ${flagged.model} again after its next turn: ${messageOf(error)}`, { level: "warning" });
+    });
+  };
+  sessions.current.onModelChange(({ model, previous, source }) => {
+    const { flagged } = mod.state.session;
+    const wasFlag = isFlag && source === "auto";
+    isFlag = false;
+    if (wasFlag)
+      keep(afterFlag(flagged, previous));
+    else if (flagged === null)
+      return;
+    else if (model === flagged.model)
+      keep({ ...flagged, model: null, clean: 0 });
+    else if (source !== "auto" && source !== "resume")
+      keep(null);
+  });
+  sessions.current.onTurnEnd(() => {
+    const { flagged } = mod.state.session;
+    if (flagged === null)
+      return;
+    if (flagged.model === null) {
+      const clean = flagged.clean + 1;
+      keep(clean >= settled(flagged.wait) ? null : { ...flagged, clean });
+      return;
+    }
+    const turns = flagged.turns - 1;
+    keep({ ...flagged, turns });
+    if (turns <= 0)
+      tryBack();
+  });
+  sessions.current.onSessionStart({ source: "clear" }, () => {
+    if (carried === null)
+      return;
+    keep(carried.model === null ? null : { ...carried, turns: 0 });
+    tryBack();
+  });
+  return (provider) => {
+    defaults = provider;
+    return () => void (defaults = undefined);
+  };
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -11079,7 +11116,7 @@ function keepSkills(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -11308,7 +11345,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -11418,7 +11455,7 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "proxy unreachable",
   "plugin-off": "plugin off",
@@ -11547,7 +11584,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -11573,7 +11610,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -11672,7 +11709,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -11760,7 +11797,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -11836,7 +11873,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -12338,7 +12375,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/pool.tsx
 var ACTIVE_READ_MS = 30000;
 var REST_READ_MS = 60000;
 function poolSection(mod) {
@@ -12483,7 +12520,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -12519,7 +12556,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -12532,14 +12569,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/state.ts
 var initialState = {
-  session: { ...buttonsSession },
+  session: { ...buttonsSession, ...ownModelSession },
   global: { ...poolGlobal },
   memory: { ...agentMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -12548,6 +12585,7 @@ var cmodClaudeCode = defineMod({
     harnessSession(mod);
     keepSkills(mod);
     tellProfile(mod);
+    const keepsModel = ownModel(mod);
     const pool = poolSection(mod);
     contextWidget(mod);
     agentWidget(mod);
@@ -12566,12 +12604,13 @@ var cmodClaudeCode = defineMod({
     sessions.current.onPrompt(readCommands);
     follow(mod, "totalrecall/Recall", recall);
     follow(mod, "oneclaude/Pool", pool);
+    follow(mod, "cmod-claude-code/DefaultModel", keepsModel);
     follow(mod, "cmod-claude-code/Pages", showPages);
     follow(mod, "cmod-claude-code/Pictures", showPictures);
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/src/restarted-agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/src/restarted-agents.ts
 var unfinished = /^<task-notification>[\s\S]*before the previous session ended/;
 var taskId = /<task-id>([^<]+)<\/task-id>/g;
 var cmodId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -12585,9 +12624,10 @@ function leaveOutRestartedAgents(addHook) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-8uwhQW/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-cMOgS7/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
+  followFlags(addHook);
   followPages(addHook);
   leaveOutRestartedAgents(addHook);
   registerMod(addHook, cmodClaudeCode, options);
