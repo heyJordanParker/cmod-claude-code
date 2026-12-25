@@ -70,31 +70,39 @@ function taskTranscripts(main: Transcript): Transcript[] {
     .map(({ transcript }) => transcript)
 }
 
-const foundFolders = new Map<string, string>()
+// A session can have a file in several project folders. Claude Code goes on in
+// the one of the folder it runs in, so the session is the file written last.
+export function newestTranscript(paths: readonly string[]): string | undefined {
+  let newest: { readonly path: string; readonly at: number } | undefined
+  for (const path of paths) {
+    const at = statSync(path, { throwIfNoEntry: false })?.mtimeMs
+    if (at !== undefined && (newest === undefined || at > newest.at)) newest = { path, at }
+  }
+  return newest?.path
+}
 
-function sessionFolder(session: SessionId, project: string): string | undefined {
-  const key = join(projectsFolder(), session)
-  const isHeldIn = (folder: string) => existsSync(join(folder, `${session}.jsonl`))
-  const known = foundFolders.get(key)
-  const folder = [folderOf(project), ...(known === undefined ? [] : [known])].find(isHeldIn) ?? projectFolders().find(isHeldIn)
-  if (folder === undefined) foundFolders.delete(key)
-  else foundFolders.set(key, folder)
-  return folder
+function sessionFolder(session: SessionId): string | undefined {
+  const path = newestTranscript(projectFolders().map((folder) => join(folder, `${session}.jsonl`)))
+  return path === undefined ? undefined : dirname(path)
+}
+
+export function isInOneFolder(session: SessionId): boolean {
+  return projectFolders().filter((folder) => existsSync(join(folder, `${session}.jsonl`))).length === 1
 }
 
 export function hasTranscript(session: SessionId): boolean {
-  return sessionFolder(session, '') !== undefined
+  return sessionFolder(session) !== undefined
 }
 
 export function transcriptPaths(session: SessionId, project: string): string[] {
-  const folder = existsSync(join(folderOf(project), `${session}.jsonl`)) ? folderOf(project) : sessionFolder(session, project)
+  const folder = existsSync(join(folderOf(project), `${session}.jsonl`)) ? folderOf(project) : sessionFolder(session)
   if (folder === undefined) return []
   const main = { path: join(folder, `${session}.jsonl`), folder, session, task: undefined }
   return [main.path, ...taskTranscripts(main).map((transcript) => transcript.path)]
 }
 
-export function sessionTranscripts(session: SessionId, project: string): Transcript[] {
-  const folder = sessionFolder(session, project)
+export function sessionTranscripts(session: SessionId): Transcript[] {
+  const folder = sessionFolder(session)
   if (folder === undefined && session === process.env['CLAUDE_CODE_SESSION_ID']) return []
   if (folder === undefined) throw new Error(`No Claude Code transcript is named ${session}.jsonl under ${projectsFolder()}. cmod sessions list --every-project lists the sessions.`)
   const main = { path: join(folder, `${session}.jsonl`), folder, session, task: undefined }
@@ -391,8 +399,8 @@ export function count(key: string, options: Readonly<Record<string, unknown>>): 
   return typeof options[key] === 'number' ? { [key]: options[key] } : {}
 }
 
-export function readUsage(request: { readonly session: SessionId; readonly project: string; readonly task?: SubagentId }): Usage {
-  const transcripts = sessionTranscripts(request.session, request.project)
+export function readUsage(request: { readonly session: SessionId; readonly task?: SubagentId }): Usage {
+  const transcripts = sessionTranscripts(request.session)
   const transcript = transcripts.find((each) => each.task === request.task)
   if (transcript === undefined) throw new Error(`Session ${request.session} has no task ${request.task ?? ''}.`)
   const size = sizeOf(transcript.path)

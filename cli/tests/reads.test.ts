@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createConversation, emptyConversation } from '@cmodjs/core/session/conversation.js'
@@ -182,6 +182,58 @@ test('a session starts again when its state is gone or its transcript got shorte
   expect(changes(session, { after: last.cursor }, mkdtempSync(join(home, 'kept-')))).toMatchObject({ isRestart: true, changes: whole.changes as never })
   writeFileSync(transcript, lines(main.slice(0, 2)))
   expect(changes(session, { after: last.cursor }, folder).isRestart).toBe(true)
+})
+
+// Claude Code goes on with a session in another folder under its id, and the
+// file it wrote before stays where it was.
+function goOnIn(folder: string, text: string, at: number): string {
+  const file = join(home, 'claude', 'projects', folder, `${session}.jsonl`)
+  mkdirSync(join(file, '..'), { recursive: true })
+  writeFileSync(file, lines([row('user', 30, text), row('assistant', 31, [{ type: 'text', text: `${text} Done.` }])]))
+  utimesSync(file, at, at)
+  return file
+}
+
+test('a session that went on in another folder reads from the file Claude Code writes to', () => {
+  rmSync(project, { recursive: true, force: true })
+  // The file system lists the two folders in one order, so each of them holds
+  // the newest file once.
+  for (const [older, newer] of [['-work-one', '-work-two'], ['-work-two', '-work-one']] as const) {
+    goOnIn(older, 'The old question.', 1000)
+    const file = goOnIn(newer, 'The new question.', 2000)
+    const folder = mkdtempSync(join(home, 'kept-'))
+    const revision = () => sessions().find(({ native }) => native === session)?.revision
+    const before = revision()
+
+    expect(said(readFrom(folder, null).changes)).toEqual(['The new question.', 'The new question. Done.'])
+    expect(state(session, folder)).not.toBeNull()
+    appendFileSync(file, lines([row('assistant', 32, [{ type: 'text', text: 'More.' }])]))
+    expect(revision()).not.toBe(before as string)
+  }
+  for (const each of ['-work-one', '-work-two']) rmSync(join(home, 'claude', 'projects', each), { recursive: true })
+})
+
+test('a session read before it went on in another folder is read again from its start', () => {
+  const folder = newSession()
+  utimesSync(transcript, 1000, 1000)
+  const { last } = readFrom(folder, null)
+  const file = goOnIn('-work-two', 'The new question.'.repeat(1000), 2000)
+
+  const next = changes(session, { after: last.cursor }, folder)
+
+  expect(next.isRestart).toBe(true)
+  expect(said(next.changes)[0]).toStartWith('The new question.')
+  rmSync(join(file, '..'), { recursive: true })
+})
+
+test('a session whose file moved to another folder is read on from where it was', () => {
+  const folder = newSession()
+  const { last } = readFrom(folder, null)
+  const moved = join(home, 'claude', 'projects', '-work-two')
+  renameSync(project, moved)
+
+  expect(changes(session, { after: last.cursor }, folder)).toMatchObject({ isRestart: false, changes: [] })
+  rmSync(moved, { recursive: true })
 })
 
 test('every place finds its message again, a tool result with the call it answers', () => {

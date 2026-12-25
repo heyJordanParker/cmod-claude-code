@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { NativeId, sessionOfNative, type SessionId, type SubagentId } from '@cmodjs/core/ids.js'
 import { claudeCodeHarness, isObject, type SessionMetadata } from '@cmodjs/core/records.js'
 import { Message, type Unplaced } from '@cmodjs/core/session/context/turn/message/message.js'
@@ -8,7 +8,7 @@ import { ToolResult } from '@cmodjs/core/session/context/turn/message/tool-resul
 import { createConversation, emptyConversation, metadataOf, type ConversationState, type SessionChange } from '@cmodjs/core/session/conversation.js'
 import { UsageChange } from '@cmodjs/core/session/session.js'
 import type { Request } from '@cmodjs/core/telemetry.js'
-import { factsAfter, hasTranscript, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
+import { factsAfter, hasTranscript, isInOneFolder, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
 
 export type HeldSession = { readonly native: NativeId; readonly revision: string }
 
@@ -23,6 +23,7 @@ export type ChangePage = { readonly changes: readonly PlacedChange[]; readonly r
 export type Handover = { readonly files: readonly { readonly path: string; readonly offset: number }[]; readonly state: ConversationState; readonly session: Partial<SessionFacts>; readonly messages: string }
 
 type Kept = {
+  readonly folder?: string
   readonly offsets: Readonly<Record<string, number>>
   readonly state: ConversationState
   readonly facts: Facts
@@ -64,18 +65,20 @@ function namesIn(folder: string, listed: Map<string, Listing>): ReadonlySet<stri
 
 export function sessions(): HeldSession[] {
   const listed = new Map<string, Listing>()
-  const found = new Map<NativeId, { readonly revision: string; readonly changedAt: number }>()
+  const found = new Map<NativeId, { readonly revision: string; readonly changedAt: number; readonly writtenAt: number }>()
   for (const folder of projectFolders()) {
     const names = namesIn(folder, listed)
     for (const name of names) {
       const native = transcriptName.exec(name)?.[1]
-      if (!NativeId.is(native) || found.has(native)) continue
+      if (!NativeId.is(native)) continue
+      const other = found.get(native)
+      if (other !== undefined && other.writtenAt >= (statSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0)) continue
       const subagents = join(folder, native, 'subagents')
       const tasks = names.has(native) ? [...namesIn(subagents, listed)].filter((each) => subagentName.test(each)) : []
       const files = [join(folder, name), ...tasks.map((each) => join(subagents, each))]
       const stats = files.map((path) => statSync(path, { throwIfNoEntry: false }))
       const seen = stats.map((stat) => (stat === undefined ? '' : `${stat.size}:${stat.mtimeMs}`))
-      found.set(native, { revision: Bun.hash(seen.join()).toString(36), changedAt: stats.reduce((latest, stat) => Math.max(latest, stat?.mtimeMs ?? 0), 0) })
+      found.set(native, { revision: Bun.hash(seen.join()).toString(36), changedAt: stats.reduce((latest, stat) => Math.max(latest, stat?.mtimeMs ?? 0), 0), writtenAt: stats[0]?.mtimeMs ?? 0 })
     }
   }
   listings = listed
@@ -83,7 +86,7 @@ export function sessions(): HeldSession[] {
 }
 
 function transcriptsOf(native: string): Transcript[] {
-  return sessionTranscripts(sessionOf(native), '')
+  return sessionTranscripts(sessionOf(native))
 }
 
 function sessionOf(native: string): SessionId {
@@ -169,6 +172,7 @@ function readOn(session: SessionId, transcripts: readonly Transcript[], start: K
   return {
     page: { changes: placed, requests: [...requests.values()], session: sessionFacts(facts, conversation.state), isLast: isEnded },
     next: {
+      ...(transcripts[0] === undefined ? {} : { folder: transcripts[0].folder }),
       offsets: Object.fromEntries(transcripts.map(({ path, task }) => [task ?? '', reached.get(path) ?? offsets.get(path) ?? 0])),
       state: conversation.state,
       facts,
@@ -197,7 +201,16 @@ function sessionFacts({ title, customTitle, model, modelChoice, color, agentType
   return { title: customTitle ?? title, model: modelChoice ?? model, color: color === 'default' ? null : color, agentType: agentChoice ?? agentType, effort, cwd, forkedFrom: forkedFrom === null ? null : NativeId.parse(forkedFrom), metadata: metadataOf(state), goal: state.goal ?? null }
 }
 
+// A session that went on in another folder is another file, so what was read of
+// the one it left says nothing about it. A file that moved is still the same.
+// What an earlier version kept names no folder.
+function isSameFile({ folder }: Kept, [main]: readonly Transcript[]): boolean {
+  if (main === undefined || folder === main.folder) return true
+  return folder === undefined ? isInOneFolder(main.session) : !existsSync(join(folder, basename(main.path)))
+}
+
 function isReadOn(kept: Kept, transcripts: readonly Transcript[]): boolean {
+  if (!isSameFile(kept, transcripts)) return false
   const paths = new Map(transcripts.map(({ path, task }) => [task ?? '', path]))
   return Object.entries(kept.offsets).every(([task, offset]) => {
     const path = paths.get(task)
@@ -245,8 +258,8 @@ function placesOf({ files, messages: held }: Handover): string {
   }).join('\n')
 }
 
-function cursorOf({ offsets, held }: Kept): string {
-  return `${readsVersion}-${offsets[''] ?? 0}-${Bun.hash(JSON.stringify([offsets, held?.offset])).toString(36)}`
+function cursorOf({ folder, offsets, held }: Kept): string {
+  return `${readsVersion}-${offsets[''] ?? 0}-${Bun.hash(JSON.stringify([folder, offsets, held?.offset])).toString(36)}`
 }
 
 const cursorPattern = new RegExp(`^${readsVersion}-\\d+-[0-9a-z]+$`)

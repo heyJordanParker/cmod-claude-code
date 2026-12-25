@@ -17,7 +17,7 @@ const surroundingMessages = 3
 
 export function readPart(session: SessionId, part: string, options: Options): unknown {
   const { task } = taskOf(options)
-  if (part === 'usage') return readUsage({ session, project: '', ...(task === undefined ? {} : { task }) })
+  if (part === 'usage') return readUsage({ session, ...(task === undefined ? {} : { task }) })
   if (part === 'messages') return messagesIn(session, readSession(session), task, options)
   if (part === 'turns') return turnsIn(readSession(session), task, options)
   if (part === 'contexts') return contextsIn(session, readSession(session), task)
@@ -52,7 +52,7 @@ function messagesIn(session: SessionId, { entries }: Session, task: string | und
   const { turn, after, around } = { ...text('turn', options), ...text('after', options), ...text('around', options) }
   const { last, surrounding = surroundingMessages } = { ...count('last', options), ...count('surrounding', options) }
   const own = entries.filter((entry) => entry.task === task)
-  const reader = placeReader(sessionTranscripts(session, ''))
+  const reader = placeReader(sessionTranscripts(session))
   const read = (chosen: readonly Entry[]) =>
     chosen.map(({ place, ...entry }) => {
       const message = reader.messageAt(place)
