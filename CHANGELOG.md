@@ -7,6 +7,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+
+## [0.7.5]
+
+### Fixed
+
 - A session you leave open no longer slows down each time this mod updates. Each update left the mod's old listeners behind, and they went on answering every event. This version needs cmod 36.0.0.
 
 ## [0.7.4]
