@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { BelowPrompt } from '../node_modules/@cmodjs/core/mod.js'
+import { BelowPrompt, providers } from '../node_modules/@cmodjs/core/mod.js'
 import { partMethods } from '../node_modules/@cmodjs/core/runtime/ui.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
@@ -81,7 +81,8 @@ async function paced() {
   let redraws: (() => unknown)[] = []
   tested.fakes.clock.after = (ms, run) => {
     if (ms === 60_000) return redraws.push(run), { cancel: () => void (redraws = redraws.filter((each) => each !== run)) }
-    const timer = setTimeout(run, ms)
+    // The library starts a repeat with one wait, so a bar's first frame is not left to the real clock.
+    const timer = setTimeout(run, ms <= FRAME_MS ? 0 : ms)
     return { cancel: () => clearTimeout(timer) }
   }
   await tested.start()
@@ -91,9 +92,15 @@ async function paced() {
     for (const timer of timers.filter((each) => each.ms === ms)) timer.run()
     await tested.settle()
   }
+  // The mod hears a change some time after it was told, and settle does not wait for it. This listener hears it right after the mod does.
+  const [pool] = await providers('oneclaude/Pool')
+  let heard = () => undefined as void
+  pool?.onChange(() => heard())
   const told = async (used: number) => {
+    const isHeard = new Promise<void>((done) => (heard = done))
     view.current = { reading: { status: { ...status, pool: { ...status.pool, used } }, blocks: {} }, problem: null }
     tested.providers[0].tell('Change', { change: 2 })
+    await isHeard
     await tested.settle()
   }
   const look = async (isActive: boolean) => {
