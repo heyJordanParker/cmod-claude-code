@@ -1,5 +1,9 @@
 # A reply in Claude Code
 
+## Read a reply
+Sees: words alone. An icon the agent wrote is left out, and a status, a callout, and the name of an agent, a channel, a thread, or a time hold none.
+Goes to: stays
+
 ## Read a sentence that names a file
 Sees: the file's name as a chip in the sentence, and the file whole under the paragraph, once also when the paragraph names it twice: a picture, a diagram, or its text. A file still on its way shows its name with a circle, and one that can't be read shows why in one line.
 Goes to: stays

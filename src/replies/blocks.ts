@@ -15,14 +15,14 @@ const bannerColors: Readonly<Record<string, string>> = { saddlebrown: '#8b4513',
 
 const bannerBackground = /\bbackground(?:-color)?\s*:\s*([a-z]+)/i
 
-type CalloutType = { readonly icon: string; readonly color: string; readonly title: string }
+type CalloutType = { readonly color: string; readonly title: string }
 
 const calloutTypes: Readonly<Record<string, CalloutType>> = {
-  note: { icon: 'ℹ', color: 'suggestion', title: 'Note' },
-  tip: { icon: '✓', color: 'success', title: 'Tip' },
-  important: { icon: '◆', color: 'merged', title: 'Important' },
-  warning: { icon: '⚠', color: 'warning', title: 'Warning' },
-  caution: { icon: '✕', color: 'error', title: 'Caution' },
+  note: { color: 'suggestion', title: 'Note' },
+  tip: { color: 'success', title: 'Tip' },
+  important: { color: 'merged', title: 'Important' },
+  warning: { color: 'warning', title: 'Warning' },
+  caution: { color: 'error', title: 'Caution' },
 }
 
 const citeOpen = /^<cite\b[^>]*>$/i
@@ -96,7 +96,7 @@ function calloutOf(source: string): JSX.Element | undefined {
     borderColor: color,
     paddingX: 1,
     flexDirection: 'column',
-    children: [wrappedOf([{ text: `${type.icon} `, look: { color, bold: true } }, ...(title === '' ? [{ text: type.title, look: { color, bold: true } } as const] : segmentsOf(parsed(title)[0]?.children ?? [], { color, bold: true }))]), ...(body === '' ? [] : [Markdown({ text: body })])],
+    children: [wrappedOf(title === '' ? [{ text: type.title, look: { color, bold: true } }] : segmentsOf(parsed(title)[0]?.children ?? [], { color, bold: true })), ...(body === '' ? [] : [Markdown({ text: body })])],
   })
 }
 

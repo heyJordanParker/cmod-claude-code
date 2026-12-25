@@ -423,12 +423,12 @@ test('a markdown file a reply names draws its styled text, beside a second file 
   ])
 })
 
-test("a callout draws its type's icon and title in a box of its color, and a type cmod does not know draws as a note with its own name", async () => {
+test("a callout draws its type's title in a box of its color, and a type cmod does not know draws as a note with its own name", async () => {
   const tested = testMod(cmodClaudeCode)
 
-  expect(await tested.lines(Reply, { text: '> [!WARNING]\n> The release deletes the index.' } as never)).toEqual(['', '╭──────────────────────────────────────────────────────────────────────────────╮', '│ ⚠ Warning                                                                    │', '│ The release deletes the index.                                               │', '╰──────────────────────────────────────────────────────────────────────────────╯'])
-  expect(await tested.lines(Reply, { text: '> [!tip] Faster reviews\n> Open it with ctrl+o.' } as never)).toEqual(['', '╭──────────────────────────────────────────────────────────────────────────────╮', '│ ✓ Faster reviews                                                             │', '│ Open it with ctrl+o.                                                         │', '╰──────────────────────────────────────────────────────────────────────────────╯'])
-  expect(await tested.lines(Reply, { text: '> [!plan]\n> Ship it.' } as never)).toEqual(['', '╭──────────────────────────────────────────────────────────────────────────────╮', '│ ℹ Plan                                                                       │', '│ Ship it.                                                                     │', '╰──────────────────────────────────────────────────────────────────────────────╯'])
+  expect(await tested.lines(Reply, { text: '> [!WARNING]\n> The release deletes the index.' } as never)).toEqual(['', '╭──────────────────────────────────────────────────────────────────────────────╮', '│ Warning                                                                      │', '│ The release deletes the index.                                               │', '╰──────────────────────────────────────────────────────────────────────────────╯'])
+  expect(await tested.lines(Reply, { text: '> [!tip] Faster reviews\n> Open it with ctrl+o.' } as never)).toEqual(['', '╭──────────────────────────────────────────────────────────────────────────────╮', '│ Faster reviews                                                               │', '│ Open it with ctrl+o.                                                         │', '╰──────────────────────────────────────────────────────────────────────────────╯'])
+  expect(await tested.lines(Reply, { text: '> [!plan]\n> Ship it.' } as never)).toEqual(['', '╭──────────────────────────────────────────────────────────────────────────────╮', '│ Plan                                                                         │', '│ Ship it.                                                                     │', '╰──────────────────────────────────────────────────────────────────────────────╯'])
 })
 
 test('a callout, a quote, and a list item draw the blocks inside them with every style, so they nest', async () => {
@@ -437,7 +437,7 @@ test('a callout, a quote, and a list item draw the blocks inside them with every
   expect(await tested.lines(Reply, { text: '> [!NOTE] Deploy\n> The old site keeps serving. <mark>Verified</mark>\n>\n> - [x] settings load\n> - [ ] switch' } as never)).toEqual([
     '',
     '╭──────────────────────────────────────────────────────────────────────────────╮',
-    '│ ℹ Deploy                                                                     │',
+    '│ Deploy                                                                       │',
     '│ The old site keeps serving.  Verified                                        │',
     '│                                                                              │',
     '│ ☑ settings load                                                              │',
@@ -449,7 +449,7 @@ test('a callout, a quote, and a list item draw the blocks inside them with every
     '▌ Ship it.',
     '▌',
     '▌ ╭────────────────────────────────────────────────────────────────────────────╮',
-    '▌ │ ⚠ Warning                                                                  │',
+    '▌ │ Warning                                                                    │',
     '▌ │ Deletes the index.                                                         │',
     '▌ ╰────────────────────────────────────────────────────────────────────────────╯',
     '▌ you',
@@ -458,7 +458,7 @@ test('a callout, a quote, and a list item draw the blocks inside them with every
     '',
     '– Run it:',
     '  ╭────────────────────────────────────────────────────────────────────────────╮',
-    '  │ ✓ Tip                                                                      │',
+    '  │ Tip                                                                        │',
     '  │ Faster.                                                                    │',
     '  ╰────────────────────────────────────────────────────────────────────────────╯',
   ])
@@ -470,7 +470,7 @@ const inlineMarks: readonly { readonly source: string; readonly shown: string; r
   { source: '<kbd>ctrl+o</kbd>', shown: 'ctrl+o', raw: ['<kbd', '</kbd'] },
   { source: '<del>11:00</del> <ins>12:00</ins>', shown: '11:00 12:00', raw: ['<del', '</del', '<ins', '</ins'] },
   { source: '<small>older builds</small>', shown: 'older builds', raw: ['<small', '</small'] },
-  { source: '<icon name="check"/> fixed', shown: '✓ fixed', raw: ['<icon', 'name='] },
+  { source: '<icon name="check"/> fixed', shown: 'fixed', raw: ['<icon', 'name='] },
   { source: '`bun test` <ins>runs</ins>', shown: 'bun test', raw: ['`', '<ins'] },
   { source: '**bold** and *italic* <ins>now</ins>', shown: 'bold and italic now', raw: ['**', '*italic', '<ins'] },
   { source: '[the docs](https://cmod.dev/docs) <ins>moved</ins>', shown: 'the docs moved', raw: ['](', '[the', '<ins'] },
@@ -605,15 +605,14 @@ async function inNerdFont() {
   return tested
 }
 
-test('a badge with a Nerd Font draws round caps and its word\'s icon, and code and a key inside a badge keep their own chips', async () => {
+test('a badge with a Nerd Font draws round caps and no icon, and code and a key inside a badge keep their own chips', async () => {
   const tested = await inNerdFont()
 
-  expect(await tested.lines(Reply, { text: 'Parser <mark>Done</mark>, deploy <mark>Needs you</mark>, odd <mark>Bananas</mark>' } as never)).toEqual(['', `Parser  Done, deploy  Needs you, odd Bananas`])
-  expect(await tested.lines(Reply, { text: '<mark><icon name="star"/> Passed `12` <kbd>ctrl o</kbd> **all**</mark>' } as never)).toEqual(['', ` Passed  12   ctrl o  all`])
+  expect(await tested.lines(Reply, { text: 'Parser <mark>Done</mark>, deploy <mark>Needs you</mark>, odd <mark>Bananas</mark>' } as never)).toEqual(['', `Parser Done, deploy Needs you, odd Bananas`])
+  expect(await tested.lines(Reply, { text: '<mark><icon name="star"/> Passed `12` <kbd>ctrl o</kbd> **all**</mark>' } as never)).toEqual(['', `Passed  12   ctrl o  all`])
   const texts = await drawnTexts(tested, 'Parser <mark>Done</mark>')
   expect(texts).toContainEqual({ color: 'success', children: '' })
   expect(texts).toContainEqual({ color: 'success', children: '' })
-  expect(texts).toContainEqual({ bold: true, color: 'inverseText', backgroundColor: 'success', children: ` ` })
   expect(texts).toContainEqual({ bold: true, color: 'inverseText', backgroundColor: 'success', children: 'Done' })
   const composite = await drawnTexts(tested, '<mark>Failed `x` <kbd>ctrl</kbd> <del>old</del></mark>')
   expect(composite).toContainEqual({ color: 'permission', backgroundColor: 'userMessageBackground', children: ` x ` })
@@ -625,16 +624,22 @@ test('a badge without a Nerd Font draws as a square chip with no icon, and still
   const tested = testMod(cmodClaudeCode)
 
   expect(await tested.lines(Reply, { text: 'Parser <mark>Done</mark>, deploy <mark>Needs you</mark> now' } as never)).toEqual(['', `Parser  Done , deploy  Needs you  now`])
-  expect(await tested.lines(Reply, { text: '<mark>Failed `x` <icon name="x"/> <kbd>ctrl</kbd></mark> now' } as never)).toEqual(['', ` Failed  x  ✗  ctrl   now`])
+  expect(await tested.lines(Reply, { text: '<mark>Failed `x` <icon name="x"/> <kbd>ctrl</kbd></mark> now' } as never)).toEqual(['', ` Failed  x   ctrl   now`])
 })
 
-test('<icon name> draws its Nerd Font glyph, its plain symbol without a Nerd Font, and an unknown name as typed', async () => {
-  const tested = await inNerdFont()
+test('an icon an agent wrote is left out, and the words around it read whole', async () => {
+  const nerd = await inNerdFont()
   const plain = testMod(cmodClaudeCode)
-  const text = 'Ship <icon name="check"/> and <icon name="x"></icon> and <icon name="nope"/> and <icon name="dollar"/>'
+  const cases = [
+    ['Ship <icon name="check"/> and <icon name="x"></icon> and <icon name="nope"/>, then <icon name="dollar"/>', 'Ship and and, then'],
+    ['<icon name="check"/> <icon name="x"/> Parser fixed, <icon name="warning"/> docs stale.', 'Parser fixed, docs stale.'],
+    ['Next <icon name="check"/>done', 'Next done'],
+    ['**<icon name="check"/> Done** now', 'Done now'],
+    ['Typed `<icon name="x"/>` stays', 'Typed  <icon name="x"/>  stays'],
+  ] as const
 
-  expect(await tested.lines(Reply, { text } as never)).toEqual(['', 'Ship  and  and <icon name="nope"/> and '])
-  expect(await plain.lines(Reply, { text } as never)).toEqual(['', 'Ship ✓ and ✗ and <icon name="nope"/> and $'])
+  for (const tested of [nerd, plain]) for (const [text, shown] of cases) expect(await tested.lines(Reply, { text } as never)).toEqual(['', shown])
+  expect(await plain.lines(Reply, { text: 'One <ins>two</ins>\n<icon name="check"/> three' } as never)).toEqual(['', 'One two', 'three'])
 })
 
 test('a nested list draws its items as subitems behind tree connectors, and a deeper level carries the parent\'s line', async () => {

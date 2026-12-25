@@ -4,9 +4,18 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- The text of a reply holds no icon. One an agent wrote is left out, and a status and a callout show their words alone.
+
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+
+## [0.6.1]
+
+### Fixed
+
 - A session cmod starts no longer stops at "Allow external CLAUDE.md file imports?" before its first turn. An answer of No you gave stands.
 
 ## [0.6.0]
