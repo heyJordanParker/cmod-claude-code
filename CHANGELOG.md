@@ -4,6 +4,18 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.6.0]
+
+### Added
+
+- cmod can read a session's parent, metadata, goal, state, and the full price of each reply through this mod. Its next major version needs that.
+
+### Fixed
+
+- Plugin commands work on after Claude Code updates itself. They failed with "is not on PATH" until `cmod serve` restarted.
+- A page comes back within seconds after its browser dies. With several pages open it took up to 20 seconds.
+- A busy Mac no longer leaves a project's agents and Skills out of the lists because its reader started late.
+
 ## [0.5.0]
 
 ### Added
