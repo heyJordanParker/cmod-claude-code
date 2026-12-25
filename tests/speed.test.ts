@@ -33,7 +33,7 @@ The build of \`src/file-${index}.ts\` **ran** in #th_step${index}aaaaaa and <kbd
 
 const reply = Array.from({ length: 10 }, (_, index) => section(index)).join('\n')
 
-const role = (name: string): Role => ({ name, description: 'Hands out work.', color: 'green', instructions: 'You hand out work.', permissions: { deny: [], ask: [] }, settings: {} })
+const role = (name: string): Role => ({ name, description: 'Hands out work.', color: 'green', instructions: 'You hand out work.', permissions: { deny: [], ask: [] }, model: null, effort: null, tools: null, settings: {} })
 
 const roleFiles = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`/test/home/.agents/roles/role-${index}.md`, `---\ndescription: Role ${index}.\n---\nYou work.`]))
 

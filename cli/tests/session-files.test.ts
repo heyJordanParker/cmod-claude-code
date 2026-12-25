@@ -18,7 +18,7 @@ const transcript = join(projects, '-work-app', `${session}.jsonl`)
 const prompt = { type: 'user', uuid: 'a0000000-0000-4000-8000-000000000001', sessionId: session, cwd: '/work/app', timestamp: '2026-12-22T02:00:01.000Z', message: { role: 'user', content: 'Find the slow query.' } }
 const answer = { type: 'assistant', uuid: 'a0000000-0000-4000-8000-000000000002', sessionId: session, cwd: '/work/app/api', timestamp: '2026-12-22T02:00:02.000Z', message: { role: 'assistant', id: 'msg_2', model: 'claude-opus-5-6', content: [{ type: 'text', text: 'x'.repeat(200_000) }], usage: { input_tokens: 10, output_tokens: 2 } } }
 const titled = { type: 'custom-title', customTitle: 'Old title', sessionId: session }
-const metadata: SessionMetadata = { harness: HarnessId.parse('claude-code'), parent: SessionId.parse(other), isHeadless: true, metadata: { roles: { held: ['builder'] } }, settings: { compactAt: 200000 } }
+const metadata: SessionMetadata = { harness: HarnessId.parse('claude-code'), forkedFrom: SessionId.parse(other), isHeadless: true, metadata: { roles: { held: ['builder'] } }, settings: { compactAt: 200000 } }
 
 const write = (folder: string, id: string) => {
   mkdirSync(join(projects, folder, id, 'subagents'), { recursive: true })
