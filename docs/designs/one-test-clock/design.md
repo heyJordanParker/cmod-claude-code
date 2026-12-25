@@ -1,4 +1,4 @@
-# A test of something that happens later gives the same result on any computer
+# A test that needs time to pass moves the time itself
 
 ## Request
 
@@ -16,7 +16,7 @@ The clock makes no test wait, so the suite gets no longer.
 >
 > Jordan, 2026-12-23
 
-The design adds no test and no run by an agent. It replaces code in five test files.
+The design adds no test and no run by an agent. It replaces code in six test files.
 
 ## Problem
 
@@ -26,18 +26,24 @@ Whoever pushes to `main` runs the suite first. A test that fails by chance stops
 
 ### Cause
 
-A test needs a minute to pass without waiting for it, and the test kit gives it no clock that it can move. Five test files each built one, six in all. Each holds the times its author thought of, and gives the rest to the computer's real clock.
+A test needs a minute to pass without waiting for it, and the test kit gives it no clock that it can move. So each author found a way around it, and each way leaves some time to the computer's real clock:
+
+- Five test files each built a clock, six in all. Each holds the times its author thought of, and gives the rest to the real one.
+- Three tests sleep on the real clock until a timer of the mod should have run.
+- One test replaces the kit's repeating timer by hand.
 
 The usage line's test held a wait of 60 s. The first frame of its bar was a wait of a few milliseconds, which ran on the real clock.
 
 With it taken away: the frame's wait no longer depends on the real clock, and the test waits until the mod heard the change. The file passed 110 of 110 runs.
 With it back: the file failed in 4 of 6 runs.
 
+The three sleeps have the same cause, and none of them was seen to fail. Two sleep 1.1 s for a timer of 1 s, which leaves a tenth of a second.
+
 The change that was not heard yet has nothing to do with time. This design does not end faults of that kind.
 
 ## Why
 
-An agent that pushes trusts a red test, because it no longer comes from a busy computer. An author of a new test writes one line for time, and copies no clock from another file.
+An agent that pushes no longer gets a red test because a timer of the mod came late on a busy computer. An author of a new test writes one line for time, and copies no clock from another file.
 
 ## Goal
 
@@ -46,21 +52,24 @@ none
 ## Current state
 
 - `tests/options`, `tests/recall`, `tests/references`, and `tests/replies` each hold one clock written by hand, and `tests/pool` holds two.
-- Four of the six run a timer that the mod has cancelled.
+- In `tests/screens`, "History shows a prompt the person sends while it is open above the ones before it, and reads only the messages after the last one it holds" and "a session whose first list failed reads it again, and tells what changed after that" each sleep 1.1 s.
+- In `tests/replies`, "titles and links that arrive together redraw the conversation once, and no title goes to the store" sleeps 10 ms at a time, up to 200 times, until a timer of the mod drew the titles.
+- In `tests/screens`, "a widget moved in another session moves here" replaces the kit's repeating timer, and runs every repeat once.
+- Four of the six clocks run a timer that the mod has cancelled.
 - The usage line's clock runs the timers of one length and skips all others. So its test expects the old 58% after 60 s in a session that reads every 30 s, which no session does.
 
 ## Solution
 
-One file, `tests/clock.ts`, holds the clock. Time stands still until the test moves it, and every timer of the mod and of its library waits on it. The six are deleted.
+One file, `tests/clock.ts`, holds the clock. Time stands still until the test moves it, and every timer of the mod and of its library waits on it. The six clocks, the three sleeps, and the timer replaced by hand are deleted.
 
-A prototype of the whole change passed all 97 tests of the five files in 5 of 5 runs, at a load of about 170.
+A prototype of the whole change passed all 223 tests of the mod in 5 of 5 runs, at a load of 100 to 125.
 
 ## User's perspective
 
 The User is the agent that writes, runs, or pushes this project's tests.
 
 - They can move time in any test with `clock.pass(60_000)`.
-- They no longer write a clock, and no longer run the suite again for a timer that came late.
+- They no longer write a clock or a sleep, and no longer run the suite again for a timer that came late.
 - Every test stays. One expects something else: the usage line's test looks after 29 s and after 30 s, in place of 60 s and 90 s.
 - They give up nothing.
 
@@ -77,6 +86,8 @@ none. The diff of `UX.md` is none.
 -   a clock in recall.test.ts
 -   a clock in references.test.ts
 -   a clock in replies.test.ts
+-   three sleeps, in replies.test.ts and screens.test.ts
+-   a repeating timer replaced by hand in screens.test.ts
 -   the computer's real clock, for each time a clock leaves out
 +   tests/clock.ts, for every time
       the mod's timers, and the timers of its library
@@ -85,10 +96,14 @@ none. The diff of `UX.md` is none.
 The fault is a missing part: the kit fakes a timer only when a test writes the fake, so each test wrote its own. The rule for the boundary is that a time belongs to the test, and only what is no time runs by itself.
 
 - A wait of 0 ms means "the next turn". The clock runs it at once.
-- The test kit looks for changed files every 500 ms, as a stand-in for the file system. The clock leaves that look still. With it, two simulated days took over 20 s, and none of the five files changes a file.
+- The test kit looks for changed files every 500 ms, as a stand-in for the file system. The clock looks once at the end of each `pass`, because every look at the same files finds the same. Running each look made two simulated days take over 20 s. A test that changes a file between two sessions calls `pass(500)`.
 - After each timer the clock lets the mod finish what the timer started, with the kit's `settle`.
 
 No check refuses an agent anything.
+
+**What still runs on the real clock:**
+- In `tests/widgets`, a stand-in for oneclaude answers after 50 ms. No timer of the mod is involved, and the test passes the same when the answer takes 3 s.
+- The tests in `cli/tests` start real programs, which no clock of a test can move. Their waits are for a program to start or to write a file. Each has at least 25 s before it counts as hung.
 
 The five questions:
 1. The clock copies Sinon's fake timers whole, with the names this kit's calls have: `pass` is its `tickAsync`, and `next` its `nextAsync`.
@@ -99,11 +114,11 @@ The five questions:
 
 **Bun's own fake timers do not work here.** `jest.useFakeTimers()` stops the test kit as it starts, because the kit itself waits on real timers. `advanceTimersByTime(5000)` ran one of five waits that follow each other.
 
-The suite takes 19 s for the mod's tests today. The five files took 4 to 11 s together with the clock, so it adds no time.
+The suite takes 19 s for the mod's tests today. With the clock it took 10 to 26 s beside other work, so it adds no time.
 
 Files:
-- added: `tests/clock.ts`, 49 lines
-- changed: the five test files, 89 lines fewer and 19 more
+- added: `tests/clock.ts`, 53 lines
+- changed: `tests/options`, `tests/pool`, `tests/recall`, `tests/references`, `tests/replies`, and `tests/screens`, 101 lines fewer and 31 more
 
 Decisions: none.
 
@@ -274,14 +289,17 @@ The test kit belongs to cmod's `core`, and moves into this project's `claude-cod
 
 ## Verification
 
-- `grep -rn "clock.after =\|clock.every =" tests` names `tests/clock.ts`, and `tests/screens.test.ts`, which moves the look for files itself.
+- `grep -rn "clock.after =\|clock.every =" tests` names `tests/clock.ts` alone.
+- `grep -rnE "sleep\(|setTimeout" tests` names the stand-in in `tests/widgets.test.ts` alone.
+- With each `clock.pass` taken out of `tests/screens.test.ts`, "a session whose first list failed" and "a widget moved in another session" fail. They did in the prototype.
 - `bun test --parallel=4 ./tests` passes 20 times in a row on Jordan's Mac beside other work.
 
 ## Done when
 
-- No test file builds a clock of its own.
+- No test file builds a clock, replaces a timer, or sleeps until a timer of the mod ran.
 - The whole suite passes 20 times in a row on Jordan's Mac.
 
 ## Revisions
 
 1. The first.
+2. The clock also replaces three sleeps and a timer replaced by hand, because they wait on the same real clock. It looks for changed files once in each `pass`.
