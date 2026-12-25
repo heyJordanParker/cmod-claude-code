@@ -4,7 +4,7 @@ import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.j
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import type { AddHook } from '../claude-code/src/register.js'
 import { cmodClaudeCode } from '../src/mod.js'
-import { followFlags } from '../src/own-model.js'
+import { afterFlag, followFlags } from '../src/own-model.js'
 
 const own = 'claude-opus-5-6'
 const other = 'claude-opus-5-5'
@@ -62,17 +62,23 @@ test("a switch the person asks for still asks them to confirm it", async () => {
   expect(await hear('classic.PreModelSwitch')).toEqual({})
 })
 
-test('each new flag right after the way back waits longer: 2 turns, then 4, 8, 16, and never more', async () => {
+test('each new flag right after the way back waits longer: 2 turns, then 4', async () => {
   const { turn } = await session()
   await turn({ isFlagged: true })
 
   const waits: number[] = []
-  for (let flag = 0; flag < 5; flag += 1) {
+  for (let flag = 0; flag < 2; flag += 1) {
     let turns = 0
     for (let model = await turn({ isFlagged: true }); model !== own; model = await turn()) turns += 1
     waits.push(turns)
   }
-  expect(waits).toEqual([2, 4, 8, 16, 16])
+  expect(waits).toEqual([2, 4])
+})
+
+test('the wait after a new flag grows to 16 turns, and never more', () => {
+  const waitAfter = (wait: number) => afterFlag({ model: null, turns: 0, wait, clean: 0 }, own).wait
+
+  expect([4, 8, 16].map(waitAfter)).toEqual([8, 16, 16])
 })
 
 test('a session that worked on its own model for a while goes back at once after the next flag', async () => {
