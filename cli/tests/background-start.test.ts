@@ -47,7 +47,7 @@ test('a session cmod starts in the background runs under the id cmod gave it', a
 
   expect({ stdout, stderr }).toEqual({ stdout: session, stderr: '' })
   expect(given.slice(-2)).toEqual(['--', 'Say hello'])
-}, 60_000)
+})
 
 test('a background start Claude Code refuses says why and leaves no session behind', async () => {
   const { stderr, exitCode, transcript } = await start({ refuses: true })
@@ -55,4 +55,4 @@ test('a background start Claude Code refuses says why and leaves no session behi
   expect(exitCode).toBe(1)
   expect(stderr).toContain('Workspace not trusted.')
   expect(existsSync(transcript)).toBe(false)
-}, 60_000)
+})
