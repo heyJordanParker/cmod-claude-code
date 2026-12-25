@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createConversation, emptyConversation } from '@cmodjs/core/session/conversation.js'
@@ -128,7 +128,13 @@ test('a session read one line at a time tells the same as one read whole', () =>
   expect(stepped.last.session).toEqual(whole.last.session)
 })
 
-test('a cursor reads only what came after it, and keeps the state of the last two', () => {
+test('a long read keeps the state of its last eight cursors', () => {
+  const folder = newSession()
+  expect(readFrom(folder, null, 1).pages).toBeGreaterThan(9)
+  expect(readdirSync(join(folder, session)).length).toBe(8)
+})
+
+test('a cursor reads only what came after it, and answers the same when asked again', () => {
   const folder = newSession()
   const { cursor } = readFrom(folder, null).last
   expect(changes(session, { after: cursor }, folder)).toMatchObject({ changes: [], cursor, isLast: true, isRestart: false })
@@ -139,6 +145,33 @@ test('a cursor reads only what came after it, and keeps the state of the last tw
   expect(said(next.changes)).toEqual(['The query is fast now.'])
   expect(changes(session, { after: cursor }, folder)).toEqual(next)
   expect(readdirSync(join(folder, session)).length).toBe(2)
+})
+
+test('two readers of a growing session each read on from the answer they got', () => {
+  const folder = newSession()
+  const { cursor } = readFrom(folder, null).last
+  appendFileSync(transcript, lines([row('assistant', 10, [{ type: 'text', text: 'The query is fast now.' }])]))
+  const first = changes(session, { after: cursor }, folder)
+  appendFileSync(transcript, lines([row('assistant', 12, [{ type: 'text', text: 'It takes 3 ms.' }])]))
+  const second = changes(session, { after: cursor }, folder)
+
+  const afterFirst = changes(session, { after: first.cursor }, folder)
+  expect(afterFirst.isRestart).toBe(false)
+  expect(said(afterFirst.changes)).toEqual(['It takes 3 ms.'])
+  expect(changes(session, { after: second.cursor }, folder)).toMatchObject({ isRestart: false, changes: [] })
+})
+
+test('the session that changed last is listed first, also when only its subagent did', () => {
+  newSession()
+  const older = 'e0000000-0000-4000-8000-000000000001'
+  const newer = 'e0000000-0000-4000-8000-000000000002'
+  for (const each of [older, newer]) writeFileSync(join(project, `${each}.jsonl`), lines(main))
+  utimesSync(join(project, `${older}.jsonl`), 1000, 1000)
+  utimesSync(join(project, `${newer}.jsonl`), 2000, 2000)
+  utimesSync(transcript, 500, 500)
+  utimesSync(join(subagents, 'agent-a1.jsonl'), 3000, 3000)
+
+  expect(sessions().map(({ native }) => native as string)).toEqual([session, newer, older])
 })
 
 test('a session starts again when its state is gone or its transcript got shorter', () => {
