@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.7.3]
+
+### Fixed
+
+- A shell command that doesn't hold the word `claude` no longer needs an answer from this mod before it runs. It takes effect with the cmod version that asks a mod only about the calls it listens for.
+
 ## [0.7.2]
 
 ### Changed

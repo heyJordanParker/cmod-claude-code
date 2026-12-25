@@ -68,7 +68,7 @@ export function subagentsOf(mod: Mod<object>): void {
     }
   }, { timeoutMs: startMs, onFailure: 'refuse' })
 
-  sessions.current.beforeToolCall({ name: 'Bash' }, (call) => (startsClaude(text(call.input['command'])) ? { refuse: startRefusal } : undefined))
+  sessions.current.beforeToolCall({ name: 'Bash', input: { command: /claude/ } }, (call) => (startsClaude(text(call.input['command'])) ? { refuse: startRefusal } : undefined))
 
   sessions.current.beforeSubagentStart(async (start) => {
     if (await isHeadless()) return undefined
