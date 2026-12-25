@@ -2,6 +2,7 @@ import { messageOf, sessions, type InterfaceProvider, type Mod } from '../node_m
 import { engineOf } from '../node_modules/@cmodjs/core/runtime/engine.js'
 import type { AddHook } from '../claude-code/src/register.js'
 import type { PageAnswer, PageAt, PageEvent } from '../types/index.js'
+import type { Keys } from './keys.js'
 
 type Screen = {
   swap(on: { readonly requestId: string; readonly key: string }, png: string): Promise<unknown>
@@ -10,7 +11,7 @@ type Screen = {
 
 type Place = { readonly artifact: string; readonly requestId: string; readonly key: string; readonly isOnScreen: boolean }
 
-type Said = { readonly artifact: string; readonly isField: boolean; readonly events: readonly PageEvent[] }
+export type Said = { readonly artifact: string; readonly isField: boolean; readonly events: readonly PageEvent[] }
 
 const placeKey = /(?:^|[^a-z-])(page|page-star):(ar_[a-z2-7]{12})$/
 
@@ -21,6 +22,13 @@ const places = new Map<string, Place>()
 const heardPlaces = new Set<() => void>()
 
 let hear: (said: Said) => void = () => undefined
+
+let hearOptions: (said: Said) => boolean = () => false
+
+/** `listener` hears what the person does in the regions of an agent's options, and says whether a region is one. */
+export function onOptionsUsed(listener: (said: Said) => boolean): void {
+  hearOptions = listener
+}
 
 function keysIn(drawn: unknown, found: Map<string, string> = new Map()): Map<string, string> {
   if (Array.isArray(drawn)) for (const each of drawn) keysIn(each, found)
@@ -58,8 +66,8 @@ export function followPages(addHook: AddHook): void {
     note(e.requestId, drawn, (e.props as { readonly onScreen?: unknown }).onScreen)
     return drawn
   })
-  addHook('ui.message', (_claude, e, next) => {
-    if (e.module.endsWith('page-input.tsx')) hear(e.data as Said)
+  addHook('ui.message', { module: /page-input\.tsx$/ }, (_claude, e, next) => {
+    if (!hearOptions(e.data as Said)) hear(e.data as Said)
     return next(e)
   })
 }
@@ -73,20 +81,19 @@ export type Shows = {
   readonly show: (artifact: string, picture: Picture) => 'swapped' | 'redrawn'
   readonly fail: (artifact: string, why: string) => void
   readonly takeKeysBack: (artifact: string) => void
+  readonly answer: (artifact: string, text: string, stored: Readonly<Record<string, string>>) => void
 }
 
 const retryMs = [1000, 2000, 4000, 8000, 16_000]
 
-const promptReadMs = 1000
-
-export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }: Shows) {
+export function keepPages(mod: Mod<object>, keys: Keys, { lookOf, show, fail, takeKeysBack, answer }: Shows) {
   const { claude } = engineOf(mod)
   const current = sessions.current
   let provider: InterfaceProvider<'cmod-claude-code/Pages'> | undefined
   const running = new Set<string>()
   const nudges = new Map<string, () => void>()
   const passing = new Map<string, PageEvent[]>()
-  let field: { readonly artifact: string; readonly prompt: string; readonly check: { cancel(): void } } | undefined
+  const fieldOf = (artifact: string) => `page:${artifact}`
 
   const session = () => claude.session.id()
 
@@ -106,31 +113,7 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
     passing.delete(artifact)
   }
 
-  const leaveField = (isInPage: boolean) => {
-    if (field === undefined) return
-    const { artifact, check } = field
-    check.cancel()
-    field = undefined
-    if (isInPage) takeKeysBack(artifact)
-    void pass(artifact, [{ type: 'blur' }])
-  }
-
-  const enterField = async (artifact: string) => {
-    if (field?.artifact === artifact) return
-    leaveField(false)
-    const { text: prompt } = await claude.prompt.read()
-    // Claude Code tells no mod of the Escape that gives the keys back, so the prompt's next letter does.
-    const check = claude.clock.every(promptReadMs, async () => {
-      if (field?.artifact === artifact && (await claude.prompt.read()).text !== prompt) leaveField(false)
-    })
-    field = { artifact, prompt, check }
-  }
-
-  const answer = async (artifact: string, replies: readonly string[]) => {
-    if (field?.artifact === artifact) leaveField(true)
-    const { text } = await claude.prompt.read()
-    await claude.prompt.fill({ text: `${text === '' || /\s$/.test(text) ? '' : ' '}${replies.join('\n')}`, mode: 'append' })
-  }
+  const enterField = (artifact: string) => keys.take(fieldOf(artifact), { lost: () => void pass(artifact, [{ type: 'blur' }]), redraw: () => takeKeysBack(artifact) })
 
   const swap = (artifact: string, png: string) => {
     for (const place of places.values()) if (place.artifact === artifact) void screen?.swap(place, png).catch((error: unknown) => warn('show the next picture of a page', error))
@@ -154,15 +137,15 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
       }
       if (next === null) continue
       if (next.failure !== undefined) return fail(artifact, next.failure)
-      const { at: taken, png, columns, rows, fields, replies } = next
+      const { at: taken, png, columns, rows, fields, replies, stored = {} } = next
       if (taken !== undefined && png !== undefined && columns !== undefined && rows !== undefined && fields !== undefined) {
         after = taken
         if (show(artifact, { png, columns, rows, fields }) === 'swapped') swap(artifact, png)
         else screen?.redraw()
       }
-      if (replies !== undefined) await answer(artifact, replies).catch((error: unknown) => warn('put the answer of a page in the prompt', error))
+      if (replies !== undefined) answer(artifact, replies.join('\n'), stored)
     }
-    if (field?.artifact === artifact) leaveField(false)
+    if (keys.holder() === fieldOf(artifact)) keys.drop()
     const at = provider
     if (at !== undefined) await session().then((id) => at.leave({ session: id, artifact })).catch((error: unknown) => warn('leave a page', error))
   }
@@ -185,7 +168,7 @@ export function keepPages(mod: Mod<object>, { lookOf, show, fail, takeKeysBack }
     if (provider === undefined) return
     if (events.some(({ type }) => type === 'down')) {
       if (isField) void enterField(artifact).catch((error: unknown) => warn('read the prompt', error))
-      else leaveField(true)
+      else keys.giveBack()
     }
     void pass(artifact, events)
   }

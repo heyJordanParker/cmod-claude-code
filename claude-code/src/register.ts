@@ -141,6 +141,12 @@ function touchedByPress(_$: EngineInterface, eventInput: Frozen<Args<'ui.press'>
   return passOn(eventInput as never)
 }
 
+/** A key or a press in a region this mod drew wakes a session at rest, whose redraws would else wait up to a minute. */
+function touchedInRegion(_$: EngineInterface, eventInput: Frozen<Args<'ui.message'>>, passOn: Next<'ui.message'>): Promise<EventResult<'ui.message'>> {
+  runtime.touch()
+  return passOn(eventInput)
+}
+
 function routeFailure<N extends RoutedEvent>(_$: EngineInterface, eventInput: Frozen<Args<N>>, passOn: PassOn<N> & Caught): Promise<EventResult<N>> {
   return handlerOf(passOn.event).failed(passOn.event, eventInput, passOn) as Promise<EventResult<N>>
 }
@@ -175,6 +181,7 @@ export { serveCmodPlugin }
 export function registerMod<State extends object, Declared extends Options>(addHook: AddHook, definition: ModDefinition<State, string, Declared>, options: PluginOptions): void {
   registerHooks(addHook, definition, options)
   addHook('ui.render', { component: modComponents }, routeToMod).catch(routeFailure)
+  addHook('ui.message', touchedInRegion)
 }
 
 export function registerCmodPlugin<State extends object, Declared extends Options>(addHook: AddHook, definition: ModDefinition<State, string, Declared>, options: PluginOptions, drawing: { readonly redrawParts?: (redrawn: PartsRedrawn) => Promise<void> } = {}): void {

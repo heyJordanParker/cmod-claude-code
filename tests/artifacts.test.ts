@@ -20,6 +20,7 @@ function session(held: Readonly<Record<string, Held>>, use: (events: readonly Pa
   const left: string[] = []
   const swapped: string[] = []
   const opened: (string | undefined)[] = []
+  const answered: unknown[][] = []
   let redraws = 0
   const tested = testMod(cmodClaudeCode, {
     providers: [
@@ -30,6 +31,7 @@ function session(held: Readonly<Record<string, Held>>, use: (events: readonly Pa
         methods: {
           artifacts: async () => Object.values(held) as never,
           artifactRead: async (_as: unknown, id: string) => held[id] as never,
+          artifactAnswer: async (...given: unknown[]) => (answered.push(given), { ...(given[2] as object), artifact: given[1] }) as never,
         },
       },
       {
@@ -59,6 +61,7 @@ function session(held: Readonly<Record<string, Held>>, use: (events: readonly Pa
     left,
     swapped,
     opened,
+    answered,
     redraws: () => redraws,
     async draw(text: string, onScreen: unknown = { first: 0, last: 9, of: 10 }) {
       const drawn = (await fire(text, onScreen)) as never
@@ -195,17 +198,12 @@ test('a press on the rest of the page after a field gives the keys back to the p
   expect(region(await draw(placed), 'page-field')?.key).not.toBe(region(tree, 'page-field')?.key)
 })
 
-test("the answer of a page's button stands in the prompt after what was typed, sends nothing, and gives the prompt the keys", async () => {
-  const { asks, say, tested, tree, draw } = await shown([{ x: 0, y: 1, columns: 20, rows: 2 }])
-  let box = 'My pick:'
-  tested.fakes.prompt.read = async () => ({ text: box, cursor: box.length })
-  tested.fakes.prompt.fill = async ({ text, mode }) => ((box = mode === 'append' ? box + text : text), { isFilled: true })
-  await say(chart, true, [{ type: 'down', x: 2, y: 1 }])
-  asks[1]?.answer({ replies: ['Use Typesense'] })
+test("the answer of a page's button goes to the Board as the person's, with what the page stored, and the prompt stays as it was", async () => {
+  const { asks, tested, answered } = await shown()
+  asks[1]?.answer({ replies: ['Use Typesense'], stored: { pick: 'typesense' } })
   await tested.settle()
-  expect(box).toBe('My pick: Use Typesense')
+  expect(answered).toMatchObject([[{ account: 'person', by: 'press' }, chart, { version: 1, text: 'Use Typesense', items: { pick: 'typesense' }, on: { session: 'test-session' } }]])
   expect(tested.shown.prompts).toEqual([])
-  expect(region(await draw(placed), 'page-field')?.key).not.toBe(region(tree, 'page-field')?.key)
 })
 
 test('a Board post that reaches the session shows the artifact it places under its line', async () => {

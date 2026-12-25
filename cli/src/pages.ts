@@ -53,6 +53,7 @@ type Page = {
   rows: number
   picture?: { readonly at: number; readonly png: string; readonly columns: number; readonly rows: number; readonly fields: readonly PageField[] }
   replies: string[]
+  stored?: Readonly<Record<string, string>>
   failure?: string
   watch?: Watch
   unasked?: Timer
@@ -127,9 +128,9 @@ export async function servePages({ browserSession, read, running, report, addres
 
   const keyOf = ({ session, artifact }: Pick<PageAt, 'session' | 'artifact'>) => `${session}/${artifact}`
 
-  const answered = ({ failure, picture, replies }: Page, after: number | null): PageAnswer => {
+  const answered = ({ failure, picture, replies, stored }: Page, after: number | null): PageAnswer => {
     if (failure !== undefined) return { failure }
-    return { ...(picture === undefined || picture.at === after ? {} : picture), ...(replies.length === 0 ? {} : { replies: replies.splice(0) }) }
+    return { ...(picture === undefined || picture.at === after ? {} : picture), ...(replies.length === 0 ? {} : { replies: replies.splice(0), ...(stored === undefined ? {} : { stored }) }) }
   }
 
   const settle = (page: Page) => {
@@ -213,11 +214,12 @@ export async function servePages({ browserSession, read, running, report, addres
   }
 
   const heard = (page: Page, said: unknown) => {
-    const message = JSON.parse(String(said)) as { type?: unknown; text?: unknown }
+    const message = JSON.parse(String(said)) as { type?: unknown; text?: unknown; items?: Readonly<Record<string, string>> }
     if (message.type === 'artifact.reply' && typeof message.text === 'string') {
       page.replies.push(message.text)
       settle(page)
-    } else if (message.type === 'artifact.size') change(page)
+    } else if (message.type === 'artifact.stored' && message.items !== undefined) page.stored = message.items
+    else if (message.type === 'artifact.size') change(page)
   }
 
   const start = async (page: Page) => {
