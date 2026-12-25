@@ -4,7 +4,7 @@ import { partMethods } from '../node_modules/@cmodjs/core/runtime/ui.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import { contextHidden } from './layout.js'
-import { clockOf } from '../src/oneclaude/status.js'
+import { clockOf, FRAME_MS } from '../src/oneclaude/status.js'
 import type { PoolView, Status } from '../types/index.js'
 
 const now = '2026-10-15T16:00:00Z'
@@ -140,7 +140,7 @@ test('a session at rest reads the pool once a minute, draws the new percent and 
 
   await told(0.6)
   await look(true)
-  for (let turn = 0; turn < 20 && !(await line()).includes('60%'); turn += 1) await tested.settle()
+  for (let turn = 0; turn < 100 && !(await line()).includes('60%'); turn += 1) await pass(FRAME_MS)
   expect(await line()).toContain('60%')
   expect(periods()).toContain(30_000)
 })
