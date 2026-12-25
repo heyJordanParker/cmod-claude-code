@@ -92,7 +92,7 @@ export function settings<State extends SettingsState>(mod: Mod<State>, isShown: 
   }
 
   const readSteps = async () => {
-    const running = (memory.listedMods ?? []).filter(({ name, isOn }) => isOn && name !== cmodName)
+    const running = (memory.listedMods ?? []).filter(({ name, isOn }) => isOn && name !== cmodName && name !== mod.name)
     const asked = await Promise.all(
       running.map(async ({ name }) => {
         const steps = await mods.pendingSteps(name).catch((error: unknown) => {
