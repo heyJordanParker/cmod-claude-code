@@ -1,4 +1,4 @@
-import { rowOf, TranscriptRows, type FoundRow } from './transcript-rows.js'
+import { linesHolding, linesStarting, rowOf, TranscriptRows, type FoundRow, type Line } from './transcript-rows.js'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs'
 import { mkdir, open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
@@ -409,7 +409,12 @@ type Row = Readonly<Record<string, unknown>> & { readonly type?: unknown; readon
 
 const messageTypes = new Set(['user', 'assistant', 'attachment', 'system', 'progress'])
 
+const uuidMark = '"uuid":"'
+
 const carriedTypes = new Set(['content-replacement', 'memory-mode', 'relocated'])
+
+// Claude Code writes the type of these rows first.
+const carriedStarts = [...carriedTypes].map((type) => Buffer.from(`{"type":"${type}"`))
 
 function indexedAs(native: NativeId): SessionId {
   return sessionOfNative({ harness: claudeCodeHarness, id: native })
@@ -450,7 +455,29 @@ export async function fork(source: NativeId, { at, native }: { readonly at?: str
   const rows = await TranscriptRows.open(main.path)
   try {
     const isMessage = (row: Row) => typeof row.uuid === 'string' && messageTypes.has(String(row.type)) && row.isSidechain !== true
-    const messageBefore = (uuid: string, before: number) => rows.lastBefore(before, (row) => row.uuid === uuid && isMessage(row), `"uuid":"${uuid}"`)
+    const linesOfMessage = new Map<string, Line[]>()
+    const carried: Row[] = []
+    for await (const { bytes, at: start } of rows.blocks()) {
+      for (const { from, to, found } of linesHolding(bytes, uuidMark)) {
+        const uuid = bytes.toString('latin1', found + uuidMark.length, bytes.indexOf('"', found + uuidMark.length))
+        const lines = linesOfMessage.get(uuid)
+        const line = { from: start + from, to: start + to }
+        if (lines === undefined) linesOfMessage.set(uuid, [line])
+        else lines.push(line)
+      }
+      for (const { from, to } of linesStarting(bytes, carriedStarts)) {
+        const row = rowOf(bytes.subarray(from, to))
+        if (row !== undefined && carriedTypes.has(String(row['type'])) && row['sessionId'] === source) carried.push(row)
+      }
+    }
+    const messageBefore = async (uuid: string, before: number): Promise<FoundRow | undefined> => {
+      for (const line of linesOfMessage.get(uuid)?.toReversed() ?? []) {
+        if (line.from >= before) continue
+        const row = await rows.rowAt(line)
+        if (row !== undefined && row['uuid'] === uuid && isMessage(row)) return { row, at: line.from }
+      }
+      return undefined
+    }
     const last = at === undefined ? await rows.lastBefore(rows.size, (row) => (row.type === 'user' || row.type === 'assistant') && isMessage(row)) : ((await messageBefore(at, rows.size)) ?? (await messageBefore(at.replace(/:\d+$/, ''), rows.size)))
     if (last === undefined) throw new Error(at === undefined ? `session ${source} holds no message to fork.` : `session ${source} holds no message ${at} to fork from. Its read lists each message's id.`)
     const chain = new Map<string, Row>()
@@ -467,8 +494,7 @@ export async function fork(source: NativeId, { at, native }: { readonly at?: str
       lines.push({ ...row, sessionId: forked, parentUuid, isSidechain: false, forkedFrom: { sessionId: source, messageUuid: row.uuid } })
       if (row.type !== 'progress') parentUuid = row.uuid
     }
-    const carried = await rows.holding([...carriedTypes].map((type) => `"type":"${type}"`))
-    for (const row of carried.map(rowOf)) if (row !== undefined && carriedTypes.has(String(row['type'])) && row['sessionId'] === source) lines.push({ ...row, sessionId: forked })
+    for (const row of carried) lines.push({ ...row, sessionId: forked })
     await writeFile(join(main.folder, `${forked}.jsonl`), lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { flag: 'wx' })
   } finally {
     await rows.close()
