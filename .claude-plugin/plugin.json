@@ -17,7 +17,7 @@
   "dependencies": [
     {
       "name": "cmod",
-      "version": ">=35.3.0"
+      "version": ">=35.3.1"
     }
   ]
 }
