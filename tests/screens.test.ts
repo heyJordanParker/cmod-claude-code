@@ -1,10 +1,14 @@
 import { expect, test } from 'bun:test'
-import { defineMod, Prompt, Reply, ToolCall, ToolResult, type Message, type Pane } from '../node_modules/@cmodjs/core/mod.js'
+import { defineMod, Prompt, Reply, ToolCall, ToolResult, type Message, type ModAsk, type ModRow, type Pane } from '../node_modules/@cmodjs/core/mod.js'
 import { slashCommand } from '../node_modules/@cmodjs/core/jobs/slash-command.js'
 import { conversationMethods } from '../node_modules/@cmodjs/core/runtime/sessions.js'
+import { findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
+import { Box, Button, elementData, Text } from '../node_modules/@cmodjs/core/ui/elements.js'
 import { history, historyMemory, historySession } from '../src/screens/history.js'
+import { followReloads, notices } from '../src/screens/notices.js'
 import { settings, settingsMemory, settingsSession } from '../src/screens/settings.js'
+import { steps, stepsMemory } from '../src/screens/steps.js'
 
 declare const Bun: { sleep(ms: number): Promise<void> }
 
@@ -245,20 +249,28 @@ const settingsScreen = defineMod({
 
 const changelog = '# Changelog\n\n## [Unreleased]\n\n- Watches two branches.\n\n## [0.2.0] - 2026-10-13\n\n- CI failures on your branch.\n\n## [0.1.0] - 2026-09-30\n\n- First.\n'
 
-const rowsFor = (demo: string) => [
-  { name: 'builtin@builtin', version: '', state: 'built into Claude Code', unsatisfied: [] },
-  { name: 'cmod@cmod', version: '33.14.0', state: 'ready, runs cmod as a service of this computer', folder: '/plugins/cmod', dataFolder: '/data/cmod', services: ['cmod'], unsatisfied: [] },
-  { name: 'demo@demo', version: '0.2.0', state: demo, folder: '/plugins/demo', dataFolder: '/data/demo', services: ['server'], unsatisfied: [] },
+const row = (name: string, version: string, more: Partial<ModRow> = {}): ModRow => ({ name, version, state: 'ready', unsatisfied: [], isEnabled: true, isLinked: false, isRemoved: false, hotkeys: [], webApps: [], changedAt: null, buildError: null, needsCmod: null, uninstallError: null, folder: `/plugins/${name.split('@')[0]}`, dataFolder: `/data/${name.split('@')[0]}`, ...more })
+
+const { folder: _folder, dataFolder: _dataFolder, ...builtIn } = row('builtin@builtin', '', { state: 'built into Claude Code' })
+
+const rowsFor = (demo: Partial<ModRow> = {}): readonly ModRow[] => [builtIn, row('cmod@cmod', '33.14.0', { services: ['cmod'] }), row('demo@demo', '0.2.0', { services: ['server'], ...demo })]
+
+const preferences = [
+  { name: 'showsInstalledModErrors', title: 'Show errors from installed mods', value: false },
+  { name: 'servesTailnet', title: 'Open web apps from your other devices, through Tailscale', value: true },
 ]
 
 const failure = (index: number, more: object = {}) => ({ mod: 'other', id: `timer-${index}`, level: 'error', message: `Failure ${index}.`, details: `other 1.0.0, failure ${index}`, at: `2026-10-25T08:${String(index).padStart(2, '0')}:00.000Z`, session: 'older', count: 1, firstAt: '2026-10-25T08:00:00.000Z', versions: { mod: '1.0.0', cmod: '33.14.0', claudeCode: '2.1.357' }, ...more })
 
-type Ran = { list: () => unknown; log: () => unknown; exit?: { readonly exitCode: number; readonly stderr: string } }
+type Ran = { list: () => readonly ModRow[] | Promise<readonly ModRow[]>; log: () => unknown; exit?: { readonly exitCode: number; readonly stderr: string } }
 
 function testSettings(options: { readonly answers?: Partial<Ran>; readonly files?: Readonly<Record<string, string>>; readonly projectRoot?: string } = {}) {
-  const answers: Ran = { list: () => rowsFor('ready'), log: () => [], ...options.answers }
+  const answers: Ran = { list: () => rowsFor(), log: () => [], ...options.answers }
+  const listed: string[] = []
+  let preferred = preferences
   const tested = testMod(settingsScreen, {
     projectRoot: options.projectRoot ?? '/work/app',
+    providers: [{ name: 'cmod/Mods', mod: 'cmod', program: 'cmod', methods: { list: async () => (listed.push('list'), [...(await answers.list())]) } }],
     files: { '/plugins/demo/.claude-plugin/plugin.json': JSON.stringify({ name: 'demo', version: '0.2.0', description: 'A demo mod' }), ...options.files },
   })
   const ran: string[] = []
@@ -266,7 +278,8 @@ function testSettings(options: { readonly answers?: Partial<Ran>; readonly files
     const line = argv.map((word) => word.split('/').at(-1)).join(' ')
     ran.push(line)
     const isAct = !line.endsWith('--json')
-    const stdout = line === 'cmod list --json' ? JSON.stringify(await answers.list()) : line === 'cmod log --json' ? JSON.stringify(await answers.log()) : ''
+    if (line.startsWith('cmod preferences set')) preferred = preferred.map((each) => (line.includes(each.name) ? { ...each, value: line.endsWith('true') } : each))
+    const stdout = line === 'cmod preferences --json' ? JSON.stringify(preferred) : line === 'cmod log --json' ? JSON.stringify(await answers.log()) : ''
     return { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...(isAct ? answers.exit : {}) }
   }
   tested.fakes.config.list = async () => [
@@ -281,7 +294,7 @@ function testSettings(options: { readonly answers?: Partial<Ran>; readonly files
     await tested.type(`/mods ${name}`.trim())
     return shown()
   }
-  return { tested, answers, ran, shown, open }
+  return { tested, answers, ran, listed, shown, open }
 }
 
 test('Settings lists cmod and each mod with its version, and a press opens that mod as its own page, which All mods leaves', async () => {
@@ -301,18 +314,17 @@ test('Settings lists cmod and each mod with its version, and a press opens that 
 })
 
 test('Settings shows one row for each mod: the copy linked for the folder, else the one that is on, else the newest', async () => {
-  const row = (name: string, version: string, state: string, projectPath?: string) => ({ name, version, state, folder: `/plugins/${version}`, dataFolder: '/data/x', unsatisfied: [], ...(projectPath === undefined ? {} : { projectPath }) })
   const { open } = testSettings({
     answers: {
       list: () => [
-        row('linked@market', '1.0.0', 'ready'),
-        row('linked@Developer-linked', '1.1.0', 'linked from /plugins/1.1.0, disabled'),
-        row('linked@Developer-linked', '1.2.0', 'linked from /plugins/1.2.0, ready', '/work/app'),
-        row('linked@Developer-linked', '1.3.0', 'linked from /plugins/1.3.0, ready', '/work/other'),
-        row('running@one', '2.9.0', 'disabled'),
-        row('running@two', '2.1.0', 'ready'),
-        row('stopped@one', '3.9.0', 'disabled'),
-        row('stopped@two', '3.10.0', 'disabled'),
+        row('linked@market', '1.0.0'),
+        row('linked@Developer-linked', '1.1.0', { isLinked: true, isEnabled: false }),
+        row('linked@Developer-linked', '1.2.0', { isLinked: true, projectPath: '/work/app' }),
+        row('linked@Developer-linked', '1.3.0', { isLinked: true, projectPath: '/work/other' }),
+        row('running@one', '2.9.0', { isEnabled: false }),
+        row('running@two', '2.1.0'),
+        row('stopped@one', '3.9.0', { isEnabled: false }),
+        row('stopped@two', '3.10.0', { isEnabled: false }),
       ],
     },
   })
@@ -322,10 +334,10 @@ test('Settings shows one row for each mod: the copy linked for the folder, else 
 })
 
 test('Settings marks a mod that is off, and Turn on runs cmod enable and shows it on', async () => {
-  let state = 'disabled'
-  const { tested, open, shown, ran } = testSettings({ answers: { list: () => rowsFor(state) } })
+  let isEnabled = false
+  const { tested, open, shown, ran } = testSettings({ answers: { list: () => rowsFor({ isEnabled }) } })
   const off = await open('demo')
-  state = 'ready'
+  isEnabled = true
   await tested.shown.pane.press('turn')
   const on = await shown()
 
@@ -347,7 +359,7 @@ test('a command that fails says why in Settings, and the mod stays as it was', a
 })
 
 test('Remove asks first, Keep leaves the mod, and Remove runs cmod remove and goes back to the list', async () => {
-  let rows = rowsFor('ready')
+  let rows = rowsFor()
   const { tested, open, shown, ran } = testSettings({ answers: { list: () => rows } })
   await open('demo')
   await tested.shown.pane.press('remove')
@@ -438,17 +450,17 @@ test('a start reads the list only in a folder with no copy, and the next Setting
   const again = testSettings({ files, answers: { list: () => new Promise(() => undefined) } })
   await again.tested.start()
   await again.tested.settle()
-  const atStart = [...again.ran]
+  const atStart = [...again.listed]
   const drawn = await again.open()
 
-  expect(first.ran).toEqual(['cmod list --json'])
+  expect(first.listed).toEqual(['list'])
   expect(atStart).toEqual([])
   expect(drawn).toContain('demo 0.2.0')
-  expect(again.ran).toContain('cmod list --json')
+  expect(again.listed).toEqual(['list'])
 })
 
 test('two folders each draw their own answer', async () => {
-  const app = testSettings({ answers: { list: () => rowsFor('disabled') } })
+  const app = testSettings({ answers: { list: () => rowsFor({ isEnabled: false }) } })
   await app.open()
   const [kept] = (await app.tested.fakes.fs.list?.(screensFolder))?.filter(({ name }) => name.startsWith('mods-')) ?? []
   const text = String(await app.tested.fakes.fs.read?.(`${screensFolder}/${kept?.name}`))
@@ -461,4 +473,284 @@ test('Settings says why the mods did not load', async () => {
   const { open } = testSettings({ answers: { list: () => Promise.reject(new Error('cmod is missing')) } })
 
   expect(await open()).toContain('The mods did not load: cmod is missing')
+})
+
+test('Settings lists the hotkeys of a mod, and one typed into its field is bound', async () => {
+  const hotkeys = [
+    { name: 'open', title: 'Open the demo', combo: 'meta+d', default: 'meta+d' },
+    { name: 'close', title: 'Close the demo', combo: null, default: null },
+  ]
+  const { tested, open, shown, ran } = testSettings({ answers: { list: () => rowsFor({ hotkeys }) } })
+  const page = await open('demo')
+  await tested.shown.pane.input('hotkey:close', ' meta+k ')
+
+  expect(page).toContain('Open the demo')
+  expect(page).toContain('meta+d')
+  expect(page).toContain('Close the demo')
+  expect(ran).toContain('cmod hotkeys set demo close meta+k')
+  expect(await shown()).toContain('Bound meta+k to Close the demo.')
+})
+
+test('the page of cmod turns a preference on, and the page of another mod shows none', async () => {
+  const { tested, open, shown, ran } = testSettings()
+  const other = await open('demo')
+  const page = await open('cmod')
+  await tested.shown.pane.press('toggle:Show errors from installed mods')
+
+  expect(other).not.toContain('Show errors from installed mods')
+  expect(page).toContain('[ ] Show errors from installed mods')
+  expect(page).toContain('[x] Open web apps from your other devices, through Tailscale')
+  expect(ran).toContain('cmod preferences set showsInstalledModErrors true')
+  expect(await shown()).toContain('[x] Show errors from installed mods')
+})
+
+test('Settings shows where each web app opens on other devices, or why it does not', async () => {
+  const webApps = [
+    { program: 'board', url: 'https://mac.tail.ts.net:8443', reason: null },
+    { program: 'graph', url: null, reason: 'Tailscale is off' },
+    { program: 'quiet', url: null, reason: null },
+  ]
+  const page = await testSettings({ answers: { list: () => rowsFor({ webApps }) } }).open('demo')
+
+  expect(page).toContain('board opens from your other devices at https://mac.tail.ts.net:8443')
+  expect(page).toContain('graph is not on your tailnet: Tailscale is off')
+  expect(page).not.toContain('quiet')
+})
+
+const cmodCalls = (tested: Tested, answers: Readonly<Record<string, (input: { readonly name: string }) => unknown>>) => {
+  const asked: string[] = []
+  const { call } = tested.fakes.cmod
+  tested.fakes.cmod.call = async (request) => {
+    const answer = request.to === 'cmod' ? answers[request.method] : undefined
+    if (answer === undefined) return call?.(request)
+    asked.push(request.method)
+    return answer(request.input as never)
+  }
+  return asked
+}
+
+test('a mod with setup left says so in Settings, Finish setup makes it ask, and the note goes once the step closes', async () => {
+  const { tested, open, shown } = testSettings()
+  let left = ['Sign in', 'Pick a team']
+  const asked = cmodCalls(tested, { 'cmod:modPendingSteps': () => left, 'cmod:modFinishSteps': () => [{ mod: 'demo', asks: 'step', is: 'opened' }], 'cmod:closeStep': () => [{ mod: 'demo', asks: 'step', is: 'closed' }] })
+  const page = await open('demo')
+  await tested.shown.pane.press('finish')
+  left = []
+  await tellAsk(tested, { mod: 'demo', asks: 'step', is: 'closed' })
+
+  expect(page).toContain('Needs setup: Sign in, Pick a team')
+  expect(asked).toContain('cmod:modFinishSteps')
+  expect(await shown()).not.toContain('Needs setup')
+})
+
+const tellAsk = async (tested: Tested, asked: ModAsk) => {
+  await tested.fire('cmod.call', { to: 'cmod-claude-code', method: 'cmod:asked', input: asked, caller: 'cmod' })
+  await tested.settle()
+}
+
+const stepsScreen = defineMod({
+  name: 'cmod-claude-code',
+  state: { memory: { ...stepsMemory, opened: null as string | null, settings: null as string | null } },
+
+  setup(mod) {
+    const { memory } = mod.state
+    const view = steps(mod, { opened: (name) => void (memory.opened = name), closed: () => void (memory.opened = null), settings: (name) => void (memory.settings = name) })
+    const pane: Pane = mod.panes.add({
+      id: 'sidebar',
+      title: 'Sidebar',
+      render: (_own, { bodyColumns, isFocused, surface }) => (memory.opened === null ? Text({ children: `Settings of ${memory.settings}` }) : view.draw(memory.opened, { columns: bodyColumns, isFocused, surface })),
+    })
+    void view.start()
+    mod.use(slashCommand({ name: 'show', description: 'Show', immediate: true, reply: () => pane.open() }))
+  },
+})
+
+function testSteps(open: readonly string[] = []) {
+  const tested = testMod(stepsScreen)
+  const demo = { text: 'Sign in with GitHub', pressed: 0 }
+  cmodCalls(tested, {
+    'cmod:openSteps': () => open,
+    'cmod:drawStep': ({ name }) => ({ draw: 7, tree: elementData(Box({ children: [Text({ children: `${name}: ${demo.text}` }), Button({ key: 'next', label: 'Next', onPress: () => undefined })] }), () => 0) }),
+    'cmod:pressStep': () => ((demo.pressed += 1), []),
+  })
+  const shown = async () => {
+    await tested.settle()
+    await tested.shown.pane.lines()
+    await tested.settle()
+    return (await tested.shown.pane.lines()).join('\n')
+  }
+  return { tested, demo, shown }
+}
+
+test('a setup step that opens is drawn, drawn again when it changes, and gone when it closes', async () => {
+  const { tested, demo, shown } = testSteps()
+  await tested.type('/show')
+  await tellAsk(tested, { mod: 'demo', asks: 'step', is: 'opened' })
+  const opened = await shown()
+  demo.text = 'Finish Sign in first.'
+  await tellAsk(tested, { mod: 'demo', asks: 'step', is: 'changed' })
+  const changed = await shown()
+  await tellAsk(tested, { mod: 'demo', asks: 'step', is: 'closed' })
+
+  expect(opened).toContain('demo: Sign in with GitHub')
+  expect(changed).toContain('demo: Finish Sign in first.')
+  expect(changed).not.toContain('Sign in with GitHub')
+  expect(await shown()).not.toContain('demo:')
+})
+
+test('a setup step that opened before this mod started is drawn', async () => {
+  const { tested, shown } = testSteps(['demo'])
+  await tested.type('/show')
+
+  expect(await shown()).toContain('demo: Sign in with GitHub')
+})
+
+test('a mod that asks for Settings opens them on that mod', async () => {
+  const { tested, shown } = testSteps()
+  await tested.type('/show')
+  await tellAsk(tested, { mod: 'demo', asks: 'settings' })
+
+  expect(await shown()).toContain('Settings of demo')
+})
+
+const noticesScreen = defineMod({ name: 'cmod-claude-code', setup: (mod) => notices(mod) })
+
+const hooks: ((claude: unknown, e: object, next: (e: object) => object) => unknown)[] = []
+
+followReloads(((_event: string, _matcher: object, hook: (typeof hooks)[number]) => void hooks.push(hook)) as never)
+
+async function testNotices(first: readonly ModRow[], failures = 0) {
+  let rows = first
+  let left = failures
+  const provider = { name: 'cmod/Mods', mod: 'cmod', program: 'cmod', methods: { list: () => (left-- > 0 ? Promise.reject(new Error('cmod serve starts')) : rows) } } as const
+  const tested = testMod(noticesScreen, { projectRoot: '/work/app', providers: [provider] })
+  const ran: string[] = []
+  tested.fakes.process.run = async (argv) => (ran.push(argv.map((word) => word.split('/').at(-1)).join(' ')), { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
+  await tested.start()
+  await tested.settle()
+  const change = async (next: readonly ModRow[]) => {
+    rows = next
+    await tested.providers[0]?.tell('Change', { folder: '/work/app' })
+    await tested.settle()
+  }
+  const toasts = () => tested.shown.toasts.filter(({ message }) => message !== 'Installed').map(({ message, description }) => (description === undefined ? message : `${message}: ${description}`))
+  return { tested, ran, change, toasts }
+}
+
+test('one Plugins changed toast names what changed since the session loaded its plugins, and goes when it changes back', async () => {
+  const { change, toasts } = await testNotices(rowsFor())
+  const atStart = toasts()
+  await change([...rowsFor({ version: '0.3.0' }), row('new@market', '1.0.0')])
+  const changed = toasts()
+  await change([row('cmod@cmod', '34.0.0'), row('a@m', '1'), row('b@m', '1'), row('c@m', '1')])
+  const many = toasts()
+  await change(rowsFor())
+
+  expect(atStart).toEqual([])
+  expect(changed).toEqual(['Plugins changed: demo updated to 0.3.0, new turned on. Reload to use them in this session.'])
+  expect(many).toEqual(['Plugins changed: 5 plugins changed. Reload to use them in this session.'])
+  expect(toasts()).toEqual([])
+})
+
+test('a session whose first list failed reads it again, and tells what changed after that', async () => {
+  const { change, toasts } = await testNotices(rowsFor(), 1)
+  await Bun.sleep(1100)
+  await change(rowsFor({ version: '0.3.0' }))
+
+  expect(toasts()).toEqual(['Plugins changed: demo updated to 0.3.0. Reload to use them in this session.'])
+})
+
+test('a copy of a plugin for another project changes nothing in this session', async () => {
+  const { change, toasts } = await testNotices(rowsFor())
+  await change([...rowsFor(), row('demo@Developer-linked', '9.0.0', { isLinked: true, projectPath: '/work/other' })])
+
+  expect(toasts()).toEqual([])
+})
+
+test('the Plugins changed toast goes once the session reloaded, by its command or by cmod', async () => {
+  for (const text of ['<command-name>/reload-plugins</command-name>', '<local-command-caveat>cmod reloaded the plugins and skills.</local-command-caveat>']) {
+    const { tested, change, toasts } = await testNotices(rowsFor())
+    await change(rowsFor({ version: '0.3.0' }))
+    const before = toasts()
+    for (const hook of hooks) await hook({}, { door: 'command', message: { content: [{ type: 'text', text }] } }, () => ({}))
+    await tested.settle()
+
+    expect(before).toHaveLength(1)
+    expect(toasts()).toEqual([])
+  }
+})
+
+test('a linked mod that does not build says so with its error, and the toast goes once it builds', async () => {
+  const { change, toasts } = await testNotices(rowsFor())
+  await change(rowsFor({ buildError: 'src/mod.ts:4 is no JavaScript' }))
+  const broken = toasts()
+  await change(rowsFor())
+
+  expect(broken).toEqual(['demo does not build: src/mod.ts:4 is no JavaScript'])
+  expect(toasts()).toEqual([])
+})
+
+test('a mod that waits for a newer cmod says it is off, and one that did not uninstall says why', async () => {
+  const { change, toasts } = await testNotices(rowsFor())
+  await change(rowsFor({ needsCmod: 'demo needs cmod 36.0.0' }))
+  const off = toasts()
+  await change(rowsFor({ uninstallError: 'the key is locked' }))
+
+  expect(off).toEqual(['demo is off: demo needs cmod 36.0.0'])
+  expect(toasts()).toEqual(['Could not uninstall demo: the key is locked'])
+})
+
+test('a removed mod says it is uninstalled once its uninstall step ran', async () => {
+  const { change, toasts } = await testNotices([row('cmod@cmod', '33.14.0'), row('demo', '', { isEnabled: false, isRemoved: true })])
+  const waiting = toasts()
+  await change([row('cmod@cmod', '33.14.0')])
+
+  expect(waiting).toEqual([])
+  expect(toasts()).toEqual(['demo is uninstalled'])
+})
+
+async function pressToast(tested: Pick<Tested, 'fire' | 'settle'>, label: string) {
+  const band = await tested.fire('ui.render', { surface: 'terminal', component: 'AbovePrompt', requestId: 'band', props: { hasSurvey: false }, viewport: { columns: 100, rows: 24 } } as never, { type: 'Text', children: ['>'] } as never)
+  const button = findElement(band, 'Button', label)
+  if (button === undefined) throw new Error(`No toast has the button ${label}.`)
+  await (button['onPress'] as () => Promise<void>)()
+  await tested.settle()
+}
+
+test('Reload in the toast reloads the session, and while a turn runs the toast says it waits for its end', async () => {
+  const { tested, change, toasts } = await testNotices(rowsFor())
+  const { call } = tested.fakes.cmod
+  const asked: string[] = []
+  tested.fakes.cmod.call = async (request) => {
+    if (!JSON.stringify(request).includes('"reload"')) return call?.(request)
+    asked.push('reload')
+    return { runs: 'afterTurn' }
+  }
+  await change(rowsFor({ version: '0.3.0' }))
+  await pressToast(tested, 'Reload')
+  await change(rowsFor({ version: '0.4.0' }))
+  const waiting = toasts()
+
+  expect(asked).toEqual(['reload'])
+  expect(waiting).toEqual(['Plugins changed: Reloads when this turn ends.'])
+})
+
+test('Retry in the toast of a mod that is off updates cmod', async () => {
+  const { tested, ran, change } = await testNotices(rowsFor())
+  await change(rowsFor({ needsCmod: 'demo needs cmod 36.0.0' }))
+  await pressToast(tested, 'Retry')
+
+  expect(ran).toContain('cmod update cmod')
+})
+
+test('a mod that stops building while Claude works is told once the turn ends', async () => {
+  const { tested, change, toasts } = await testNotices(rowsFor())
+  await tested.add({ type: Prompt, text: 'fix the build' })
+  await change(rowsFor({ buildError: 'no JavaScript' }))
+  const during = toasts()
+  await tested.endTurn()
+  await tested.settle()
+
+  expect(during).toEqual([])
+  expect(toasts()).toEqual(['demo does not build: no JavaScript'])
 })
