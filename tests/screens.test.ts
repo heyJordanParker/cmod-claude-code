@@ -529,6 +529,15 @@ const cmodCalls = (tested: Pick<Tested, 'fakes'>, answers: Readonly<Record<strin
   return asked
 }
 
+test('Settings asks every other mod for its setup steps, and never this one, whose own call would wait for itself', async () => {
+  const { tested, open } = testSettings({ answers: { list: () => [...rowsFor(), row('cmod-claude-code@market', '0.7.3')] } })
+  const names: string[] = []
+  cmodCalls(tested, { 'cmod:modPendingSteps': ({ name }) => (names.push(name), []) })
+  await open()
+
+  expect(names).toEqual(['demo'])
+})
+
 test('a mod with setup left says so in Settings, Finish setup makes it ask, and the note goes once the step closes', async () => {
   const { tested, open, shown } = testSettings()
   let left = ['Sign in', 'Pick a team']
