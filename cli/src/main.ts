@@ -15,6 +15,7 @@ import { servePages } from './pages.js'
 import { pngOf } from './pictures.js'
 import { namedProfiles } from './profile.js'
 import { servePlugins } from './serve-plugins.js'
+import { questionOn } from './question.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
 import type { SessionChanges } from './session-files.js'
@@ -97,6 +98,7 @@ async function serve(): Promise<void> {
     update: timed('update', (native: string, changes: SessionChanges) => reads.update(native, changes)),
     delete: timed('delete', (native: string) => reads.delete(native)),
   }
+  const screens = { question: timed('question', questionOn) }
   provided = provide(harnessInterface, {
     capabilities: () => capabilities,
     launch: timed('launch', async (intent) => {
@@ -111,6 +113,7 @@ async function serve(): Promise<void> {
     translate,
     list: timed('list', list),
     ...transcripts,
+    ...screens,
     ...servePlugins(report),
     exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
     importSession: timed('importSession', importIndexed),
