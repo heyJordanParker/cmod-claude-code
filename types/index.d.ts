@@ -162,6 +162,15 @@ declare module 'claude-code' {
       }
       events: Record<never, never>
     }
+    // Typing /model also makes that model the person's default. A session that
+    // moves itself holds the default first, and release puts it back.
+    'cmod-claude-code/DefaultModel': {
+      methods: {
+        hold(input: { readonly root: string }): string
+        release(hold: string): void
+      }
+      events: Record<never, never>
+    }
     'cmod-claude-code/Pictures': {
       methods: { png(picture: string): PicturePng | null }
       events: Record<never, never>

@@ -108,7 +108,7 @@ function joined(kept: Readonly<Record<string, unknown>>, present: Readonly<Recor
   )
 }
 
-async function writeValues(link: string, fresh: string, values: Record<string, unknown>): Promise<void> {
+export async function writeValues(link: string, fresh: string, values: Record<string, unknown>): Promise<void> {
   const { path, text } = await readConfig(link)
   if (text.trim() !== '' && Object.keys(values).length === 0) return
   const base = text.trim() === '' ? fresh : text
@@ -204,7 +204,7 @@ function withoutValue(text: string, path: string[], formattingOptions: Formattin
   return parent.length > 0 && isObject(left) && Object.keys(left).length === 0 ? withoutValue(next, parent, formattingOptions) : next
 }
 
-async function withSettingsLock(change: () => Promise<void>): Promise<void> {
+export async function withSettingsLock(change: () => Promise<void>): Promise<void> {
   const lock = await takeLock(storePath('settings.lock'))
   try {
     await change()
@@ -364,7 +364,7 @@ async function readSettings(): Promise<{ path: string; text: string }> {
   return readConfig(settingsPath())
 }
 
-async function readConfig(link: string): Promise<{ path: string; text: string }> {
+export async function readConfig(link: string): Promise<{ path: string; text: string }> {
   const path = existsSync(link) ? realpathSync(link) : link
   return { path, text: (await readText(path)) ?? '' }
 }
@@ -375,7 +375,7 @@ function entriesOf(text: string): string[] {
   return typeof value === 'string' ? value.split(':').filter((folder) => folder !== '') : []
 }
 
-function settingsObject(text: string): Record<string, unknown> {
+export function settingsObject(text: string): Record<string, unknown> {
   return configObject(text, settingsPath())
 }
 

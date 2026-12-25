@@ -24,6 +24,7 @@
 - cmod lists the agents, Skills, hooks, and instruction files Claude Code reads, its bundled Skills and the account's among them, says which Skills a person and an agent may call and which agent runs when a start names none, and starts a session as any of its agents (`cli/src/catalog.ts`).
 - A person can change the title, model, effort, and agent of a Claude Code session.
 - A person can delete a Claude Code session.
+- A person can leave a session that a safety flag moved to another model, and it returns to the model they gave it.
 
 Releases:
 
