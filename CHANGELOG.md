@@ -7,6 +7,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+- A session that Claude Code asks for permission no longer shows as waiting for you when your settings turn permissions off, because that question is answered without you.
 
 ## [0.7.3]
 

@@ -70,6 +70,20 @@ test('the running sessions of a profile are listed under it, and never under the
   expect([list(), list(profile)].map((sessions) => sessions.map((each) => each.native.id))).toEqual([[native], [other]])
 })
 
+test('a session stopped at a permission question is told as running where permissions are off, and as waiting where they are on', () => {
+  const waiting = (root: string, session: string, waitingFor: string) => {
+    const pid = running(root, session)
+    write(`${root}/sessions/${pid}.json`, JSON.stringify({ pid, sessionId: session, cwd: '/work/app', startedAt: pid, status: 'waiting', waitingFor }))
+  }
+  write('.claude/settings.json', JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }))
+  waiting('.claude', native, 'permission prompt')
+  waiting('.claude', fresh, 'dialog open')
+  waiting(profile, other, 'permission prompt')
+  const told = (sessions: ReturnType<typeof list>) => Object.fromEntries(sessions.map((each) => [each.native.id, [each.status, each.waitingFor?.dialog]]))
+
+  expect({ ...told(list()), ...told(list(profile)) }).toEqual({ [native]: ['running', undefined], [fresh]: ['waiting', 'dialog open'], [other]: ['waiting', 'permission prompt'] })
+})
+
 test('a folder is trusted on the profile a session starts on', async () => {
   const work = join(home, 'work')
   mkdirSync(work)

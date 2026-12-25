@@ -91,6 +91,7 @@ Sessions:
 - A person can see every agent, Skill, hook, and instruction file Claude Code uses.
 - A person can see which Skills only they can run.
 - An app can read the question a session waits at.
+- An agent can run without a permission question of Claude Code.
 
 Plugins:
 
