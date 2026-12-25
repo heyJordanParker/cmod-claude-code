@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.7.1]
+
 ### Changed
 
 - It needs cmod 35.3.1 or newer.
