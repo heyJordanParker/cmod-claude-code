@@ -64,15 +64,38 @@ test('a fork at a message the session does not hold says so', async () => {
   expect(fork(NativeId.parse(session), { at: uuid(99) })).rejects.toThrow(`holds no message ${uuid(99)} to fork from`)
 })
 
+// readsOf is what a run answers, with the bytes of each read it made of an open file.
+async function readsOf<T>(transcript: string, run: () => Promise<T>): Promise<{ answer: T; reads: number[] }> {
+  const handle = await open(transcript)
+  const files = Object.getPrototypeOf(handle) as { read(...asked: unknown[]): Promise<{ bytesRead: number }> }
+  await handle.close()
+  const { read } = files
+  const reads: number[] = []
+  files.read = async function (...asked) {
+    const answer = await read.apply(this, asked)
+    reads.push(answer.bytesRead)
+    return answer
+  }
+  const answer = await run().finally(() => void (files.read = read))
+  return { answer, reads }
+}
+
 test('other sessions are answered while a session with a long history forks', async () => {
   const history = Array.from({ length: 6000 }, (_, index) => row(index * 2 + 1000, index === 0 ? null : index * 2 + 998, 'x'.repeat(10_000)))
   const folder = sessionOf([...history, ...compacted])
+  const transcript = join(folder, `${session}.jsonl`)
   let answered = 0
-  const other = setInterval(() => (answered += 1), 1)
-  const { said } = await forked(folder)
-  clearInterval(other)
+  let isForking = true
+  const other = () => {
+    answered += 1
+    if (isForking) setImmediate(other)
+  }
+  setImmediate(other)
+  const { answer, reads } = await readsOf(transcript, () => forked(folder)).finally(() => (isForking = false))
 
-  expect(said.length).toBe(3)
+  expect(answer.said.length).toBe(3)
+  // The program works on one read at a time, and answers others between two of them.
+  expect(Math.max(...reads)).toBeLessThan(statSync(transcript).size / 3)
   expect(answered).toBeGreaterThan(3)
 })
 
@@ -83,18 +106,8 @@ test('a fork reads a conversation at most twice, however its messages are ordere
   const rows = Array.from({ length: count }, (_, index) => row(count - index, index === count - 1 ? null : count - index - 1, `Message ${count - index}. ${'x'.repeat(100_000)}`))
   const folder = sessionOf([...earlier, ...rows])
   const transcript = join(folder, `${session}.jsonl`)
-  const handle = await open(transcript)
-  const files = Object.getPrototypeOf(handle) as { read(...asked: unknown[]): Promise<{ bytesRead: number }> }
-  await handle.close()
-  const { read } = files
-  let bytes = 0
-  files.read = async function (...asked) {
-    const answer = await read.apply(this, asked)
-    bytes += answer.bytesRead
-    return answer
-  }
-  const { said } = await forked(folder, uuid(count)).finally(() => void (files.read = read))
+  const { answer, reads } = await readsOf(transcript, () => forked(folder, uuid(count)))
 
-  expect(said.map((each: string) => each.split('.')[0])).toEqual(Array.from({ length: count }, (_, index) => `Message ${index + 1}`))
-  expect(bytes).toBeLessThanOrEqual(2 * statSync(transcript).size)
+  expect(answer.said.map((each: string) => each.split('.')[0])).toEqual(Array.from({ length: count }, (_, index) => `Message ${index + 1}`))
+  expect(reads.reduce((sum, bytes) => sum + bytes, 0)).toBeLessThanOrEqual(2 * statSync(transcript).size)
 })
