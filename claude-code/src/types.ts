@@ -5,7 +5,7 @@ import type { Contact } from '../../node_modules/@cmodjs/core/records.js'
 import type { Change, DatabaseInfo, Document, DocumentWrite, Revision, RevisionsMissing, RevisionsOffered } from '../../node_modules/@cmodjs/core/store.js'
 import type { BoundKey, LinkedRules, Plugin, PluginChange, Release, SettingChange, TextFile } from '../../node_modules/@cmodjs/core/plugins.js'
 import type { Device } from '../../node_modules/@cmodjs/core/session/context/turn/device.js'
-import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, HeldSession, ChangePage, ProcessStatus, Refusal } from '../../node_modules/@cmodjs/core/session/session.js'
+import type { Job as SessionJob, SessionStartWire, LaunchIntent, TaskStartArgs, ProcessRunner, HarnessRunning, HarnessQuestion, QuestionAnswer, HeldSession, ChangePage, ProcessStatus, Refusal } from '../../node_modules/@cmodjs/core/session/session.js'
 import type { Unplaced } from '../../node_modules/@cmodjs/core/session/context/turn/message/message.js'
 import type { Attributes, Request } from '../../node_modules/@cmodjs/core/telemetry.js'
 import type { Workspace, WorkspaceAnswer, WorkspaceChange, WorkspaceChanged } from '../../node_modules/@cmodjs/core/workspace.js'
@@ -113,6 +113,7 @@ declare module 'claude-code' {
         visit(session: string, at?: string): void
         repository(folder: string): { repository?: string; repositoryUrl?: string; root?: string; isGuarded?: true } | null
         delete(session: string, input?: null, context?: { project?: string; caller?: string }): void
+        answer(session: string, answer: QuestionAnswer, context?: { project?: string; caller?: string }): void
       }
       events: { Change: { readonly session: string; readonly part: 'visit' | 'running' | 'tasks' | 'goal' | 'status' | 'title' | 'metadata' | 'deleted' | 'messages' | 'indexed' | 'mail' | 'release'; readonly data?: SessionWire; readonly status?: Pick<SessionWire, 'process' | 'waitingFor' | 'contextPercent' | 'lastTurn' | 'openCall' | 'activity'> } }
     }
@@ -125,6 +126,7 @@ declare module 'claude-code' {
         sessions(): HeldSession[]
         changes(native: string, options: { after: string | null }): ChangePage
         messages(native: string, places: string[]): (Unplaced | null)[]
+        question(screen: string): HarnessQuestion | null
         launch(intent: LaunchIntent): { program: string; args: string[]; env: Record<string, string>; cwd: string; isDetached?: boolean }
         fork(source: string, options?: { at?: string; native?: string }): string
         exportSession(native: string, to: { path: string; since?: string; isAll?: boolean }): { cursor: string }

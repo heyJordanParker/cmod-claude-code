@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- It needs cmod 35.3.0 or newer.
+
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.

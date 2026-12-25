@@ -1,5 +1,4 @@
-// cmod's HarnessQuestion, which the released @cmodjs/core does not have yet.
-export type Question = { readonly text: string; readonly choices: readonly { readonly label: string; readonly keys: string }[]; readonly decline: string }
+import type { HarnessQuestion } from '@cmodjs/core/session/session.js'
 
 const escape = '\u001b'
 
@@ -35,7 +34,7 @@ function trimmed(lines: readonly string[]): string {
 }
 
 // Claude Code draws a question as a rule, its text, its choices with ❯ at the one Enter takes, and a line that names Esc.
-export function questionOn(screen: string): Question | null {
+export function questionOn(screen: string): HarnessQuestion | null {
   const lines = screen.split('\n')
   const end = lines.findLastIndex((line) => footer.test(line))
   const marked = lines.findLastIndex((line, index) => index < end && lineOf(line)?.isMarked === true)
