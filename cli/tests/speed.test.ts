@@ -1,16 +1,20 @@
-import { expect, test } from 'bun:test'
+import { afterAll, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { provide } from '@cmodjs/core/mod.js'
 import { personCatalog, projectCatalog } from '../src/catalog.ts'
-import { end, exportSession, fork, importIndexed, launch, list, openFromLastCompaction } from '../src/cmod/harness/claude-code.ts'
+import { capabilities, end, exportSession, fork, importIndexed, launch, list, openFromLastCompaction } from '../src/cmod/harness/claude-code.ts'
 import { translate } from '../src/cmod/harness/translate.ts'
 import { pngOf } from '../src/pictures.ts'
+import { questionOn } from '../src/question.ts'
+import { startReads } from '../src/reads-thread.ts'
+import type { servePlugins } from '../src/serve-plugins.ts'
 import { cursor, exported, HELD_MS, home, longestHold, milliseconds, session } from './long-session.ts'
 
 // Every operation of the program stays inside the limits of
-// docs/designs/speed-standard/design.md on a session of 61 MB. Processor time is what
-// is measured, and the quickest of three runs counts, because other work on
-// the computer only adds to it.
+// docs/designs/speed-standard/design.md, on a session of 61 MB beside 6,000
+// others, as many as a computer here holds. Processor time is what is measured,
+// and the quickest of three runs counts, because other work only adds to it.
 const ANSWER_MS = 200
 const FORK_MS = 1000
 const PROGRAM_MB = 300
@@ -23,6 +27,23 @@ for (const folder of [join(project, '.claude'), join(home, 'claude')])
     writeFileSync(join(folder, 'agents', `agent-${index}.md`), `---\nname: agent-${index}\ndescription: Agent ${index}.\n---\nYou work.\n`)
     writeFileSync(join(folder, 'skills', `skill-${index}`, 'SKILL.md'), `---\nname: skill-${index}\ndescription: Skill ${index}.\n---\nSteps.\n`)
   }
+
+const others = Array.from({ length: 6000 }, (_, index) => `e1000000-0000-4000-8000-${String(index).padStart(12, '0')}`)
+for (const [index, native] of others.entries()) {
+  const folder = join(home, 'claude', 'projects', `-work-other-${index % 300}`)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, `${native}.jsonl`), `${JSON.stringify({ type: 'user', uuid: native, sessionId: native, cwd: '/work/other', timestamp: '2026-12-22T02:00:00.000Z', message: { role: 'user', content: 'Find the slow query.' } })}\n`)
+}
+
+const reads = startReads(join(home, 'reads'))
+// A page in the middle is asked of a program of its own, as the one that read on keeps where it ended.
+const paging = startReads(join(home, 'paging'))
+afterAll(() => [reads, paging].forEach((each) => each.close()))
+const page = await paging.changes(session, { after: null })
+// cmod reads a session to its end once, and asks everything after that.
+let read = await reads.changes(session, { after: null })
+while (!read.isLast) read = await reads.changes(session, { after: read.cursor })
+const places = page.changes.flatMap(({ place }) => (place === null ? [] : [place]))
 
 async function usedBy(run: (turn: number) => unknown): Promise<number> {
   const measured: number[] = []
@@ -49,18 +70,38 @@ function bmpOf(pixels: Buffer, width: number, height: number): Buffer {
 
 const importedAs = (turn: number) => ({ paths: [exported], native: `e0000000-0000-4000-8000-00000000000${turn + 1}`, cwd: '/tmp' })
 
-const answers: Readonly<Record<string, readonly [number, (turn: number) => unknown]>> = {
-  'a launch': [ANSWER_MS, () => launch({ kind: 'resume', native: session, cwd: '/tmp', instructions: 'You work.' })],
-  'a list': [ANSWER_MS, () => list()],
-  'an end': [ANSWER_MS, () => end(session)],
-  'an export with nothing new': [ANSWER_MS, () => exportSession(session, { path: join(home, 'next.export'), since: cursor })],
-  "a person's agents, Skills, hooks, and instructions": [ANSWER_MS, () => personCatalog(() => undefined)],
-  "a project's agents, Skills, hooks, and instructions": [ANSWER_MS, () => projectCatalog(project, () => undefined)],
-  'a request read for telemetry': [ANSWER_MS, () => translate({ 'event.name': 'api_request', model: 'opus', query_source: 'repl_main_thread', input_tokens: '12' })],
-  'a fork of a 61 MB session': [FORK_MS, () => fork(session)],
+type Limit = readonly [operation: string, limit: number, run: (turn: number) => unknown]
+
+// The calls that change or check plugins run the claude command, which takes the time they take.
+type Call = Exclude<keyof Parameters<typeof provide<'cmod/Harness'>>[1], keyof ReturnType<typeof servePlugins>>
+
+// Every call has its limit here. One that takes as long as the session is large
+// is 'held', and is measured by how long it keeps the others waiting.
+const calls: Readonly<Record<Call, Limit | 'held'>> = {
+  capabilities: ['what the program can do', ANSWER_MS, () => capabilities],
+  launch: ['a launch', ANSWER_MS, () => launch({ kind: 'resume', native: session, cwd: '/tmp', instructions: 'You work.' })],
+  list: ['a list', ANSWER_MS, () => list()],
+  end: ['an end', ANSWER_MS, () => end(session)],
+  fork: ['a fork of a 61 MB session', FORK_MS, () => fork(session)],
+  translate: ['a request read for telemetry', ANSWER_MS, () => translate({ 'event.name': 'api_request', model: 'opus', query_source: 'repl_main_thread', input_tokens: '12' })],
+  question: ['the question a terminal shows', ANSWER_MS, () => questionOn('x'.repeat(200).concat('\n').repeat(200))],
+  sessions: ['a list of 6,000 sessions', ANSWER_MS, () => reads.sessions()],
+  changes: ['a page of what changed in a session', ANSWER_MS, () => paging.changes(session, { after: page.cursor })],
+  messages: ['the messages of a page', ANSWER_MS, () => reads.messages(session, places)],
+  state: ['the state of a session', ANSWER_MS, () => reads.state(session)],
+  update: ['a new title', ANSWER_MS, (turn) => reads.update(session, { title: `Title ${turn}` })],
+  delete: ['a delete', ANSWER_MS, (turn) => reads.delete(others[turn] ?? '')],
+  exportSession: ['an export with nothing new', ANSWER_MS, () => exportSession(session, { path: join(home, 'next.export'), since: cursor })],
+  importSession: 'held',
+  readExports: 'held',
 }
 
-for (const [operation, [limit, run]] of Object.entries(answers))
+const catalogs: readonly Limit[] = [
+  ["a person's agents, Skills, hooks, and instructions", ANSWER_MS, () => personCatalog(() => undefined)],
+  ["a project's agents, Skills, hooks, and instructions", ANSWER_MS, () => projectCatalog(project, () => undefined)],
+]
+
+for (const [operation, limit, run] of [...Object.values(calls).filter((call) => call !== 'held'), ...catalogs])
   test(`${operation} takes at most ${limit} ms`, async () => {
     const used = await usedBy(run)
     console.log(`${operation}: ${used.toFixed(1)} ms`)
