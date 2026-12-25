@@ -25,7 +25,7 @@ const reads = startReads(join(home, 'reads'))
 afterAll(() => {
   reads.close()
   rmSync(home, { recursive: true, force: true })
-}, 60_000)
+})
 
 test('a page of a session answers while a list of 6,000 sessions runs', async () => {
   await reads.state(read)

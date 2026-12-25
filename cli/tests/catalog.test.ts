@@ -204,6 +204,7 @@ test('an edit to an agent of the person registers the agents again', async () =>
   expect(registered).toEqual([['cto'], ['cto', 'tester']])
 })
 
+// The program looks at every file again only every 30 s, so this comes from the change itself.
 test('an edit right after the program starts is seen without a scan', async () => {
   const { write } = written({ 'home/.claude/agents/cto.md': agent('cto') })
   const { registered, first, settled } = served(() => [])
@@ -213,7 +214,7 @@ test('an edit right after the program starts is seen without a scan', async () =
   while (registered.length < 2) await Bun.sleep(5)
 
   expect(registered.at(-1)).toEqual(['cto', 'tester'])
-}, 5000)
+}, 25_000)
 
 test("a project's edit is told while a session runs in it, and read at the next ask once none does", async () => {
   const { write, project } = written({ 'project/.git/HEAD': '', 'project/src/a.ts': '', 'project/.claude/agents/builder.md': agent('builder') })

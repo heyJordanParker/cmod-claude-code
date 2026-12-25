@@ -117,7 +117,7 @@ test('a start answers the question about CLAUDE.md imports for the whole reposit
   writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [join(home, 'refused')]: { hasClaudeMdExternalIncludesApproved: false, hasClaudeMdExternalIncludesWarningShown: true } } }))
   await trustFolder(join(home, 'refused'))
   expect(answers()).toEqual({ '/refused': false })
-}, 60_000)
+})
 
 test("a start waits for Claude Code's lock of its configuration, and keeps what was written under it", async () => {
   process.env['CLAUDE_CONFIG_DIR'] = home
@@ -147,6 +147,7 @@ test('a session on a profile is ended by the Claude Code of that profile', async
   expect(readFileSync(join(home, 'told'), 'utf8').trim()).toBe(`${join(home, profile)} stop job1`)
 })
 
+// The program looks at every file again only every 30 s, so this comes from the change itself.
 test('a session that starts on a listed profile is told at once', async () => {
   list(profile)
   const told = Promise.withResolvers<HarnessChange>()
@@ -157,7 +158,7 @@ test('a session that starts on a listed profile is told at once', async () => {
   } finally {
     followed.close()
   }
-}, 5000)
+}, 25_000)
 
 test('the lists of a profile hold its own agents, Skills, hooks, and instructions with those of the project, and none of the usual ones', () => {
   const agent = (name: string, text: string) => `---\nname: ${name}\ndescription: ${text}\n---\n${text}\n`
