@@ -93,8 +93,8 @@ export async function startBrowser(session: string, proxyPort: number, ended: ()
     end,
     async open() {
       const { browserContextId } = await send<{ browserContextId: string }>('Target.createBrowserContext', { disposeOnDetach: true })
-      // agent-browser takes in every tab it sees, and does nothing else for 5 s for each. It sees no hidden one.
-      const { targetId } = await send<{ targetId: string }>('Target.createTarget', { url: 'about:blank', browserContextId, hidden: true })
+      // On a Mac, agent-browser does nothing else for 5 s for each tab it sees, and it sees no hidden one. On Linux, Chrome never draws a hidden tab, and a tab costs agent-browser no time.
+      const { targetId } = await send<{ targetId: string }>('Target.createTarget', { url: 'about:blank', browserContextId, hidden: process.platform === 'darwin' })
       const { sessionId } = await send<{ sessionId: string }>('Target.attachToTarget', { targetId, flatten: true })
       const listeners = new Map<string, (params: never) => void>()
       heard.set(sessionId, (method, params) => listeners.get(method)?.(params as never))
