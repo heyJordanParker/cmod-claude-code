@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
+import { matches, receivedMatcher, type SentMatcher } from '../node_modules/@cmodjs/core/utils/matcher.js'
 import { cmodClaudeCode } from '../src/mod.js'
 
 function startedBy(tested: ReturnType<typeof testMod>): Readonly<Record<string, unknown>>[] {
@@ -70,6 +71,20 @@ test('running claude from Bash is refused, naming the Agent tool, and a command 
   for (const command of ['claude --version; ls', '(claude --version)', 'claude --help| head']) expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command } })).toBeUndefined()
   for (const command of ['claude; ls', 'claude -p hi; ls']) expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command } })).toEqual(refusal)
   expect(await tested.raise.beforeToolCall({ name: 'Bash', input: { command: `cmod board reply th_1 "Refused: a Workflow's agent(); claude -p from Bash."` } })).toBeUndefined()
+})
+
+test('a shell command without the word claude waits for no answer of this mod, and one that holds it does', async () => {
+  const tested = testMod(cmodClaudeCode)
+  await claudeCodeOf(tested).fire('SessionStart', { source: 'startup' })
+  await tested.settle()
+  const asked = tested.calls.flatMap(({ call, args }) => {
+    const [sent] = args as [{ readonly method?: string; readonly input?: { readonly subscriptions?: readonly { readonly event: string; readonly matcher?: SentMatcher }[] } }?]
+    return call === 'cmod.call' && sent?.method === 'cmod:watchBefore' ? (sent.input?.subscriptions ?? []) : []
+  }).filter(({ event }) => event === 'toolCall')
+  const waits = (command: string) => asked.some(({ matcher }) => matcher === undefined || matches({ name: 'Bash', input: { command } }, receivedMatcher(matcher)))
+
+  expect(waits('git status')).toBe(false)
+  expect(waits('cd /work && CLAUDE_X=1 claude --bg')).toBe(true)
 })
 
 test("a Workflow's agent() is refused, naming the Agent tool, and a fork a person's command starts runs", async () => {
