@@ -2,16 +2,20 @@ import { artifacts, messageOf, sessions, type ArtifactTheme, type Mod } from '..
 import { Box, Button, drawnIn, Image, Link, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { pageInput, star } from '../../hooks/clients.js'
 import type { PageField } from '../../types/index.js'
+import type { Answers, AnswersState, On } from '../answers.js'
 import type { Section } from '../follow.js'
+import type { Keys } from '../keys.js'
 import { drewPage, keepPages, type PageLook, type Picture } from '../pages.js'
 import type { Node } from './emphasis.js'
+import { optionsIn, type OptionsState, type ShownOptions } from './options.js'
 import { hrefOf } from './references.js'
 
 type Shown =
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly why: string }
   | { readonly status: 'text'; readonly title: string; readonly text: string }
-  | { readonly status: 'page'; readonly title: string; readonly size?: Omit<Picture, 'png'>; readonly regions: number }
+  | { readonly status: 'page'; readonly title: string; readonly version: number; readonly size?: Omit<Picture, 'png'>; readonly regions: number }
+  | ShownOptions
 
 export type ArtifactsState = { readonly memory: { artifacts: Readonly<Record<string, Shown>> } }
 
@@ -31,13 +35,14 @@ const whole = (colors: typeof dark): ArtifactTheme['colors'] => ({ ...colors, 'c
 
 const themes: Readonly<Record<'dark' | 'light', ArtifactTheme>> = { dark: { appearance: 'dark', colors: whole(dark) }, light: { appearance: 'light', colors: whole(light) } }
 
-let drawnFor: ((id: string, label: string, columns: number) => JSX.Element) | undefined
+let drawnFor: ((id: string, label: string, columns: number, post?: string) => JSX.Element) | undefined
 
 const artifactOf = (node: Node): string | undefined => (node.type === 'image' ? address.exec(node.url ?? '')?.[1] : undefined)
 
 export const holdsArtifact = (node: Node): boolean => (node.children ?? []).some((child) => artifactOf(child) !== undefined)
 
-export const artifactElement = (id: string, label: string, columns: number): JSX.Element => drawnFor?.(id, label, columns) ?? Text({ children: id })
+/** `post` is the post of the Board that places the artifact. Without one, a reply of this session does. */
+export const artifactElement = (id: string, label: string, columns: number, post?: string): JSX.Element => drawnFor?.(id, label, columns, post) ?? Text({ children: id })
 
 export function withArtifacts(node: Node, columns: number, rest: (nodes: readonly Node[]) => JSX.Element): JSX.Element {
   const drawn: JSX.Element[] = []
@@ -63,16 +68,27 @@ export function withArtifacts(node: Node, columns: number, rest: (nodes: readonl
 
 const sameFields = (one: readonly PageField[], other: readonly PageField[]) => JSON.stringify(one) === JSON.stringify(other)
 
-export function artifactsIn<State extends ArtifactsState>(mod: Mod<State>): Section<'cmod-claude-code/Pages'> {
+export function artifactsIn<State extends ArtifactsState & OptionsState & AnswersState>(mod: Mod<State>, keys: Keys, answers: Answers): Section<'cmod-claude-code/Pages'> {
   const looks = new Map<string, PageLook>()
   const pictures = new Map<string, string>()
   const stateOf = (id: string): Shown | undefined => mod.state.memory.artifacts[id]
   const keep = (id: string, shown: Shown) => void (mod.state.memory.artifacts = { ...mod.state.memory.artifacts, [id]: shown })
 
+  const placedOn = new Map<string, On>()
+
+  const options = optionsIn(mod, keys, answers, (id) => {
+    const shown = stateOf(id)
+    return shown?.status === 'options' ? shown : undefined
+  })
+
   const load = async (id: string) => {
     const found = (await artifacts.list()).find((each) => each.id === id)
     if (found === undefined) throw new Error('This artifact was deleted')
-    if (found.type === 'text/html') return keep(id, { status: 'page', title: found.title, regions: 0 })
+    if (found.type === 'text/html') return keep(id, { status: 'page', title: found.title, version: found.version, regions: 0 })
+    if (found.type === 'application/json') {
+      await options.read(id, found.version)
+      return keep(id, { status: 'options', title: found.title, version: found.version })
+    }
     keep(id, { status: 'text', title: found.title, text: await artifacts.get(id).read() })
   }
 
@@ -84,7 +100,7 @@ export function artifactsIn<State extends ArtifactsState>(mod: Mod<State>): Sect
     read(id)
   }
 
-  const pages = keepPages(mod, {
+  const pages = keepPages(mod, keys, {
     lookOf: (id) => (stateOf(id)?.status === 'page' ? looks.get(id) : undefined),
     show(id, { png, ...size }) {
       const before = stateOf(id)
@@ -99,18 +115,22 @@ export function artifactsIn<State extends ArtifactsState>(mod: Mod<State>): Sect
       const before = stateOf(id)
       if (before?.status === 'page') keep(id, { ...before, regions: before.regions + 1 })
     },
+    answer(id, text, stored) {
+      const before = stateOf(id)
+      if (before?.status === 'page') answers.sendPage(id, before.version, text, stored, placedOn.get(id) ?? { session: sessions.current.id })
+    },
   })
 
-  artifacts.onPublish(({ id, title, type }) => {
+  artifacts.onPublish(({ id, title, type, version }) => {
     const before = stateOf(id)
     if (before === undefined) return
     if (before.status !== 'page' || type !== 'text/html') return read(id)
-    if (title !== before.title) keep(id, { ...before, title })
+    if (title !== before.title || version !== before.version) keep(id, { ...before, title, version })
   })
 
-  const titleLine = (id: string, title: string) => {
+  const titleLine = (id: string, title: string, more: readonly JSX.Element[] = []) => {
     const href = hrefOf({ kind: 'artifact' as never, id, session: sessions.current.id })
-    return Box({ flexDirection: 'row', columnGap: 1, children: [Text({ bold: true, wrap: 'truncate-end', children: title }), ...(href === undefined ? [] : [Box({ flexShrink: 0, children: Link({ href, children: Text({ color: 'suggestion', children: fullScreenIcon }) }) })])] })
+    return Box({ flexDirection: 'row', columnGap: 1, children: [Text({ bold: true, wrap: 'truncate-end', children: title }), ...(href === undefined ? [] : [Box({ flexShrink: 0, children: Link({ href, children: Text({ color: 'suggestion', children: fullScreenIcon }) }) })]), ...more.map((each) => Box({ flexShrink: 0, children: each }))] })
   }
 
   const drawPage = (id: string, shown: Extract<Shown, { status: 'page' }>, columns: number) => {
@@ -135,7 +155,7 @@ export function artifactsIn<State extends ArtifactsState>(mod: Mod<State>): Sect
     })
   }
 
-  drawnFor = (id, label, columns) => {
+  drawnFor = (id, label, columns, post) => {
     const shown = stateOf(id)
     if (shown === undefined) {
       keep(id, { status: 'loading' })
@@ -143,7 +163,12 @@ export function artifactsIn<State extends ArtifactsState>(mod: Mod<State>): Sect
     }
     if (shown?.status === 'failed') return Box({ flexDirection: 'row', columnGap: 1, children: [Text({ color: 'warning', wrap: 'truncate-end', children: shown.why }), Box({ flexShrink: 0, children: Button({ key: `retry:${id}`, dimColor: true, label: 'Retry', onPress: () => retry(id) }) })] })
     if (shown?.status === 'text') return Box({ borderStyle: 'round', borderColor: 'inactive', paddingX: 1, flexDirection: 'column', width: Math.min(columnsMax, columns), children: [titleLine(id, shown.title), Markdown({ text: shown.text })] })
-    if (shown?.status === 'page') return Box({ flexDirection: 'column', children: [titleLine(id, shown.title), drawPage(id, shown, Math.min(columnsMax, columns))] })
+    if (shown?.status === 'options') return options.draw(id, shown, Math.min(columnsMax, columns), post, (more) => titleLine(id, shown.title, more))
+    if (shown?.status === 'page') {
+      placedOn.set(id, post === undefined ? { session: sessions.current.id } : { post })
+      const refusal = answers.refusalOf(id)
+      return Box({ flexDirection: 'column', children: [titleLine(id, shown.title), ...(refusal === undefined ? [] : [Text({ color: 'error', wrap: 'wrap', children: `Not sent: ${refusal}` })]), drawPage(id, shown, Math.min(columnsMax, columns))] })
+    }
     return Box({ flexDirection: 'column', children: [Text({ bold: true, wrap: 'truncate-end', children: label === '' ? id : label }), star(id)] })
   }
 

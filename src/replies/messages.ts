@@ -16,15 +16,17 @@ export type ModLook = { readonly icon?: string; readonly color?: string }
 
 type Sender = { readonly status: 'loading' } | { readonly status: 'known'; readonly look: AgentLook | null } | { readonly status: 'unknown'; readonly at: number }
 
-type Shown = { readonly pictures: readonly BoardAttachment[]; readonly artifacts: readonly BoardArtifact[] }
+type Shown = { readonly pictures: readonly BoardAttachment[]; readonly artifacts: readonly BoardArtifact[]; readonly post?: string }
 
 const nothingShown: Shown = { pictures: [], artifacts: [] }
 
-export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>>; posts: Readonly<Record<string, Shown>> } }
+export type MessagesState = { readonly memory: { senders: Readonly<Record<string, Sender>>; mods: Readonly<Record<string, ModLook>> }; readonly session: { posts: Readonly<Record<string, Shown>> } }
 
 const unknownRetryMs = 60_000
 
-export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {}, posts: {} }
+export const messagesMemory: MessagesState['memory'] = { senders: {}, mods: {} }
+
+export const messagesSession: MessagesState['session'] = { posts: {} }
 
 const keptPosts = 64
 
@@ -37,7 +39,7 @@ function messageIn(event: string): Partial<BoardMessage> {
   return (JSON.parse(event.slice(opening + '<board-event>'.length, end)) as { readonly message?: Partial<BoardMessage> }).message ?? {}
 }
 
-const shownIn = ({ attachments = [], artifacts = [] }: Partial<BoardMessage>): Shown => ({ pictures: attachments.filter((file) => file.type.startsWith('image/')), artifacts })
+const shownIn = ({ attachments = [], artifacts = [], id }: Partial<BoardMessage>): Shown => ({ pictures: attachments.filter((file) => file.type.startsWith('image/')), artifacts, ...(id === undefined ? {} : { post: id }) })
 
 const mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/
 
@@ -135,11 +137,11 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
     if (shown.pictures.length + shown.artifacts.length === 0) return undefined
     for (const picture of shown.pictures) loadAttachment(mod, picture.id)
     const id = String(mail.id)
-    mod.state.memory.posts = Object.fromEntries([...Object.entries(mod.state.memory.posts).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, shown]])
+    mod.state.session.posts = Object.fromEntries([...Object.entries(mod.state.session.posts).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, shown]])
     return undefined
   })
-  const withShown = (line: JSX.Element, { pictures, artifacts }: Shown) =>
-    pictures.length + artifacts.length === 0 ? line : Box({ flexDirection: 'column', children: [line, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns)), ...artifacts.map(({ id, title }) => artifactElement(id, title, pictureColumns))] })
+  const withShown = (line: JSX.Element, { pictures, artifacts, post }: Shown) =>
+    pictures.length + artifacts.length === 0 ? line : Box({ flexDirection: 'column', children: [line, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns)), ...artifacts.map(({ id, title }) => artifactElement(id, title, pictureColumns, post))] })
 
   const row = (name: string, snippet: string, isSender = true, channel?: string) => {
     const shown = isSender ? agentBadge(senderOf(name), name) : Text({ children: name })
@@ -160,7 +162,7 @@ export function messageRows<State extends MessagesState & AttachmentsState>(mod:
       const mail = line === undefined ? null : mailLine.exec(line)
       if (mail !== null) {
         const [, id, titled, hex, person, channel, subject = ''] = mail
-        const shown = channel === undefined || id === undefined ? nothingShown : wrapped === undefined ? (mod.state.memory.posts[id] ?? nothingShown) : shownIn(messageIn(text))
+        const shown = channel === undefined || id === undefined ? nothingShown : wrapped === undefined ? (mod.state.session.posts[id] ?? nothingShown) : shownIn(messageIn(text))
         if (person !== undefined) return withShown(row(person, subject, false, channel), shown)
         const sender = titled ?? hex
         return withShown(sender === undefined ? row(`Message ${id ?? ''}`, subject, false) : row(sender, subject, true, channel), shown)

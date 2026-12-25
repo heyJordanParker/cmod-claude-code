@@ -4,6 +4,22 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.0]
+
+### Added
+
+- An agent can show you options, and you pick from them in its reply or its post. Press them and use the keys: open an option for its details, comment on it, and pick. Submit sends your picks straight to the agent, and your prompt stays as it was. This version needs cmod 36.1.0.
+- What you pick and write stays until you send it, also after a restart, and on your other devices with anyhost.
+- The options keep your answer, so you can look back at it, or answer again from it.
+
+### Changed
+
+- A button of a page in a reply sends its answer to the agent at once. It no longer fills your prompt.
+
+### Fixed
+
+- A session opens at once while cmod lists all your sessions, and right after cmod starts. Each read waited for the list, and for a check of every kept session that ran for minutes on a busy computer.
+
 ## [0.7.5]
 
 ### Fixed

@@ -418,7 +418,7 @@ function readAgentSettings(declared) {
   }
   return { agentSettings: declared };
 }
-var coreVersion = "36.0.0";
+var coreVersion = "36.1.0";
 var oldestCmodVersion = "36.0.0";
 function hotkeyCommand(mod, hotkey) {
   return `${mod}--${hotkey}`;
@@ -2608,10 +2608,13 @@ function createModArtifacts({ served, session, acting }) {
     get: (id) => ({
       read: async (options) => (await served().artifactRead(await own(), id, options)).text,
       versions: async () => served().artifactVersions(await own(), id),
+      answer: async (answer) => served().artifactAnswer(await writer(), id, answer),
+      answers: async () => served().artifactAnswers(await own(), id),
       delete: async () => void await served().artifactDelete(await writer(), id)
     }),
     list: async () => served().artifacts(await own()),
-    onPublish: (listener) => served().onEvent({ type: "artifact.published" }, (event) => listener({ id: event.payload["id"], title: event.payload["title"], type: event.payload["type"], version: event.payload["version"] }))
+    onPublish: (listener) => served().onEvent({ type: "artifact.published" }, (event) => listener({ id: event.payload["id"], title: event.payload["title"], type: event.payload["type"], version: event.payload["version"] })),
+    onAnswer: (listener) => served().onEvent({ type: "artifact.answered" }, (event) => listener(event.payload["answer"]))
   };
 }
 
@@ -8613,7 +8616,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8659,7 +8662,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -8762,6 +8765,10 @@ function startMod($, eventInput, passOn) {
 function routeToMod(_$, eventInput, passOn) {
   return recordHook(passOn.event, () => performance.now(), (timed) => handlerOf(passOn.event)(passOn.event, eventInput, timed(passOn)));
 }
+function touchedInRegion(_$, eventInput, passOn) {
+  runtime.touch();
+  return passOn(eventInput);
+}
 function routeFailure(_$, eventInput, passOn) {
   return handlerOf(passOn.event).failed(passOn.event, eventInput, passOn);
 }
@@ -8777,6 +8784,7 @@ function hideHotkey(_$, eventInput, passOn) {
 function registerMod(addHook, definition, options) {
   registerHooks(addHook, definition, options);
   addHook("ui.render", { component: modComponents }, routeToMod).catch(routeFailure);
+  addHook("ui.message", touchedInRegion);
 }
 function registerHooks(addHook, definition, options, serve) {
   permissionCheck = undefined;
@@ -8848,6 +8856,59 @@ function checkSteps(name, steps) {
 // node_modules/@cmodjs/core/artifacts.js
 var artifactHeightScript = "Math.ceil(Math.max(document.documentElement.getBoundingClientRect().height,document.body.getBoundingClientRect().bottom+parseFloat(getComputedStyle(document.body).marginBottom)))";
 var sizeScript = `(()=>{const size=()=>parent.postMessage({type:'artifact.size',height:${artifactHeightScript}},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement)})()`;
+var wrong = (field, what) => {
+  throw new Error(`A file of options needs ${field}, ${what}.`);
+};
+var listed2 = (value, field) => Array.isArray(value) && value.length > 0 ? value.map((each, at) => typeof each === "object" && each !== null && !Array.isArray(each) ? each : wrong(`${field}[${at}]`, "an object")) : wrong(field, "a list with at least one entry");
+var text = (value, field) => {
+  if (typeof value !== "string" || value.trim() === "")
+    wrong(field, "a text");
+};
+function optionsOf(source) {
+  let read;
+  try {
+    read = JSON.parse(source);
+  } catch (error) {
+    throw new Error(`A file of options is JSON, and this one is not JSON: ${error.message}`);
+  }
+  listed2(read?.questions, "questions").forEach((question, at) => {
+    const field = `questions[${at}]`;
+    text(question["question"], `${field}.question`);
+    text(question["header"], `${field}.header`);
+    if (question["multiSelect"] !== undefined && typeof question["multiSelect"] !== "boolean")
+      wrong(`${field}.multiSelect`, "true or false");
+    listed2(question["options"], `${field}.options`).forEach((option, place) => {
+      const named = `${field}.options[${place}]`;
+      text(option["label"], `${named}.label`);
+      for (const part of ["description", "preview"])
+        if (option[part] !== undefined && typeof option[part] !== "string")
+          wrong(`${named}.${part}`, "a text");
+    });
+  });
+  return read;
+}
+function wordsOf3(options, picks) {
+  return options.questions.map((question, at) => {
+    const lines = question.options.flatMap((option, place) => {
+      const isPicked = picks[`pick ${at} ${place}`] === "1";
+      const comment = picks[`comment ${at} ${place}`]?.trim() ?? "";
+      if (!isPicked && comment === "")
+        return [];
+      return [`- ${isPicked ? "Picked" : "Not picked"}: ${option.label}${comment === "" ? "" : `
+  > ${comment.replaceAll(`
+`, `
+  > `)}`}`];
+    });
+    const other = picks[`other ${at}`]?.trim() ?? "";
+    if (other !== "")
+      lines.push(`- Something else: ${other}`);
+    const isAnswered = other !== "" || question.options.some((_, place) => picks[`pick ${at} ${place}`] === "1");
+    return [`**${question.question}**`, ...isAnswered ? [] : ["No answer."], ...lines].join(`
+`);
+  }).join(`
+
+`);
+}
 
 // node_modules/@cmodjs/core/mod.js
 var sessions = {
@@ -8913,7 +8974,8 @@ var artifacts = {
   publish: (file, options) => bound().artifacts.publish(file, options),
   get: (id) => bound().artifacts.get(id),
   list: () => bound().artifacts.list(),
-  onPublish: (listener) => bound().artifacts.onPublish(listener)
+  onPublish: (listener) => bound().artifacts.onPublish(listener),
+  onAnswer: (listener) => bound().artifacts.onAnswer(listener)
 };
 var board = {
   upload: (file) => bound().board.upload(file),
@@ -8989,7 +9051,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -9027,7 +9089,195 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/answers.ts
+var answersSession = { answerDrafts: {}, answersSending: [] };
+var answersMemory = { answers: {}, pagesRefused: {} };
+var store = "cmod-claude-code";
+var draftKey = "draft:";
+var keptDrafts = 64;
+var mirrorMs = 1000;
+var retryMs = [1000, 2000, 4000, 8000, 16000];
+var person = { account: "person", by: "press" };
+var keyOf = (artifact, version) => `${artifact}:${version}`;
+var isWritten = (draft) => draft !== undefined && Object.values(draft.items).some((value) => value.trim() !== "");
+var isDraft = (value) => typeof value === "object" && value !== null && typeof value.at === "number" && typeof value.items === "object";
+function keepAnswers(mod) {
+  const state = mod.state;
+  let board;
+  let shared;
+  const mirrors = new Map;
+  const reading = new Map;
+  const delivering = new Set;
+  const warn = (what, error) => mod.log(`cmod-claude-code could not ${what}: ${messageOf(error)}`, { level: "warning" });
+  const keep = (key, draft) => {
+    const others = Object.entries(state.session.answerDrafts).filter(([each]) => each !== key);
+    state.session.answerDrafts = Object.fromEntries([...others.slice(-(keptDrafts - 1)), [key, draft]]);
+  };
+  const mirror = (key) => {
+    if (shared === undefined)
+      return;
+    mirrors.get(key)?.stop();
+    mirrors.set(key, mod.after(mirrorMs, async () => {
+      mirrors.delete(key);
+      await shared?.set(store, draftKey + key, state.session.answerDrafts[key]).catch((error) => warn("keep your picks on your other devices", error));
+    }));
+  };
+  const change = (key, items, refused) => {
+    keep(key, { items, at: Date.now(), ...refused === undefined ? {} : { refused } });
+    mirror(key);
+  };
+  const read = (artifact) => {
+    if (reading.has(artifact))
+      return void reading.set(artifact, true);
+    reading.set(artifact, false);
+    artifacts.get(artifact).answers().then((found) => void (state.memory.answers = { ...state.memory.answers, [artifact]: found.filter(({ by }) => by.kind === "person") }), (error) => warn("read the answers of an artifact", error)).finally(() => {
+      const isAskedAgain = reading.get(artifact) === true;
+      reading.delete(artifact);
+      if (isAskedAgain)
+        read(artifact);
+    });
+  };
+  const isSending = (id) => state.session.answersSending.some((each) => each.id === id);
+  const isTaken = async ({ id, artifact }) => {
+    const answer = (await artifacts.get(artifact).answers()).find((each) => each.id === id);
+    if (answer !== undefined)
+      taken(answer);
+    return answer !== undefined;
+  };
+  const taken = (answer) => {
+    state.memory.answers = { ...state.memory.answers, [answer.artifact]: [...(state.memory.answers[answer.artifact] ?? []).filter((each) => each.id !== answer.id), answer] };
+    state.session.answersSending = state.session.answersSending.filter((each) => each.id !== answer.id);
+  };
+  const refused = ({ id, artifact, version, items, isDraft }, why) => {
+    state.session.answersSending = state.session.answersSending.filter((each) => each.id !== id);
+    const key = keyOf(artifact, version);
+    if (isDraft)
+      change(key, { ...items, ...state.session.answerDrafts[key]?.items }, why);
+    else
+      state.memory.pagesRefused = { ...state.memory.pagesRefused, [artifact]: why };
+  };
+  const deliver = async (sending) => {
+    if (delivering.has(sending.id))
+      return;
+    delivering.add(sending.id);
+    const { id, artifact, version, text, items, on } = sending;
+    let before;
+    for (let failures = 0;board !== undefined && isSending(id); ) {
+      try {
+        taken(await board.artifactAnswer(person, artifact, { id, version, text, items, on }));
+      } catch (error) {
+        const why = messageOf(error);
+        if (why === before)
+          refused(sending, why);
+        else if (await isTaken(sending).then((isIn) => !isIn, () => false))
+          before = why;
+        else if (isSending(id)) {
+          before = undefined;
+          warn("send an answer, and sends it again", error);
+          await new Promise((done) => void mod.after(retryMs[Math.min(failures++, retryMs.length - 1)] ?? 16000, done));
+        }
+      }
+    }
+    delivering.delete(id);
+  };
+  const send = (sending) => {
+    const next = { ...sending, id: crypto.randomUUID() };
+    state.session.answersSending = [...state.session.answersSending, next];
+    deliver(next);
+  };
+  const takeShared = async (keys) => {
+    const all = await shared?.all(store);
+    if (all === undefined || all === null)
+      return;
+    for (const [name, theirs] of Object.entries(all)) {
+      if (!name.startsWith(draftKey) || keys !== undefined && !keys.includes(name) || !isDraft(theirs))
+        continue;
+      const key = name.slice(draftKey.length);
+      if (theirs.at > (state.session.answerDrafts[key]?.at ?? 0))
+        keep(key, theirs);
+    }
+  };
+  artifacts.onAnswer(({ artifact }) => {
+    if (state.memory.answers[artifact] !== undefined)
+      read(artifact);
+  });
+  const showBoard = (found) => {
+    board = found;
+    for (const sending of state.session.answersSending)
+      deliver(sending);
+    return () => void (board = undefined);
+  };
+  const showShared = (found) => {
+    shared = found;
+    const failed = (error) => warn("read your picks of your other devices", error);
+    takeShared().catch(failed);
+    const changes = found.onChange({ store }, ({ keys }) => void takeShared(keys).catch(failed));
+    return () => {
+      changes.remove();
+      shared = undefined;
+    };
+  };
+  return {
+    read,
+    showBoard,
+    showShared,
+    draftOf: (artifact, version) => {
+      const draft = state.session.answerDrafts[keyOf(artifact, version)];
+      return isWritten(draft) ? draft : undefined;
+    },
+    draftVersion: (artifact) => Object.entries(state.session.answerDrafts).filter(([key, draft]) => key.startsWith(`${artifact}:`) && isWritten(draft)).map(([key]) => Number(key.slice(artifact.length + 1))).toSorted((one, other) => other - one)[0],
+    write: (artifact, version, items) => change(keyOf(artifact, version), items, state.session.answerDrafts[keyOf(artifact, version)]?.refused),
+    sendingOf: (artifact, version) => state.session.answersSending.findLast((each) => each.artifact === artifact && each.version === version)?.items,
+    answersOf: (artifact) => state.memory.answers[artifact] ?? [],
+    refusalOf: (artifact) => state.memory.pagesRefused[artifact],
+    submit: (artifact, version, text, on) => {
+      const key = keyOf(artifact, version);
+      const items = state.session.answerDrafts[key]?.items;
+      if (items === undefined)
+        return;
+      change(key, {});
+      send({ artifact, version, text, items, on, isDraft: true });
+    },
+    sendPage: (artifact, version, text, items, on) => {
+      state.memory.pagesRefused = Object.fromEntries(Object.entries(state.memory.pagesRefused).filter(([each]) => each !== artifact));
+      send({ artifact, version, text, items, on, isDraft: false });
+    }
+  };
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/keys.ts
+var promptReadMs = 1000;
+function keysOf(mod) {
+  const { claude } = engineOf(mod);
+  let held;
+  const drop = () => {
+    const before = held;
+    held = undefined;
+    before?.check.cancel();
+    before?.holder.lost();
+  };
+  return {
+    drop,
+    giveBack: () => {
+      held?.holder.redraw();
+      drop();
+    },
+    holder: () => held?.owner,
+    async take(owner, holder) {
+      if (held?.owner === owner)
+        return;
+      drop();
+      const { text: prompt } = await claude.prompt.read();
+      const check = claude.clock.every(promptReadMs, async () => {
+        if (held?.owner === owner && (await claude.prompt.read()).text !== prompt)
+          drop();
+      });
+      held = { owner, holder, check };
+    }
+  };
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -9085,7 +9335,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -9110,7 +9360,7 @@ function follow(mod, name, section) {
   });
   changes.refresh();
 }
-var retryMs = [1000, 2000, 4000, 8000, 16000];
+var retryMs2 = [1000, 2000, 4000, 8000, 16000];
 function reader(mod, what, read) {
   let failures = 0;
   let retry;
@@ -9121,7 +9371,7 @@ function reader(mod, what, read) {
     return read().then(() => void (failures = 0), (error) => {
       if (isStopped)
         return;
-      const wait = retryMs[Math.min(failures++, retryMs.length - 1)] ?? 16000;
+      const wait = retryMs2[Math.min(failures++, retryMs2.length - 1)] ?? 16000;
       mod.log(`cmod-claude-code read no ${what}, and asks again in ${wait / 1000} s: ${messageOf(error)}`, { level: "warning" });
       retry = mod.after(wait, refresh);
     });
@@ -9135,7 +9385,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -9186,7 +9436,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -9243,11 +9493,12 @@ function contextWidget(mod) {
   sessions.current.onUsageChange(take);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/hooks/clients.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/hooks/clients.ts
 var star = (artifact) => Client({ key: `page-star:${artifact}`, module: "./star.tsx", width: 1, height: 1, props: {} });
 var pageInput = (artifact, key, { x, y, columns, rows }, takesKeys) => Box({ position: "absolute", top: y, left: x, width: columns, height: rows, children: [Client({ key, module: "./page-input.tsx", width: columns, height: rows, props: { artifact, x, y, takesKeys } })] });
+var optionsInput = (region, key) => Box({ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", children: [Client({ key, module: "./page-input.tsx", width: "100%", height: "100%", props: { artifact: region, x: 0, y: 0, takesKeys: true } })] });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/pages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/pages.ts
 var placeKey = /(?:^|[^a-z-])(page|page-star):(ar_[a-z2-7]{12})$/;
 var screen;
 var places = new Map;
@@ -9255,6 +9506,10 @@ var heardPlaces = new Set;
 var hear = () => {
   return;
 };
+var hearOptions = () => false;
+function onOptionsUsed(listener) {
+  hearOptions = listener;
+}
 function keysIn(drawn, found = new Map) {
   if (Array.isArray(drawn))
     for (const each of drawn)
@@ -9296,22 +9551,21 @@ function followPages(addHook) {
     note(e.requestId, drawn, e.props.onScreen);
     return drawn;
   });
-  addHook("ui.message", (_claude, e, next) => {
-    if (e.module.endsWith("page-input.tsx"))
+  addHook("ui.message", { module: /page-input\.tsx$/ }, (_claude, e, next) => {
+    if (!hearOptions(e.data))
       hear(e.data);
     return next(e);
   });
 }
-var retryMs2 = [1000, 2000, 4000, 8000, 16000];
-var promptReadMs = 1000;
-function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
+var retryMs3 = [1000, 2000, 4000, 8000, 16000];
+function keepPages(mod, keys, { lookOf, show, fail, takeKeysBack, answer }) {
   const { claude } = engineOf(mod);
   const current = sessions.current;
   let provider;
   const running = new Set;
   const nudges = new Map;
   const asking = new Map;
-  let field;
+  const fieldOf = (artifact) => `page:${artifact}`;
   const session = () => claude.session.id();
   const isWanted = (artifact) => provider !== undefined && current.isVisible && lookOf(artifact) !== undefined && [...places.values()].some((place) => place.artifact === artifact && place.isOnScreen);
   const warn = (what, error) => mod.log(`cmod-claude-code could not ${what}: ${messageOf(error)}`, { level: "warning" });
@@ -9320,36 +9574,7 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
     asking.set(artifact, after);
     return after;
   };
-  const leaveField = (isInPage) => {
-    if (field === undefined)
-      return;
-    const { artifact, check } = field;
-    check.cancel();
-    field = undefined;
-    if (isInPage)
-      takeKeysBack(artifact);
-    const at = provider;
-    if (at !== undefined)
-      inOrder(artifact, async () => at.use({ session: await session(), artifact }, [{ type: "blur" }]));
-  };
-  const enterField = async (artifact) => {
-    if (field?.artifact === artifact)
-      return;
-    leaveField(false);
-    const { text: prompt } = await claude.prompt.read();
-    const check = claude.clock.every(promptReadMs, async () => {
-      if (field?.artifact === artifact && (await claude.prompt.read()).text !== prompt)
-        leaveField(false);
-    });
-    field = { artifact, prompt, check };
-  };
-  const answer = async (artifact, replies) => {
-    if (field?.artifact === artifact)
-      leaveField(true);
-    const { text } = await claude.prompt.read();
-    await claude.prompt.fill({ text: `${text === "" || /\s$/.test(text) ? "" : " "}${replies.join(`
-`)}`, mode: "append" });
-  };
+  const enterField = (artifact) => keys.take(fieldOf(artifact), { lost: () => void inOrder(artifact, async () => provider?.use({ session: await session(), artifact }, [{ type: "blur" }])), redraw: () => takeKeysBack(artifact) });
   const swap = (artifact, png) => {
     for (const place of places.values())
       if (place.artifact === artifact)
@@ -9366,14 +9591,14 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
       const nudged = new Promise((done) => nudges.set(artifact, () => done(null)));
       const next = await Promise.race([session().then((id) => at.next({ session: id, artifact, ...look }, after)), nudged]).then((got) => (failures = 0, got), (error) => (warn("read the next picture of a page", error), "lost"));
       if (next === "lost") {
-        await new Promise((done) => claude.clock.after(retryMs2[Math.min(failures++, retryMs2.length - 1)] ?? 16000, done));
+        await new Promise((done) => claude.clock.after(retryMs3[Math.min(failures++, retryMs3.length - 1)] ?? 16000, done));
         continue;
       }
       if (next === null)
         continue;
       if (next.failure !== undefined)
         return fail(artifact, next.failure);
-      const { at: taken, png, columns, rows, fields, replies } = next;
+      const { at: taken, png, columns, rows, fields, replies, stored = {} } = next;
       if (taken !== undefined && png !== undefined && columns !== undefined && rows !== undefined && fields !== undefined) {
         after = taken;
         if (show(artifact, { png, columns, rows, fields }) === "swapped")
@@ -9382,10 +9607,11 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
           screen?.redraw();
       }
       if (replies !== undefined)
-        await answer(artifact, replies).catch((error) => warn("put the answer of a page in the prompt", error));
+        answer(artifact, replies.join(`
+`), stored);
     }
-    if (field?.artifact === artifact)
-      leaveField(false);
+    if (keys.holder() === fieldOf(artifact))
+      keys.drop();
     const at = provider;
     if (at !== undefined)
       await session().then((id) => at.leave({ session: id, artifact })).catch((error) => warn("leave a page", error));
@@ -9413,7 +9639,7 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
       if (isField)
         enterField(artifact).catch((error) => warn("read the prompt", error));
       else
-        leaveField(true);
+        keys.giveBack();
     }
     inOrder(artifact, async () => at.use({ session: await session(), artifact }, events));
   };
@@ -9433,337 +9659,6 @@ function keepPages(mod, { lookOf, show, fail, takeKeysBack }) {
       };
     }
   };
-}
-
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/references.ts
-var referencesMemory = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
-var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
-var shownIn;
-var keyOf = (reference) => `${reference.kind}:${reference.id}`;
-var unnamedRetryMs = 60000;
-var asked = new Map;
-var linked = new Set;
-var arrived = { titles: new Map, hrefs: new Map };
-var arrivedMs = 100;
-var arrivedWait;
-function drawArrived(mod) {
-  arrivedWait ??= mod.after(arrivedMs, () => {
-    arrivedWait = undefined;
-    if (arrived.titles.size > 0)
-      mod.state.memory.titles = { ...mod.state.memory.titles, ...Object.fromEntries(arrived.titles) };
-    if (arrived.hrefs.size > 0)
-      mod.state.memory.hrefs = { ...mod.state.memory.hrefs, ...Object.fromEntries(arrived.hrefs) };
-    arrived.titles.clear();
-    arrived.hrefs.clear();
-  });
-}
-function titleOf2(mod, key) {
-  const drawn = mod.state.memory.titles[key] ?? null;
-  return arrived.titles.has(key) ? arrived.titles.get(key) ?? null : drawn;
-}
-function keepTitle(mod, key, title) {
-  asked.set(key, "heard");
-  if (title === titleOf2(mod, key))
-    return;
-  arrived.titles.set(key, title);
-  drawArrived(mod);
-}
-var forgottenAtStart = 25;
-async function forgetKeptTitles(mod) {
-  const { store } = engineOf(mod).claude;
-  const kept = (await store.keys()).filter((key) => key.startsWith("cmod-claude-code.titles.sessions."));
-  for (const key of kept.slice(0, forgottenAtStart))
-    await store.delete(key);
-}
-var titledBy = ({ kind, id }) => ({ kind, id: id.startsWith("th_") ? id.split("-")[0] ?? id : id });
-function keepTitles(named) {
-  const mod = shownIn;
-  if (mod === undefined)
-    return;
-  for (const { kind, id, label } of named)
-    if (kind === "thread" || kind === "agent" || kind === "person")
-      keepTitle(mod, keyOf(titledBy({ kind, id })), label);
-}
-var minuteMs = 60000;
-var hourMs = 60 * minuteMs;
-var dayMs = 24 * hourMs;
-var monthMs = 30 * dayMs;
-var drawnTimes = new Set;
-var redraw;
-function relativeChangesAt(at, now) {
-  const apart = Math.abs(at - now);
-  if (apart >= monthMs)
-    return at > now ? at - monthMs + 1 : undefined;
-  if (apart < minuteMs)
-    return at + minuteMs;
-  const unit = apart < hourMs ? minuteMs : apart < dayMs ? hourMs : dayMs;
-  const count = Math.floor(apart / unit);
-  return at > now ? at - count * unit + 1 : at + (count + 1) * unit;
-}
-function clockChangesAt(at, now) {
-  if (at <= now - monthMs)
-    return;
-  const midnight = new Date(now);
-  return midnight.setHours(24, 0, 0, 0);
-}
-function redrawTimes(mod) {
-  const now = Date.now();
-  let next = now + dayMs;
-  for (const id of drawnTimes) {
-    const changes = (mod.state.memory.clockTimes[id] === true ? clockChangesAt : relativeChangesAt)(Date.parse(id), now);
-    if (changes === undefined)
-      drawnTimes.delete(id);
-    else
-      next = Math.min(next, changes);
-  }
-  if (drawnTimes.size === 0)
-    return;
-  const at = Math.ceil(next / minuteMs) * minuteMs;
-  if (redraw !== undefined && redraw.at <= at && redraw.at > now)
-    return;
-  redraw?.timer.stop();
-  redraw = {
-    at,
-    timer: mod.after(at - now, () => {
-      redraw = undefined;
-      mod.state.memory.timesDrawnAt = Date.now();
-      redrawTimes(mod);
-    })
-  };
-}
-function timeChip(id) {
-  const mod = shownIn;
-  if (mod === undefined)
-    return { label: timeLabel(id) };
-  mod.state.memory.timesDrawnAt;
-  const isClock = mod.state.memory.clockTimes[id] === true;
-  if (!drawnTimes.has(id)) {
-    drawnTimes.add(id);
-    redrawTimes(mod);
-  }
-  const onPress = () => {
-    mod.state.memory.clockTimes = { ...mod.state.memory.clockTimes, [id]: !isClock };
-    drawnTimes.add(id);
-    redrawTimes(mod);
-  };
-  return { label: timeLabel(id, { format: isClock ? "clock" : "relative" }), press: { key: `time:${id}`, onPress } };
-}
-function labelOf2({ kind, id }) {
-  const mod = shownIn;
-  if (mod === undefined)
-    return;
-  const titled = titledBy({ kind, id });
-  const key = keyOf(titled);
-  const known = titleOf2(mod, key) ?? undefined;
-  if (asked.has(key))
-    return known;
-  asked.set(key, "asking");
-  const asksAgainLater = () => void mod.after(unnamedRetryMs, () => {
-    if (asked.get(key) === "asking")
-      asked.delete(key);
-  });
-  (kind === "person" ? board.labels().then(({ people }) => people[id]) : describe([titled]).then(([title]) => title)).then((title) => {
-    if (asked.get(key) !== "asking")
-      return;
-    if (title === undefined || title === fallbackOf(titled))
-      asksAgainLater();
-    else
-      keepTitle(mod, key, title);
-  }, (error) => {
-    asksAgainLater();
-    mod.log(`cmod-claude-code draws ${id} by its id, because cmod could not name the ${kind}: ${messageOf(error)}`, { level: "warning" });
-  });
-  return known;
-}
-function hrefOf(reference) {
-  const mod = shownIn;
-  if (mod === undefined || reference.kind === "agent" || reference.kind === "person" || reference.kind === "time")
-    return;
-  const key = keyOf(reference);
-  const known = mod.state.memory.hrefs[key] ?? arrived.hrefs.get(key);
-  if (linked.has(key))
-    return known;
-  linked.add(key);
-  open(reference).then((opened) => {
-    if (opened === undefined || !("href" in opened))
-      return;
-    arrived.hrefs.set(key, opened.href);
-    drawArrived(mod);
-  }, (error) => mod.log(`cmod-claude-code draws ${reference.id} with no link, because it could not open the ${reference.kind}: ${messageOf(error)}`, { level: "warning" }));
-  return;
-}
-function chipOf(reference, look, chipLook) {
-  if (reference.kind === "time") {
-    const { label, press } = timeChip(reference.id);
-    return { text: ` ${label} `, look: { ...look, ...chipLook }, ...press === undefined ? {} : { press } };
-  }
-  const chip = { text: ` ${labelOf2(reference) ?? reference.id} `, look: { ...look, ...chipLook } };
-  const href = hrefOf({ kind: reference.kind, id: reference.id });
-  return href === undefined ? chip : { ...chip, element: Link({ href, children: Text({ ...chip.look, children: chip.text }) }) };
-}
-function hasReference(text) {
-  return references(text).length > 0;
-}
-function referencesOf(text, look, rest, chipLook = referenceChip) {
-  const found = references(text);
-  if (found.length === 0)
-    return rest(text, look);
-  const segments = [];
-  let from = 0;
-  for (const reference of found) {
-    if (reference.start > from)
-      segments.push(...rest(text.slice(from, reference.start), look));
-    segments.push(chipOf(reference, look, chipLook));
-    from = reference.end;
-  }
-  return from < text.length ? [...segments, ...rest(text.slice(from), look)] : segments;
-}
-function referencesIn(mod) {
-  const held = mod;
-  shownIn = held;
-  asked.clear();
-  linked.clear();
-  arrived.titles.clear();
-  arrived.hrefs.clear();
-  arrivedWait?.stop();
-  arrivedWait = undefined;
-  forgetKeptTitles(held).catch((error) => mod.log(`cmod-claude-code could not delete the thread titles older versions kept: ${messageOf(error)}`, { level: "warning" }));
-  drawnTimes.clear();
-  redraw?.timer.stop();
-  redraw = undefined;
-  board.onEvent({ type: "label.changed" }, ({ payload }) => {
-    const { kind, id, label } = payload;
-    const key = keyOf({ kind, id });
-    if (asked.has(key))
-      keepTitle(held, key, label);
-  });
-}
-
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/artifacts.ts
-var artifactsMemory = { artifacts: {} };
-var columnsMax = 80;
-var address = /^artifact:(ar_[a-z2-7]{12})$/;
-var fullScreenIcon = "⤢";
-var dark = { background: "#000000", foreground: "#ffffff", card: "#373737", primary: "#d77757", "primary-foreground": "#000000", secondary: "#373737", muted: "#373737", "muted-foreground": "#999999", accent: "#b1b9f9", "accent-foreground": "#000000", destructive: "#ff6b80", border: "#505050", input: "#888888", ring: "#b1b9f9", "chart-1": "#b1b9f9", "chart-2": "#4eba65", "chart-3": "#ffc107", "chart-4": "#d77757", "chart-5": "#af87ff" };
-var light = { background: "#ffffff", foreground: "#000000", card: "#f0f0f0", primary: "#d77757", "primary-foreground": "#ffffff", secondary: "#f0f0f0", muted: "#f0f0f0", "muted-foreground": "#666666", accent: "#5769f7", "accent-foreground": "#ffffff", destructive: "#ab2b3f", border: "#cccccc", input: "#999999", ring: "#5769f7", "chart-1": "#5769f7", "chart-2": "#2c7a39", "chart-3": "#966c1e", "chart-4": "#d77757", "chart-5": "#8700ff" };
-var whole = (colors) => ({ ...colors, "card-foreground": colors.foreground, popover: colors.card, "popover-foreground": colors.foreground, "secondary-foreground": colors.foreground });
-var themes = { dark: { appearance: "dark", colors: whole(dark) }, light: { appearance: "light", colors: whole(light) } };
-var drawnFor;
-var artifactOf = (node) => node.type === "image" ? address.exec(node.url ?? "")?.[1] : undefined;
-var holdsArtifact = (node) => (node.children ?? []).some((child) => artifactOf(child) !== undefined);
-var artifactElement = (id, label, columns) => drawnFor?.(id, label, columns) ?? Text({ children: id });
-function withArtifacts(node, columns, rest) {
-  const drawn = [];
-  const seen = new Set;
-  let text = [];
-  const endText = () => {
-    if (text.some((each) => each.type !== "text" || (each.value ?? "").trim() !== ""))
-      drawn.push(rest(text));
-    text = [];
-  };
-  for (const child of node.children ?? []) {
-    const id = artifactOf(child);
-    if (id === undefined) {
-      text.push(child);
-      continue;
-    }
-    endText();
-    if (!seen.has(id))
-      drawn.push(artifactElement(id, child.alt ?? "", columns));
-    seen.add(id);
-  }
-  endText();
-  return drawn.length === 1 ? drawn[0] : Box({ flexDirection: "column", children: drawn });
-}
-var sameFields = (one, other) => JSON.stringify(one) === JSON.stringify(other);
-function artifactsIn2(mod) {
-  const looks = new Map;
-  const pictures = new Map;
-  const stateOf = (id) => mod.state.memory.artifacts[id];
-  const keep = (id, shown) => void (mod.state.memory.artifacts = { ...mod.state.memory.artifacts, [id]: shown });
-  const load = async (id) => {
-    const found = (await artifacts.list()).find((each) => each.id === id);
-    if (found === undefined)
-      throw new Error("This artifact was deleted");
-    if (found.type === "text/html")
-      return keep(id, { status: "page", title: found.title, regions: 0 });
-    keep(id, { status: "text", title: found.title, text: await artifacts.get(id).read() });
-  };
-  const read = (id) => void load(id).catch((error) => keep(id, { status: "failed", why: messageOf(error) }));
-  const retry = (id) => {
-    pictures.delete(id);
-    keep(id, { status: "loading" });
-    read(id);
-  };
-  const pages = keepPages(mod, {
-    lookOf: (id) => stateOf(id)?.status === "page" ? looks.get(id) : undefined,
-    show(id, { png, ...size }) {
-      const before = stateOf(id);
-      pictures.set(id, png);
-      if (before?.status !== "page")
-        return "redrawn";
-      if (before.size !== undefined && before.size.columns === size.columns && before.size.rows === size.rows && sameFields(before.size.fields, size.fields))
-        return "swapped";
-      keep(id, { ...before, size });
-      return "redrawn";
-    },
-    fail: (id, why) => keep(id, { status: "failed", why }),
-    takeKeysBack(id) {
-      const before = stateOf(id);
-      if (before?.status === "page")
-        keep(id, { ...before, regions: before.regions + 1 });
-    }
-  });
-  artifacts.onPublish(({ id, title, type }) => {
-    const before = stateOf(id);
-    if (before === undefined)
-      return;
-    if (before.status !== "page" || type !== "text/html")
-      return read(id);
-    if (title !== before.title)
-      keep(id, { ...before, title });
-  });
-  const titleLine = (id, title) => {
-    const href = hrefOf({ kind: "artifact", id, session: sessions.current.id });
-    return Box({ flexDirection: "row", columnGap: 1, children: [Text({ bold: true, wrap: "truncate-end", children: title }), ...href === undefined ? [] : [Box({ flexShrink: 0, children: Link({ href, children: Text({ color: "suggestion", children: fullScreenIcon }) }) })]] });
-  };
-  const drawPage = (id, shown, columns) => {
-    drewPage();
-    const theme = themes[drawnIn().theme.startsWith("light") ? "light" : "dark"];
-    const look = looks.get(id);
-    if (look === undefined || look.columns !== columns || look.theme !== theme) {
-      looks.set(id, { columns, theme });
-      pages.refresh(id);
-    }
-    const png = pictures.get(id);
-    const { size } = shown;
-    if (size === undefined || png === undefined)
-      return star(id);
-    return Box({
-      width: size.columns,
-      height: size.rows,
-      children: [
-        Image({ key: `page:${id}`, source: { png }, columns: size.columns, rows: size.rows, label: shown.title }),
-        pageInput(id, `page-input:${id}`, { x: 0, y: 0, columns: size.columns, rows: size.rows }, false),
-        ...size.fields.map((field, index) => pageInput(id, `page-field:${id}:${index}:${shown.regions}`, field, true))
-      ]
-    });
-  };
-  drawnFor = (id, label, columns) => {
-    const shown = stateOf(id);
-    if (shown === undefined) {
-      keep(id, { status: "loading" });
-      read(id);
-    }
-    if (shown?.status === "failed")
-      return Box({ flexDirection: "row", columnGap: 1, children: [Text({ color: "warning", wrap: "truncate-end", children: shown.why }), Box({ flexShrink: 0, children: Button({ key: `retry:${id}`, dimColor: true, label: "Retry", onPress: () => retry(id) }) })] });
-    if (shown?.status === "text")
-      return Box({ borderStyle: "round", borderColor: "inactive", paddingX: 1, flexDirection: "column", width: Math.min(columnsMax, columns), children: [titleLine(id, shown.title), Markdown({ text: shown.text })] });
-    if (shown?.status === "page")
-      return Box({ flexDirection: "column", children: [titleLine(id, shown.title), drawPage(id, shown, Math.min(columnsMax, columns))] });
-    return Box({ flexDirection: "column", children: [Text({ bold: true, wrap: "truncate-end", children: label === "" ? id : label }), star(id)] });
-  };
-  return pages.section;
 }
 
 // node_modules/@cmodjs/core/ui/markdown.js
@@ -9968,12 +9863,15 @@ function plainText(node) {
 `);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/attachments.ts
-var address2 = "attachment:";
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/emphasis.ts
+import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/attachments.ts
+var address = "attachment:";
 function fileOf(node) {
-  if (node.type !== "link" && node.type !== "image" || node.url?.startsWith(address2) !== true)
+  if (node.type !== "link" && node.type !== "image" || node.url?.startsWith(address) !== true)
     return;
-  const id = node.url.slice(address2.length);
+  const id = node.url.slice(address.length);
   return { id, name: (node.type === "image" ? node.alt ?? "" : textOf3(node)) || id };
 }
 var textOf3 = (node) => node.value ?? (node.children ?? []).map(textOf3).join("");
@@ -10054,17 +9952,17 @@ function loadAttachment(mod, id) {
 function attachmentElement(mod, id, label, columns) {
   return drawn(id, label, loadAttachment(mod, id), columns);
 }
-var drawnFor2;
+var drawnFor;
 function withFiles(text, files, columns) {
   if (files.length === 0)
     return text;
   const each = [...new Map(files.map((file) => [file.id, file])).values()];
-  return Box({ flexDirection: "column", children: [text, ...each.map((file) => drawnFor2?.(file, columns) ?? Text({ children: file.name }))] });
+  return Box({ flexDirection: "column", children: [text, ...each.map((file) => drawnFor?.(file, columns) ?? Text({ children: file.name }))] });
 }
 function attachments(mod) {
   pictures = undefined;
   waiting.clear();
-  drawnFor2 = ({ id, name }, columns) => attachmentElement(mod, id, name, columns);
+  drawnFor = ({ id, name }, columns) => attachmentElement(mod, id, name, columns);
   mod.styles.add({
     kind: Attachment,
     render: (_current, { attachment: id, label, columns }) => attachmentElement(mod, id, label, columns)
@@ -10078,8 +9976,211 @@ function attachments(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/emphasis.ts
-import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/references.ts
+var referencesMemory = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
+var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
+var shownIn;
+var keyOf2 = (reference) => `${reference.kind}:${reference.id}`;
+var unnamedRetryMs = 60000;
+var asked = new Map;
+var linked = new Set;
+var arrived = { titles: new Map, hrefs: new Map };
+var arrivedMs = 100;
+var arrivedWait;
+function drawArrived(mod) {
+  arrivedWait ??= mod.after(arrivedMs, () => {
+    arrivedWait = undefined;
+    if (arrived.titles.size > 0)
+      mod.state.memory.titles = { ...mod.state.memory.titles, ...Object.fromEntries(arrived.titles) };
+    if (arrived.hrefs.size > 0)
+      mod.state.memory.hrefs = { ...mod.state.memory.hrefs, ...Object.fromEntries(arrived.hrefs) };
+    arrived.titles.clear();
+    arrived.hrefs.clear();
+  });
+}
+function titleOf2(mod, key) {
+  const drawn = mod.state.memory.titles[key] ?? null;
+  return arrived.titles.has(key) ? arrived.titles.get(key) ?? null : drawn;
+}
+function keepTitle(mod, key, title) {
+  asked.set(key, "heard");
+  if (title === titleOf2(mod, key))
+    return;
+  arrived.titles.set(key, title);
+  drawArrived(mod);
+}
+var forgottenAtStart = 25;
+async function forgetKeptTitles(mod) {
+  const { store } = engineOf(mod).claude;
+  const kept = (await store.keys()).filter((key) => key.startsWith("cmod-claude-code.titles.sessions."));
+  for (const key of kept.slice(0, forgottenAtStart))
+    await store.delete(key);
+}
+var titledBy = ({ kind, id }) => ({ kind, id: id.startsWith("th_") ? id.split("-")[0] ?? id : id });
+function keepTitles(named) {
+  const mod = shownIn;
+  if (mod === undefined)
+    return;
+  for (const { kind, id, label } of named)
+    if (kind === "thread" || kind === "agent" || kind === "person")
+      keepTitle(mod, keyOf2(titledBy({ kind, id })), label);
+}
+var minuteMs = 60000;
+var hourMs = 60 * minuteMs;
+var dayMs = 24 * hourMs;
+var monthMs = 30 * dayMs;
+var drawnTimes = new Set;
+var redraw;
+function relativeChangesAt(at, now) {
+  const apart = Math.abs(at - now);
+  if (apart >= monthMs)
+    return at > now ? at - monthMs + 1 : undefined;
+  if (apart < minuteMs)
+    return at + minuteMs;
+  const unit = apart < hourMs ? minuteMs : apart < dayMs ? hourMs : dayMs;
+  const count = Math.floor(apart / unit);
+  return at > now ? at - count * unit + 1 : at + (count + 1) * unit;
+}
+function clockChangesAt(at, now) {
+  if (at <= now - monthMs)
+    return;
+  const midnight = new Date(now);
+  return midnight.setHours(24, 0, 0, 0);
+}
+function redrawTimes(mod) {
+  const now = Date.now();
+  let next = now + dayMs;
+  for (const id of drawnTimes) {
+    const changes = (mod.state.memory.clockTimes[id] === true ? clockChangesAt : relativeChangesAt)(Date.parse(id), now);
+    if (changes === undefined)
+      drawnTimes.delete(id);
+    else
+      next = Math.min(next, changes);
+  }
+  if (drawnTimes.size === 0)
+    return;
+  const at = Math.ceil(next / minuteMs) * minuteMs;
+  if (redraw !== undefined && redraw.at <= at && redraw.at > now)
+    return;
+  redraw?.timer.stop();
+  redraw = {
+    at,
+    timer: mod.after(at - now, () => {
+      redraw = undefined;
+      mod.state.memory.timesDrawnAt = Date.now();
+      redrawTimes(mod);
+    })
+  };
+}
+function timeChip(id) {
+  const mod = shownIn;
+  if (mod === undefined)
+    return { label: timeLabel(id) };
+  mod.state.memory.timesDrawnAt;
+  const isClock = mod.state.memory.clockTimes[id] === true;
+  if (!drawnTimes.has(id)) {
+    drawnTimes.add(id);
+    redrawTimes(mod);
+  }
+  const onPress = () => {
+    mod.state.memory.clockTimes = { ...mod.state.memory.clockTimes, [id]: !isClock };
+    drawnTimes.add(id);
+    redrawTimes(mod);
+  };
+  return { label: timeLabel(id, { format: isClock ? "clock" : "relative" }), press: { key: `time:${id}`, onPress } };
+}
+function labelOf2({ kind, id }) {
+  const mod = shownIn;
+  if (mod === undefined)
+    return;
+  const titled = titledBy({ kind, id });
+  const key = keyOf2(titled);
+  const known = titleOf2(mod, key) ?? undefined;
+  if (asked.has(key))
+    return known;
+  asked.set(key, "asking");
+  const asksAgainLater = () => void mod.after(unnamedRetryMs, () => {
+    if (asked.get(key) === "asking")
+      asked.delete(key);
+  });
+  (kind === "person" ? board.labels().then(({ people }) => people[id]) : describe([titled]).then(([title]) => title)).then((title) => {
+    if (asked.get(key) !== "asking")
+      return;
+    if (title === undefined || title === fallbackOf(titled))
+      asksAgainLater();
+    else
+      keepTitle(mod, key, title);
+  }, (error) => {
+    asksAgainLater();
+    mod.log(`cmod-claude-code draws ${id} by its id, because cmod could not name the ${kind}: ${messageOf(error)}`, { level: "warning" });
+  });
+  return known;
+}
+function hrefOf(reference) {
+  const mod = shownIn;
+  if (mod === undefined || reference.kind === "agent" || reference.kind === "person" || reference.kind === "time")
+    return;
+  const key = keyOf2(reference);
+  const known = mod.state.memory.hrefs[key] ?? arrived.hrefs.get(key);
+  if (linked.has(key))
+    return known;
+  linked.add(key);
+  open(reference).then((opened) => {
+    if (opened === undefined || !("href" in opened))
+      return;
+    arrived.hrefs.set(key, opened.href);
+    drawArrived(mod);
+  }, (error) => mod.log(`cmod-claude-code draws ${reference.id} with no link, because it could not open the ${reference.kind}: ${messageOf(error)}`, { level: "warning" }));
+  return;
+}
+function chipOf(reference, look, chipLook) {
+  if (reference.kind === "time") {
+    const { label, press } = timeChip(reference.id);
+    return { text: ` ${label} `, look: { ...look, ...chipLook }, ...press === undefined ? {} : { press } };
+  }
+  const chip = { text: ` ${labelOf2(reference) ?? reference.id} `, look: { ...look, ...chipLook } };
+  const href = hrefOf({ kind: reference.kind, id: reference.id });
+  return href === undefined ? chip : { ...chip, element: Link({ href, children: Text({ ...chip.look, children: chip.text }) }) };
+}
+function hasReference(text) {
+  return references(text).length > 0;
+}
+function referencesOf(text, look, rest, chipLook = referenceChip) {
+  const found = references(text);
+  if (found.length === 0)
+    return rest(text, look);
+  const segments = [];
+  let from = 0;
+  for (const reference of found) {
+    if (reference.start > from)
+      segments.push(...rest(text.slice(from, reference.start), look));
+    segments.push(chipOf(reference, look, chipLook));
+    from = reference.end;
+  }
+  return from < text.length ? [...segments, ...rest(text.slice(from), look)] : segments;
+}
+function referencesIn(mod) {
+  const held = mod;
+  shownIn = held;
+  asked.clear();
+  linked.clear();
+  arrived.titles.clear();
+  arrived.hrefs.clear();
+  arrivedWait?.stop();
+  arrivedWait = undefined;
+  forgetKeptTitles(held).catch((error) => mod.log(`cmod-claude-code could not delete the thread titles older versions kept: ${messageOf(error)}`, { level: "warning" }));
+  drawnTimes.clear();
+  redraw?.timer.stop();
+  redraw = undefined;
+  board.onEvent({ type: "label.changed" }, ({ payload }) => {
+    const { kind, id, label } = payload;
+    const key = keyOf2({ kind, id });
+    if (asked.has(key))
+      keepTitle(held, key, label);
+  });
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -10149,7 +10250,7 @@ function badgeOf(inside, attributes, look) {
     return [{ text: "", look: { color } }, ...body, { text: "", look: { color } }];
   return [{ text: " ", look: frame }, ...body, { text: " ", look: frame }];
 }
-function keyOf2(inside, look) {
+function keyOf3(inside, look) {
   const frame = { bold: true, backgroundColor: "subtle" };
   return [{ text: " ", look: { ...look, ...frame } }, ...framed(inside, look, frame), { text: " ", look: { ...look, ...frame } }];
 }
@@ -10209,7 +10310,7 @@ function segmentsOf(nodes, look = {}, inner = {}) {
         if (tag === "mark")
           segments.push(...badgeOf(inside, open[2] ?? "", look));
         else if (tag === "kbd")
-          segments.push(...keyOf2(inside, look));
+          segments.push(...keyOf3(inside, look));
         else if (tag === "button")
           segments.push(buttonOf(inside.map(plainOf).join("").trim(), inner.reply, look));
         else
@@ -10294,7 +10395,7 @@ function rowOf(segments) {
 function wrappedOf(segments) {
   if (!segments.some(isPressed))
     return Text({ wrap: "wrap", children: runsOf2(segments) });
-  const rows = linesOf(segments).map((line) => line.some(isPressed) ? wordsOf3(line) : Text({ wrap: "wrap", children: line.length === 0 ? " " : runsOf2(line) }));
+  const rows = linesOf(segments).map((line) => line.some(isPressed) ? wordsOf4(line) : Text({ wrap: "wrap", children: line.length === 0 ? " " : runsOf2(line) }));
   return rows.length === 1 ? rows[0] : Box({ flexDirection: "column", children: rows });
 }
 var isWhole = (segment) => isPressed(segment) || segment.element !== undefined || segment.look.backgroundColor !== undefined;
@@ -10315,7 +10416,7 @@ function linesOf(segments) {
   }
   return lines;
 }
-function wordsOf3(line) {
+function wordsOf4(line) {
   const words = [];
   let word = [];
   const endWord = () => {
@@ -10403,7 +10504,502 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/options.ts
+var optionsMemory = { optionFiles: {}, optionViews: {} };
+var firstView = { tab: 0, row: 0, open: null, typing: null, isHeld: false, regions: 0 };
+var pickOf = (question, option) => `pick ${question} ${option}`;
+var commentOf = (question, option) => `comment ${question} ${option}`;
+var otherOf = (question) => `other ${question}`;
+var wrote = (items, item) => items[item]?.trim() ?? "";
+var isPicked = (items, question, option) => items[pickOf(question, option)] === "1";
+var isAnswered = (items, question, at) => wrote(items, otherOf(at)) !== "" || question.options.some((_, option) => isPicked(items, at, option));
+var besideMin = 28;
+var labelMax = 32;
+function wrapped(text, columns) {
+  return text.split(`
+`).flatMap((paragraph) => {
+    const lines = [""];
+    for (const word of paragraph.split(/(?<= )(?=[^ ])/)) {
+      let rest = word;
+      if (cellsOf(lines.at(-1) ?? "") + cellsOf(word.trimEnd()) > columns && lines.at(-1) !== "")
+        lines.push("");
+      while (cellsOf(rest.trimEnd()) > columns) {
+        lines[lines.length - 1] = [...rest].slice(0, columns).join("");
+        rest = [...rest].slice(columns).join("");
+        lines.push("");
+      }
+      lines[lines.length - 1] += rest;
+    }
+    return lines.map((line) => line.trimEnd());
+  });
+}
+var cursorLook = { color: "suggestion" };
+function written2(text, typing, item, columns, look) {
+  if (typing?.item !== item)
+    return wrapped(text, columns).map((line) => [{ text: line, look }]);
+  const chars = [...text, " "];
+  const lines = [];
+  for (let from = 0;from < chars.length; from += columns) {
+    const line = chars.slice(from, from + columns);
+    const at = typing.at - from;
+    lines.push(at < 0 || at >= line.length ? [{ text: line.join("") }] : [{ text: line.slice(0, at).join("") }, { text: line[at] ?? " ", look: { inverse: true } }, { text: line.slice(at + 1).join("") }]);
+  }
+  return lines;
+}
+function tabLines(options, items, view, columns) {
+  const tabs = [...options.questions.map((question, at) => `${isAnswered(items, question, at) ? "☒" : "☐"} ${question.header}`), "✔ Submit"].map((text) => ` ${text} `);
+  const lines = [{ parts: [], ends: [], cells: 0 }];
+  for (const [tab, text] of tabs.entries()) {
+    if ((lines.at(-1)?.cells ?? 0) + cellsOf(text) > columns)
+      lines.push({ parts: [], ends: [], cells: 0 });
+    const line = lines.at(-1);
+    line.parts.push(tab === view.tab ? { text, look: { backgroundColor: "permission", color: "inverseText" } } : { text });
+    line.parts.push({ text: " " });
+    line.cells += cellsOf(text) + 1;
+    line.ends.push({ tab, end: line.cells });
+  }
+  return lines.map(({ parts, ends }) => ({
+    parts,
+    press: (x) => {
+      const tab = ends.find(({ end }) => x < end)?.tab;
+      return tab === undefined ? undefined : { type: "tab", tab };
+    }
+  }));
+}
+function optionLines(question, at, option, items, view, columns, labelColumns) {
+  const { label, description = "" } = question.options[option];
+  const isHere = view.isHeld && view.row === option;
+  const isOn = isPicked(items, at, option);
+  const number = `${isHere ? "❯" : " "} ${option + 1}. ${question.multiSelect === true ? isOn ? "[✔] " : "[ ] " : ""}`;
+  const indent = cellsOf(number);
+  const isBeside = columns - indent - labelColumns - 2 >= besideMin;
+  const textAt = isBeside ? indent + labelColumns + 2 : indent;
+  const comment = commentOf(at, option);
+  const isWriting = view.typing?.item === comment;
+  const look = isOn ? { color: "success" } : isHere ? cursorLook : {};
+  const mark = isOn && question.multiSelect !== true ? " ✔" : "";
+  const named = wrapped(`${label}${mark}`, isBeside ? labelColumns : columns - indent);
+  const beside = [
+    ...description === "" ? [] : wrapped(description, columns - textAt).map((text) => [{ text, look: { color: "inactive" } }]),
+    ...isWriting || wrote(items, comment) !== "" ? written2(items[comment] ?? "", view.typing, comment, columns - textAt - 2, {}).map((parts, index) => [{ text: index === 0 ? "✎ " : "  ", look: cursorLook }, ...parts]) : []
+  ];
+  const press = (x) => ({ type: x < indent ? "pick" : "open", row: option });
+  const names = named.map((text, index) => [{ text: index === 0 ? number : " ".repeat(indent), ...isHere ? { look: cursorLook } : {} }, { text, look }]);
+  if (!isBeside)
+    return [...names, ...beside.map((parts) => [{ text: " ".repeat(indent) }, ...parts])].map((parts) => ({ parts, press }));
+  return Array.from({ length: Math.max(names.length, beside.length) }, (_, index) => {
+    const name = names[index] ?? [];
+    const gap = textAt - name.reduce((sum, { text }) => sum + cellsOf(text), 0);
+    return { parts: beside[index] === undefined ? name : [...name, { text: " ".repeat(gap) }, ...beside[index]], press };
+  });
+}
+function submitLine(row, items, options, view) {
+  const isHere = view.isHeld && view.row === row;
+  const isReady = options.questions.some((question, at) => isAnswered(items, question, at));
+  return { parts: [{ text: `${isHere ? "❯" : " "} Submit`, look: { bold: isReady, ...isReady ? cursorLook : { color: "inactive" } } }], press: () => ({ type: "pick", row }) };
+}
+var held = " ";
+var blank = { parts: [] };
+function footLine(options, items, view, isEditing, columns) {
+  const { questions } = options;
+  const many = questions.length > 1;
+  const answered = questions.filter((question, at) => isAnswered(items, question, at)).length;
+  const count = many ? [answered === questions.length ? `All ${answered} answered` : `${answered} of ${questions.length} answered`] : [];
+  const isSubmit = view.tab === questions.length;
+  const keys = !view.isHeld ? [] : view.typing !== null ? ["enter keeps it", "esc leaves"] : [...many ? ["←→ question"] : [], "↑↓ option", ...isSubmit ? [] : ["space opens"], ...isEditing ? isSubmit ? ["enter chooses"] : ["c comments", "enter picks"] : [], "esc leaves"];
+  const text = [...count, ...keys].map((each) => each.replaceAll(" ", held)).join(" · ");
+  return text === "" ? [] : wrapped(text, columns).map((line) => ({ parts: [{ text: line.replaceAll(held, " "), look: { color: "inactive" } }] }));
+}
+function rowsOf({ questions }, tab, isEditing) {
+  const question = questions[tab];
+  if (question === undefined)
+    return questions.length + (isEditing ? 1 : 0);
+  return question.options.length + 1 + (questions.length === 1 && isEditing ? 1 : 0);
+}
+function linesOf2(options, items, view, isEditing, columns) {
+  const { questions } = options;
+  const tabs = questions.length > 1 ? [...tabLines(options, items, view, columns), blank] : [];
+  const foot = footLine(options, items, view, isEditing, columns);
+  const question = questions[view.tab];
+  if (question === undefined) {
+    const review = questions.flatMap((each, at) => {
+      const isHere = view.isHeld && view.row === at;
+      const picked = [...each.options.filter((_, option) => isPicked(items, at, option)).map(({ label }) => label), ...wrote(items, otherOf(at)) === "" ? [] : [wrote(items, otherOf(at))]].join(", ");
+      const lines = [
+        ...wrapped(each.question, columns - 2).map((text) => ({ text, look: isHere ? cursorLook : { color: "inactive" } })),
+        ...picked === "" ? [{ text: "No answer yet", look: { color: "error" } }] : wrapped(picked, columns - 2).map((text) => ({ text })),
+        ...each.options.flatMap(({ label }, option) => wrote(items, commentOf(at, option)) === "" ? [] : wrapped(`✎ ${label}: ${wrote(items, commentOf(at, option))}`, columns - 2).map((text) => ({ text, look: { color: "inactive" } })))
+      ];
+      return lines.map((part, index) => ({ parts: [{ text: isHere && index === 0 ? "❯ " : "  ", look: cursorLook }, part], press: () => ({ type: "tab", tab: at }) }));
+    });
+    return { head: [...tabs, { parts: [{ text: "Review your answers", look: { bold: true } }] }, blank, ...review, blank], foot: [...isEditing ? [submitLine(questions.length, items, options, view), blank] : [], ...foot] };
+  }
+  const at = view.tab;
+  const labelColumns = Math.min(labelMax, Math.max(...question.options.map(({ label }) => cellsOf(label) + (question.multiSelect === true ? 0 : 2))));
+  const lines = question.options.map((_, option) => optionLines(question, at, option, items, view, columns, labelColumns));
+  const opened = view.open === null ? undefined : question.options[view.open]?.preview;
+  const upTo = opened === undefined || view.open === null ? lines.length : view.open + 1;
+  const other = question.options.length;
+  const isHere = view.isHeld && view.row === other;
+  const number = `${isHere ? "❯" : " "} ${other + 1}. `;
+  const text = items[otherOf(at)] ?? "";
+  const own = view.typing?.item === otherOf(at) || text.trim() !== "" ? written2(text, view.typing, otherOf(at), columns - cellsOf(number), { color: "success" }).map((parts, index) => ({ parts: [{ text: index === 0 ? number : " ".repeat(cellsOf(number)), look: isHere ? cursorLook : {} }, ...parts], press: () => ({ type: "pick", row: other }) })) : [{ parts: [{ text: number, look: isHere ? cursorLook : {} }, { text: "Something else", look: isHere ? cursorLook : { color: "inactive" } }], press: () => ({ type: "pick", row: other }) }];
+  return {
+    head: [...tabs, ...wrapped(question.question, columns).map((line) => ({ parts: [{ text: line, look: { bold: true } }] })), blank, ...lines.slice(0, upTo).flat()],
+    ...opened === undefined ? {} : { preview: opened },
+    foot: [...lines.slice(upTo).flat(), ...own, blank, ...questions.length === 1 && isEditing ? [submitLine(other + 1, items, options, view), blank] : [], ...foot]
+  };
+}
+var keyNames = new Set(["up", "down", "return", "enter", "escape", "tab", "pageup", "pagedown", "insert", "clear", ...Array.from({ length: 24 }, (_, index) => `f${index + 1}`)]);
+function typed(text, at, { key, ctrl, meta }) {
+  const chars = [...text];
+  if (key === "left")
+    return { text, at: Math.max(0, at - 1) };
+  if (key === "right")
+    return { text, at: Math.min(chars.length, at + 1) };
+  if (key === "home" || ctrl === true && key === "a")
+    return { text, at: 0 };
+  if (key === "end" || ctrl === true && key === "e")
+    return { text, at: chars.length };
+  if (ctrl === true && key === "u")
+    return { text: chars.slice(at).join(""), at: 0 };
+  if (key === "backspace")
+    return at === 0 ? { text, at } : { text: [...chars.slice(0, at - 1), ...chars.slice(at)].join(""), at: at - 1 };
+  if (key === "delete")
+    return { text: [...chars.slice(0, at), ...chars.slice(at + 1)].join(""), at };
+  const added = key === "space" ? " " : key;
+  if (ctrl === true || meta === true || keyNames.has(added))
+    return { text, at };
+  return { text: [...chars.slice(0, at), ...added, ...chars.slice(at)].join(""), at: at + cellsOf(added) };
+}
+var regionName = /^options:(ar_[a-z2-7]{12}):(head|foot):(.*)$/;
+function optionsIn(mod, keys, answers, shownOf) {
+  const state = mod.state;
+  const widths = new Map;
+  const readingFiles = new Set;
+  const viewOf = (id) => state.memory.optionViews[id] ?? firstView;
+  const look = (id, change) => void (state.memory.optionViews = { ...state.memory.optionViews, [id]: { ...viewOf(id), ...change } });
+  const versionOf = (id, newest) => viewOf(id).version ?? answers.draftVersion(id) ?? newest;
+  const readFile = async (id, version) => {
+    const key = `${id}:${version}`;
+    if (state.memory.optionFiles[key] !== undefined)
+      return;
+    const file = optionsOf(await artifacts.get(id).read({ version }));
+    state.memory.optionFiles = { ...state.memory.optionFiles, [key]: file };
+  };
+  const fileOf = (id, version) => {
+    const key = `${id}:${version}`;
+    const file = state.memory.optionFiles[key];
+    if (file === undefined && !readingFiles.has(key)) {
+      readingFiles.add(key);
+      readFile(id, version).catch((error) => mod.log(`cmod-claude-code could not read version ${version} of an agent's options: ${messageOf(error)}`, { level: "warning" })).finally(() => mod.after(1000, () => readingFiles.delete(key)));
+    }
+    return file;
+  };
+  const sentOf = (id, version) => answers.answersOf(id).findLast((each) => version === undefined || each.version === version);
+  const standing = (id, version) => {
+    const draft = answers.draftOf(id, version);
+    const sending = draft === undefined ? answers.sendingOf(id, version) : undefined;
+    const sent = draft === undefined && sending === undefined ? sentOf(id, version) : undefined;
+    return { draft, isSending: sending !== undefined, sent, isEditing: sending === undefined && sent === undefined, items: draft?.items ?? sending ?? sent?.items ?? {} };
+  };
+  const here = (id) => {
+    const shown = shownOf(id);
+    if (shown === undefined)
+      return;
+    const version = versionOf(id, shown.version);
+    const options = state.memory.optionFiles[`${id}:${version}`];
+    return options === undefined ? undefined : { version, options, view: viewOf(id), ...standing(id, version) };
+  };
+  const goTo = (id, { options }, tab) => look(id, { tab: Math.max(0, Math.min(options.questions.length > 1 ? options.questions.length : 0, tab)), row: 0, open: null, typing: null });
+  const write = (id, { version, items }, change) => {
+    look(id, { version });
+    answers.write(id, version, Object.fromEntries(Object.entries({ ...items, ...change }).filter(([, value]) => value !== "")));
+  };
+  const type = (id, { items }, item) => look(id, { typing: { item, at: cellsOf(items[item] ?? "") } });
+  const submit = (id, { version, options, items }, on) => {
+    if (!options.questions.some((question, at) => isAnswered(items, question, at)))
+      return;
+    answers.submit(id, version, wordsOf3(options, items), on);
+    look(id, { tab: 0, row: 0, open: null, version });
+    keys.giveBack();
+  };
+  const pick = (id, at, row, on) => {
+    const { options, view, items, isEditing } = at;
+    look(id, { row, typing: null });
+    const question = options.questions[view.tab];
+    if (question === undefined)
+      return row < options.questions.length ? goTo(id, at, row) : submit(id, at, on);
+    if (!isEditing)
+      return;
+    if (row === question.options.length)
+      return type(id, at, otherOf(view.tab));
+    if (row > question.options.length)
+      return submit(id, at, on);
+    const isOn = isPicked(items, view.tab, row);
+    const others = question.multiSelect === true ? {} : Object.fromEntries(question.options.map((_, option) => [pickOf(view.tab, option), ""]));
+    write(id, at, { ...others, [pickOf(view.tab, row)]: isOn ? "" : "1" });
+  };
+  const open = (id, { options, view }, row) => {
+    const preview = options.questions[view.tab]?.options[row]?.preview;
+    look(id, { row, typing: null, ...preview === undefined ? {} : { open: view.open === row ? null : row } });
+  };
+  const press = (id, at, part, { x, y }, on) => {
+    const act = linesOf2(at.options, at.items, at.view, at.isEditing, widths.get(id) ?? 0)[part][Math.floor(y)]?.press?.(x);
+    if (act === undefined)
+      return;
+    if (act.type === "tab")
+      goTo(id, at, act.tab);
+    else if (act.type === "pick")
+      pick(id, at, act.row, on);
+    else
+      open(id, at, act.row);
+  };
+  const key = (id, at, event, on) => {
+    const { options, view, items, isEditing } = at;
+    const rows = rowsOf(options, view.tab, isEditing);
+    const move = (by) => look(id, { row: (view.row + by + rows) % rows, typing: null });
+    const name = event.key;
+    if (name === "up")
+      return move(-1);
+    if (name === "down")
+      return move(1);
+    if (view.typing !== null) {
+      if (name === "return" || name === "enter")
+        return look(id, { typing: null });
+      const { item } = view.typing;
+      const next = typed(items[item] ?? "", view.typing.at, event);
+      look(id, { typing: { item, at: next.at } });
+      if (next.text !== (items[item] ?? ""))
+        write(id, at, { [item]: next.text });
+      return;
+    }
+    if (event.ctrl === true || event.meta === true)
+      return;
+    if (name === "left")
+      return goTo(id, at, view.tab - 1);
+    if (name === "right")
+      return goTo(id, at, view.tab + 1);
+    if (name === "return" || name === "enter")
+      return pick(id, at, view.row, on);
+    const question = options.questions[view.tab];
+    if (question?.options[view.row] === undefined)
+      return;
+    if (name === " " || name === "space")
+      return open(id, at, view.row);
+    if (name === "c" && isEditing)
+      type(id, at, commentOf(view.tab, view.row));
+  };
+  onOptionsUsed(({ artifact, events }) => {
+    const [, id, part, post] = regionName.exec(artifact) ?? [];
+    if (id === undefined)
+      return false;
+    const on = post === "" || post === undefined ? { session: sessions.current.id } : { post };
+    for (const event of events) {
+      const at = here(id);
+      if (at === undefined)
+        return true;
+      if (event.type === "up") {
+        if (!at.view.isHeld)
+          look(id, { isHeld: true });
+        keys.take(`options:${id}`, { lost: () => look(id, { isHeld: false, typing: null }), redraw: () => look(id, { regions: viewOf(id).regions + 1 }) }).catch((error) => mod.log(`cmod-claude-code could not read the prompt: ${messageOf(error)}`, { level: "warning" }));
+        press(id, { ...at, view: viewOf(id) }, part === "foot" ? "foot" : "head", event, on);
+      } else if (event.type === "key")
+        key(id, at, event, on);
+    }
+    return true;
+  });
+  const lineElement = ({ parts }) => Box({ height: 1, children: Text({ wrap: "truncate-end", children: parts.length === 0 ? " " : parts.map(({ text, look: worn = {} }) => Text({ ...worn, children: text })) }) });
+  const region = (id, part, lines, columns, regions, post) => Box({ width: columns, flexDirection: "column", children: [Box({ flexDirection: "column", children: lines.map(lineElement) }), optionsInput(`options:${id}:${part}:${post ?? ""}`, `options-${part}:${id}:${regions}`)] });
+  return {
+    read: (id, version) => {
+      answers.read(id);
+      return readFile(id, versionOf(id, version));
+    },
+    draw(id, shown, columns, post, titleLine) {
+      const version = versionOf(id, shown.version);
+      const options = fileOf(id, version);
+      if (options === undefined)
+        return Box({ flexDirection: "column", children: [titleLine([]), star(id)] });
+      widths.set(id, columns);
+      const view = viewOf(id);
+      const { draft, isSending, sent, isEditing, items } = standing(id, version);
+      const before = sent === undefined && !isSending ? sentOf(id) : undefined;
+      const show = (to) => look(id, { version: to, tab: 0, row: 0, open: null, typing: null });
+      const more = [
+        ...isSending ? [Text({ color: "inactive", children: "Sending…" })] : [],
+        ...sent === undefined ? [] : [Text({ color: "success", children: `Sent ${timeLabel(sent.createdAt, { format: "clock" })}` }), Button({ key: `again:${id}`, dimColor: true, label: "Answer again", onPress: () => (show(version), answers.write(id, version, sent.items)) })],
+        ...before === undefined || before.version === version ? [] : [Button({ key: `sent:${id}`, dimColor: true, label: `Sent ${timeLabel(before.createdAt, { format: "clock" })}`, onPress: () => show(before.version) })]
+      ];
+      const { head, preview, foot } = linesOf2(options, items, view, isEditing, columns);
+      return Box({
+        flexDirection: "column",
+        width: columns,
+        children: [
+          Box({
+            flexDirection: "column",
+            children: [
+              titleLine(more),
+              ...version < shown.version ? [Button({ key: `newer:${id}`, dimColor: true, label: "Open the newer version", onPress: () => show(shown.version) })] : [],
+              ...draft?.refused === undefined ? [] : [Text({ color: "error", wrap: "wrap", children: `Not sent: ${draft.refused}` })]
+            ]
+          }),
+          region(id, "head", head, columns, view.regions, post),
+          Box({ paddingLeft: 5, flexDirection: "column", children: preview === undefined ? [] : [Markdown({ text: preview })] }),
+          region(id, "foot", foot, columns, view.regions, post)
+        ]
+      });
+    }
+  };
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/artifacts.ts
+var artifactsMemory = { artifacts: {} };
+var columnsMax = 80;
+var address2 = /^artifact:(ar_[a-z2-7]{12})$/;
+var fullScreenIcon = "⤢";
+var dark = { background: "#000000", foreground: "#ffffff", card: "#373737", primary: "#d77757", "primary-foreground": "#000000", secondary: "#373737", muted: "#373737", "muted-foreground": "#999999", accent: "#b1b9f9", "accent-foreground": "#000000", destructive: "#ff6b80", border: "#505050", input: "#888888", ring: "#b1b9f9", "chart-1": "#b1b9f9", "chart-2": "#4eba65", "chart-3": "#ffc107", "chart-4": "#d77757", "chart-5": "#af87ff" };
+var light = { background: "#ffffff", foreground: "#000000", card: "#f0f0f0", primary: "#d77757", "primary-foreground": "#ffffff", secondary: "#f0f0f0", muted: "#f0f0f0", "muted-foreground": "#666666", accent: "#5769f7", "accent-foreground": "#ffffff", destructive: "#ab2b3f", border: "#cccccc", input: "#999999", ring: "#5769f7", "chart-1": "#5769f7", "chart-2": "#2c7a39", "chart-3": "#966c1e", "chart-4": "#d77757", "chart-5": "#8700ff" };
+var whole = (colors) => ({ ...colors, "card-foreground": colors.foreground, popover: colors.card, "popover-foreground": colors.foreground, "secondary-foreground": colors.foreground });
+var themes = { dark: { appearance: "dark", colors: whole(dark) }, light: { appearance: "light", colors: whole(light) } };
+var drawnFor2;
+var artifactOf = (node) => node.type === "image" ? address2.exec(node.url ?? "")?.[1] : undefined;
+var holdsArtifact = (node) => (node.children ?? []).some((child) => artifactOf(child) !== undefined);
+var artifactElement = (id, label, columns, post) => drawnFor2?.(id, label, columns, post) ?? Text({ children: id });
+function withArtifacts(node, columns, rest) {
+  const drawn = [];
+  const seen = new Set;
+  let text = [];
+  const endText = () => {
+    if (text.some((each) => each.type !== "text" || (each.value ?? "").trim() !== ""))
+      drawn.push(rest(text));
+    text = [];
+  };
+  for (const child of node.children ?? []) {
+    const id = artifactOf(child);
+    if (id === undefined) {
+      text.push(child);
+      continue;
+    }
+    endText();
+    if (!seen.has(id))
+      drawn.push(artifactElement(id, child.alt ?? "", columns));
+    seen.add(id);
+  }
+  endText();
+  return drawn.length === 1 ? drawn[0] : Box({ flexDirection: "column", children: drawn });
+}
+var sameFields = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+function artifactsIn2(mod, keys, answers) {
+  const looks = new Map;
+  const pictures = new Map;
+  const stateOf = (id) => mod.state.memory.artifacts[id];
+  const keep = (id, shown) => void (mod.state.memory.artifacts = { ...mod.state.memory.artifacts, [id]: shown });
+  const placedOn = new Map;
+  const options = optionsIn(mod, keys, answers, (id) => {
+    const shown = stateOf(id);
+    return shown?.status === "options" ? shown : undefined;
+  });
+  const load = async (id) => {
+    const found = (await artifacts.list()).find((each) => each.id === id);
+    if (found === undefined)
+      throw new Error("This artifact was deleted");
+    if (found.type === "text/html")
+      return keep(id, { status: "page", title: found.title, version: found.version, regions: 0 });
+    if (found.type === "application/json") {
+      await options.read(id, found.version);
+      return keep(id, { status: "options", title: found.title, version: found.version });
+    }
+    keep(id, { status: "text", title: found.title, text: await artifacts.get(id).read() });
+  };
+  const read = (id) => void load(id).catch((error) => keep(id, { status: "failed", why: messageOf(error) }));
+  const retry = (id) => {
+    pictures.delete(id);
+    keep(id, { status: "loading" });
+    read(id);
+  };
+  const pages = keepPages(mod, keys, {
+    lookOf: (id) => stateOf(id)?.status === "page" ? looks.get(id) : undefined,
+    show(id, { png, ...size }) {
+      const before = stateOf(id);
+      pictures.set(id, png);
+      if (before?.status !== "page")
+        return "redrawn";
+      if (before.size !== undefined && before.size.columns === size.columns && before.size.rows === size.rows && sameFields(before.size.fields, size.fields))
+        return "swapped";
+      keep(id, { ...before, size });
+      return "redrawn";
+    },
+    fail: (id, why) => keep(id, { status: "failed", why }),
+    takeKeysBack(id) {
+      const before = stateOf(id);
+      if (before?.status === "page")
+        keep(id, { ...before, regions: before.regions + 1 });
+    },
+    answer(id, text, stored) {
+      const before = stateOf(id);
+      if (before?.status === "page")
+        answers.sendPage(id, before.version, text, stored, placedOn.get(id) ?? { session: sessions.current.id });
+    }
+  });
+  artifacts.onPublish(({ id, title, type, version }) => {
+    const before = stateOf(id);
+    if (before === undefined)
+      return;
+    if (before.status !== "page" || type !== "text/html")
+      return read(id);
+    if (title !== before.title || version !== before.version)
+      keep(id, { ...before, title, version });
+  });
+  const titleLine = (id, title, more = []) => {
+    const href = hrefOf({ kind: "artifact", id, session: sessions.current.id });
+    return Box({ flexDirection: "row", columnGap: 1, children: [Text({ bold: true, wrap: "truncate-end", children: title }), ...href === undefined ? [] : [Box({ flexShrink: 0, children: Link({ href, children: Text({ color: "suggestion", children: fullScreenIcon }) }) })], ...more.map((each) => Box({ flexShrink: 0, children: each }))] });
+  };
+  const drawPage = (id, shown, columns) => {
+    drewPage();
+    const theme = themes[drawnIn().theme.startsWith("light") ? "light" : "dark"];
+    const look = looks.get(id);
+    if (look === undefined || look.columns !== columns || look.theme !== theme) {
+      looks.set(id, { columns, theme });
+      pages.refresh(id);
+    }
+    const png = pictures.get(id);
+    const { size } = shown;
+    if (size === undefined || png === undefined)
+      return star(id);
+    return Box({
+      width: size.columns,
+      height: size.rows,
+      children: [
+        Image({ key: `page:${id}`, source: { png }, columns: size.columns, rows: size.rows, label: shown.title }),
+        pageInput(id, `page-input:${id}`, { x: 0, y: 0, columns: size.columns, rows: size.rows }, false),
+        ...size.fields.map((field, index) => pageInput(id, `page-field:${id}:${index}:${shown.regions}`, field, true))
+      ]
+    });
+  };
+  drawnFor2 = (id, label, columns, post) => {
+    const shown = stateOf(id);
+    if (shown === undefined) {
+      keep(id, { status: "loading" });
+      read(id);
+    }
+    if (shown?.status === "failed")
+      return Box({ flexDirection: "row", columnGap: 1, children: [Text({ color: "warning", wrap: "truncate-end", children: shown.why }), Box({ flexShrink: 0, children: Button({ key: `retry:${id}`, dimColor: true, label: "Retry", onPress: () => retry(id) }) })] });
+    if (shown?.status === "text")
+      return Box({ borderStyle: "round", borderColor: "inactive", paddingX: 1, flexDirection: "column", width: Math.min(columnsMax, columns), children: [titleLine(id, shown.title), Markdown({ text: shown.text })] });
+    if (shown?.status === "options")
+      return options.draw(id, shown, Math.min(columnsMax, columns), post, (more) => titleLine(id, shown.title, more));
+    if (shown?.status === "page") {
+      placedOn.set(id, post === undefined ? { session: sessions.current.id } : { post });
+      const refusal = answers.refusalOf(id);
+      return Box({ flexDirection: "column", children: [titleLine(id, shown.title), ...refusal === undefined ? [] : [Text({ color: "error", wrap: "wrap", children: `Not sent: ${refusal}` })], drawPage(id, shown, Math.min(columnsMax, columns))] });
+    }
+    return Box({ flexDirection: "column", children: [Text({ bold: true, wrap: "truncate-end", children: label === "" ? id : label }), star(id)] });
+  };
+  return pages.section;
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -10556,7 +11152,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -10642,7 +11238,7 @@ function headerOf(title, language, root, copy) {
     ]
   });
 }
-function linesOf2(lines, language) {
+function linesOf3(lines, language) {
   const column = noteColumnOf(lines.filter((line) => line.note !== undefined).map((line) => 3 + cellsOf(line.text)));
   return lines.map((line) => {
     const highlighted = language === undefined ? Text({ children: line.text }) : Code({ source: line.text === "" ? " " : line.text, language, wrap: "truncate-end" });
@@ -10675,13 +11271,13 @@ function code(mod) {
       const title = metaOf(meta, "title");
       const pad = Box({ backgroundColor: body, children: Text({ children: " " }) });
       const isWhole = !isDiff && lines.every((line) => line.note === undefined);
-      const content = isWhole ? [Box({ backgroundColor: body, paddingX: 1, children: language === undefined ? Text({ children: value }) : Code({ source: value, language }) })] : linesOf2(lines, language);
+      const content = isWhole ? [Box({ backgroundColor: body, paddingX: 1, children: language === undefined ? Text({ children: value }) : Code({ source: value, language }) })] : linesOf3(lines, language);
       return Box({ flexDirection: "column", children: [headerOf(title, language, root, copy), pad, ...content, pad] });
     }
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -10690,10 +11286,11 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/replies/messages.ts
 var nothingShown = { pictures: [], artifacts: [] };
 var unknownRetryMs = 60000;
-var messagesMemory = { senders: {}, mods: {}, posts: {} };
+var messagesMemory = { senders: {}, mods: {} };
+var messagesSession = { posts: {} };
 var keptPosts = 64;
 var pictureColumns = 80;
 function messageIn(event) {
@@ -10703,7 +11300,7 @@ function messageIn(event) {
     return {};
   return JSON.parse(event.slice(opening + "<board-event>".length, end)).message ?? {};
 }
-var shownIn2 = ({ attachments = [], artifacts = [] }) => ({ pictures: attachments.filter((file) => file.type.startsWith("image/")), artifacts });
+var shownIn2 = ({ attachments = [], artifacts = [], id }) => ({ pictures: attachments.filter((file) => file.type.startsWith("image/")), artifacts, ...id === undefined ? {} : { post: id } });
 var mailLine = /^Message (\d+)(?: from (?:(.+?) \([0-9a-f]{8}\)|([0-9a-f]{8})|(.+?)(?= in #)))?(?: in #(\S+?))?(?:: (.*))?$/;
 var typedChip = { color: "suggestion" };
 var fileLink = /!?\[([^\]\n]*)\]\(attachment:([\w-]+)\)/g;
@@ -10794,10 +11391,10 @@ function messageRows(mod) {
     for (const picture of shown.pictures)
       loadAttachment(mod, picture.id);
     const id = String(mail.id);
-    mod.state.memory.posts = Object.fromEntries([...Object.entries(mod.state.memory.posts).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, shown]]);
+    mod.state.session.posts = Object.fromEntries([...Object.entries(mod.state.session.posts).filter(([key]) => key !== id).slice(-(keptPosts - 1)), [id, shown]]);
     return;
   });
-  const withShown = (line, { pictures, artifacts }) => pictures.length + artifacts.length === 0 ? line : Box({ flexDirection: "column", children: [line, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns)), ...artifacts.map(({ id, title }) => artifactElement(id, title, pictureColumns))] });
+  const withShown = (line, { pictures, artifacts, post }) => pictures.length + artifacts.length === 0 ? line : Box({ flexDirection: "column", children: [line, ...pictures.map((picture) => attachmentElement(mod, picture.id, picture.name, pictureColumns)), ...artifacts.map(({ id, title }) => artifactElement(id, title, pictureColumns, post))] });
   const row = (name, snippet, isSender = true, channel) => {
     const shown = isSender ? agentBadge(senderOf(name), name) : Text({ children: name });
     return Text({ wrap: "truncate-end", children: [shown, ...channel === undefined ? [] : [Text({ dimColor: true, children: ` in #${channel}` })], ...snippet === "" ? [] : snippetRuns(snippet)] });
@@ -10814,7 +11411,7 @@ function messageRows(mod) {
       const mail = line === undefined ? null : mailLine.exec(line);
       if (mail !== null) {
         const [, id, titled, hex, person, channel, subject = ""] = mail;
-        const shown = channel === undefined || id === undefined ? nothingShown : wrapped === undefined ? mod.state.memory.posts[id] ?? nothingShown : shownIn2(messageIn(text));
+        const shown = channel === undefined || id === undefined ? nothingShown : wrapped === undefined ? mod.state.session.posts[id] ?? nothingShown : shownIn2(messageIn(text));
         if (person !== undefined)
           return withShown(row(person, subject, false, channel), shown);
         const sender = titled ?? hex;
@@ -11151,7 +11748,7 @@ function addressOf(line) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/profile.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/profile.ts
 function tellProfile(mod) {
   const { claude } = engineOf(mod);
   let told;
@@ -11174,7 +11771,7 @@ function tellProfile(mod) {
   sessions.current.onSessionStart(() => tell.refresh());
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/own-model.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/own-model.ts
 var ownModelSession = { flagged: null };
 var longestWait = 16;
 var isFlag = false;
@@ -11265,10 +11862,10 @@ function ownModel(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -11302,7 +11899,7 @@ function keepSkills(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -11313,7 +11910,7 @@ var quoted = /'[^']*'|"(?:[^"\\]|\\.)*"/g;
 function startsClaude(command) {
   return [...command.replace(quoted, "''").matchAll(commandStart)].some((match) => !runsNoAgent.has((match[1] ?? "").trim()));
 }
-var text = (value) => typeof value === "string" ? value.trim() : "";
+var text2 = (value) => typeof value === "string" ? value.trim() : "";
 async function worktreeOf(cwd, id) {
   const root = (await process.run(["git", "-C", cwd, "rev-parse", "--show-toplevel"])).stdout.trim();
   const folder = join(root, ".claude", "worktrees", `agent-${id.slice(0, 8)}`);
@@ -11338,7 +11935,7 @@ function subagentsOf(mod) {
     const { input } = call;
     const parent = sessions.current.id;
     const id = SessionId.parse(crypto.randomUUID());
-    const title = text(input["name"]) || text(input["description"]) || "Agent";
+    const title = text2(input["name"]) || text2(input["description"]) || "Agent";
     const prompt = typeof input["prompt"] === "string" ? input["prompt"] : "";
     const type = typeof input["subagent_type"] === "string" ? input["subagent_type"] : undefined;
     const { transcriptPath } = await engineOf(mod).claude.session.info();
@@ -11362,7 +11959,7 @@ function subagentsOf(mod) {
 `)
     };
   }, { timeoutMs: startMs, onFailure: "refuse" });
-  sessions.current.beforeToolCall({ name: "Bash", input: { command: /claude/ } }, (call) => startsClaude(text(call.input["command"])) ? { refuse: startRefusal } : undefined);
+  sessions.current.beforeToolCall({ name: "Bash", input: { command: /claude/ } }, (call) => startsClaude(text2(call.input["command"])) ? { refuse: startRefusal } : undefined);
   sessions.current.beforeSubagentStart(async (start) => {
     if (await isHeadless())
       return;
@@ -11531,7 +12128,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -11641,7 +12238,7 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "proxy unreachable",
   "plugin-off": "plugin off",
@@ -11770,7 +12367,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -11796,7 +12393,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/pool-line.tsx
 var PACE_COLORS = {
   on: undefined,
   under: "success",
@@ -11895,7 +12492,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -11983,7 +12580,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -12059,7 +12656,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -12561,7 +13158,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/pool.tsx
 var ACTIVE_READ_MS = 30000;
 var REST_READ_MS = 60000;
 function poolSection(mod) {
@@ -12706,7 +13303,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -12742,7 +13339,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -12755,14 +13352,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/state.ts
 var initialState = {
-  session: { ...buttonsSession, ...ownModelSession },
+  session: { ...answersSession, ...messagesSession, ...buttonsSession, ...ownModelSession },
   global: { ...poolGlobal },
-  memory: { ...agentMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
+  memory: { ...agentMemory, ...answersMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...optionsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -12779,7 +13376,8 @@ var cmodClaudeCode = defineMod({
     rolesOf(mod);
     messageRows(mod);
     referencesIn(mod);
-    const showPages = artifactsIn2(mod);
+    const answers = keepAnswers(mod);
+    const showPages = artifactsIn2(mod, keysOf(mod), answers);
     emphasis(mod);
     blocks(mod);
     const showPictures = attachments(mod);
@@ -12793,10 +13391,12 @@ var cmodClaudeCode = defineMod({
     follow(mod, "cmod-claude-code/DefaultModel", keepsModel);
     follow(mod, "cmod-claude-code/Pages", showPages);
     follow(mod, "cmod-claude-code/Pictures", showPictures);
+    follow(mod, "cmod/Board", answers.showBoard);
+    follow(mod, "anyhost/KeyValue", answers.showShared);
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/src/restarted-agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/src/restarted-agents.ts
 var unfinished = /^<task-notification>[\s\S]*before the previous session ended/;
 var taskId = /<task-id>([^<]+)<\/task-id>/g;
 var cmodId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -12810,7 +13410,7 @@ function leaveOutRestartedAgents(addHook) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-fkI5wO/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-7RYYdh/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
   followFlags(addHook);
