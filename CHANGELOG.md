@@ -8,6 +8,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
 
+## [0.8.2]
+
+### Fixed
+
+- cmod keeps the events of your sessions again. With 0.8.1, cmod deleted them when a mod asked a model something, and stood still for minutes. What a mod asks counts as other work again, as in 0.8.0.
+
 ## [0.8.1]
 
 ### Fixed
