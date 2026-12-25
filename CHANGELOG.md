@@ -4,6 +4,14 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Changed
+
+- cmod reads the sessions of the last days first when it reads all of them again, so you find those first.
+
+### Fixed
+
+- cmod's first read of a session that is running no longer starts over when two of its programs read it at once.
+
 ## [0.7.1]
 
 ### Changed

@@ -35,26 +35,26 @@ const readsVersion = 2
 
 const pageBytes = 2_097_152
 
+const keptCursors = 8
+
 const transcriptName = /^(.+)\.jsonl$/
 
 const subagentName = /^agent-(.+)\.jsonl$/
 
 export function sessions(): HeldSession[] {
-  const found = new Map<NativeId, string>()
+  const found = new Map<NativeId, { readonly revision: string; readonly changedAt: number }>()
   for (const folder of projectFolders()) {
     for (const name of readdirSync(folder)) {
       const native = transcriptName.exec(name)?.[1]
       if (!NativeId.is(native) || found.has(native)) continue
       const subagents = join(folder, native, 'subagents')
       const files = [join(folder, name), ...(existsSync(subagents) ? readdirSync(subagents).filter((each) => subagentName.test(each)).map((each) => join(subagents, each)) : [])]
-      const seen = files.map((path) => {
-        const stat = statSync(path, { throwIfNoEntry: false })
-        return stat === undefined ? '' : `${stat.size}:${stat.mtimeMs}`
-      })
-      found.set(native, Bun.hash(seen.join()).toString(36))
+      const stats = files.map((path) => statSync(path, { throwIfNoEntry: false }))
+      const seen = stats.map((stat) => (stat === undefined ? '' : `${stat.size}:${stat.mtimeMs}`))
+      found.set(native, { revision: Bun.hash(seen.join()).toString(36), changedAt: stats.reduce((latest, stat) => Math.max(latest, stat?.mtimeMs ?? 0), 0) })
     }
   }
-  return [...found].map(([native, revision]) => ({ native, revision }))
+  return [...found].toSorted(([, one], [, other]) => other.changedAt - one.changedAt).map(([native, { revision }]) => ({ native, revision }))
 }
 
 function transcriptsOf(native: string): Transcript[] {
@@ -236,10 +236,14 @@ function keptAt(folder: string, native: string, cursor: string): Kept | undefine
 }
 
 function lastKept(folder: string, native: string): Kept | undefined {
+  const [newest] = keptNames(folder, native)
+  return newest === undefined ? undefined : keptAt(folder, native, newest.slice(0, -'.json.zst'.length))
+}
+
+function keptNames(folder: string, native: string): string[] {
   const held = join(folder, native)
-  const cursors = existsSync(held) ? readdirSync(held).flatMap((name) => (name.endsWith('.json.zst') ? [{ cursor: name.slice(0, -'.json.zst'.length), at: statSync(join(held, name)).mtimeMs }] : [])) : []
-  const newest = cursors.toSorted((one, other) => other.at - one.at)[0]
-  return newest === undefined ? undefined : keptAt(folder, native, newest.cursor)
+  const kept = existsSync(held) ? readdirSync(held).flatMap((name) => (name.endsWith('.json.zst') ? [{ name, at: statSync(join(held, name)).mtimeMs }] : [])) : []
+  return kept.toSorted((one, other) => other.at - one.at).map(({ name }) => name)
 }
 
 function keptPath(folder: string, native: string, cursor: string): string {
@@ -254,7 +258,7 @@ function keep(folder: string, native: string, cursor: string, kept: Kept, asked:
     renameSync(`${path}.next`, path)
   }
   last = { path, kept }
-  const wanted = new Set([cursor, asked].map((each) => `${each}.json.zst`))
+  const wanted = new Set([...[cursor, asked].map((each) => `${each}.json.zst`), ...keptNames(folder, native).slice(0, keptCursors)])
   for (const name of readdirSync(join(folder, native))) if (!wanted.has(name)) rmSync(join(folder, native, name))
 }
 
