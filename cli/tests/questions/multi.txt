@@ -1,0 +1,19 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/app
+
+❯ go
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Which
+
+  Which pages should change?
+  ❯ 1. [ ] Home
+           The first page
+    2. [ ] Prices
+           The list of plans
+    3. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

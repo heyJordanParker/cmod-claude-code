@@ -1,0 +1,18 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work/app
+
+❯ go
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Color
+
+  Which color should the button have?
+  ❯ 1. Blue
+       As today
+    2. Green
+       As the logo
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
