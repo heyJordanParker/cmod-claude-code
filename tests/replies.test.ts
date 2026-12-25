@@ -358,7 +358,7 @@ test('a file a reply names alone on its line draws there: an image as the pictur
     '6649fe37-f02': { name: 'run.log', type: 'text/plain', data: btoa('ran 12 tests\n'), size: 13 },
     '6649fe37-f03': { name: 'build.zip', type: 'application/zip', data: btoa('\0'.repeat(2048)), size: 2048 },
   }
-  const download = (_as: string | null, id: string) => {
+  const download = (_as: unknown, id: string) => {
     const file = files[id]
     if (file === undefined) throw new Error(`attachment not found: ${id}`)
     return { id, name: file.name, type: file.type, size: file.size, data: file.data }
@@ -392,7 +392,7 @@ test('a markdown file a reply names draws its styled text, beside a second file 
     '6649fe37-f05': { name: 'reply.md', type: 'text/markdown', text: 'The parser <mark>Passed</mark>.\n\n```ts\nconst a = 1\n```\n' },
     '6649fe37-f06': { name: 'run.log', type: 'text/plain', text: 'ran 12 tests\n' },
   }
-  const download = (_as: string | null, id: string) => {
+  const download = (_as: unknown, id: string) => {
     const file = files[id]
     if (file === undefined) throw new Error(`attachment not found: ${id}`)
     return { id, name: file.name, type: file.type, size: file.text.length, data: btoa(file.text) }
@@ -760,7 +760,7 @@ test('a code block draws Open and Copy, Open only when its title names a file, a
 })
 
 
-const filesOf = (_as: string | null, id: string) => (id === '6649fe37-f02' ? { id, name: 'run.log', type: 'text/plain', size: 13, data: btoa('ran 12 tests\n') } : { id, name: 'checkout.png', type: 'image/webp', size: 42, data: webp })
+const filesOf = (_as: unknown, id: string) => (id === '6649fe37-f02' ? { id, name: 'run.log', type: 'text/plain', size: 13, data: btoa('ran 12 tests\n') } : { id, name: 'checkout.png', type: 'image/webp', size: 42, data: webp })
 
 const boardWithFiles = { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download: filesOf } } as const
 
@@ -796,7 +796,7 @@ test("a prompt that names files draws each name in its sentence and each file un
 
 test('a session keeps the last 16 files it drew, and a file drawn again after that downloads again', async () => {
   const downloads: string[] = []
-  const download = (_as: string | null, id: string) => {
+  const download = (_as: unknown, id: string) => {
     downloads.push(id)
     return { id, name: `${id}.log`, type: 'text/plain', size: 2, data: btoa('ok') }
   }
@@ -816,7 +816,7 @@ test('a session keeps the last 16 files it drew, and a file drawn again after th
 })
 
 test('a picture drawn before the program runs shows its name, and becomes the picture once the program runs', async () => {
-  const download = (_as: string | null, id: string) => ({ id, name: 'after.png', type: 'image/webp', size: 42, data: webp })
+  const download = (_as: unknown, id: string) => ({ id, name: 'after.png', type: 'image/webp', size: 42, data: webp })
   const tested = testMod(cmodClaudeCode, { providers: [{ name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { download } }, { ...pictures, isStarted: false }] })
   const text = '![the fix](attachment:6649fe37-f01)'
   await tested.start()
@@ -833,7 +833,7 @@ test('a picture drawn before the program runs shows its name, and becomes the pi
 })
 
 test("a Board post's pictures draw under its row, and its other files draw as nothing more", async () => {
-  const download = (_as: string | null, id: string) => ({ id, name: 'pasted.png', type: 'image/webp', size: 42, data: webp })
+  const download = (_as: unknown, id: string) => ({ id, name: 'pasted.png', type: 'image/webp', size: 42, data: webp })
   const attachments = [
     { id: '6649fe37-fa1', name: 'pasted.png', type: 'image/webp', size: 42 },
     { id: '6649fe37-fa2', name: 'run.log', type: 'text/plain', size: 13 },
@@ -873,7 +873,7 @@ const boardOf = (threads: Threads, asked: string[] = []) =>
     mod: 'cmod',
     program: 'cmod',
     methods: {
-      thread: async (_as: string | null, id: string) => {
+      thread: async (_as: unknown, id: string) => {
         asked.push(id)
         if (threads[id] === undefined) throw new Error(`The Board holds no thread ${id}.`)
         return { message: { id, channel: 'cmod', text: threads[id] }, replies: [] } as never
@@ -982,7 +982,7 @@ test('titles and links that arrive together redraw the conversation once, and no
   const answered = new Promise<void>((resolve) => (answer = resolve))
   const tested = testMod(cmodClaudeCode, {
     providers: [
-      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async (_as: string | null, id: string) => (await answered, { message: { id, channel: 'cmod', text: `Title of ${id.slice(-3)}` }, replies: [] }) as never } },
+      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async (_as: unknown, id: string) => (await answered, { message: { id, channel: 'cmod', text: `Title of ${id.slice(-3)}` }, replies: [] }) as never } },
       { name: 'cmod/Opener', mod: 'cmod-web-ui', program: 'cmod-web-ui', methods: { kinds: async () => ['thread'], open: async ({ id }: { id: string }) => (await answered, { href: `http://127.0.0.1:4000/${id}` }) } },
     ],
   })
