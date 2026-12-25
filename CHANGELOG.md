@@ -16,6 +16,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+- `cmod update <mod>` no longer fails when another update of that mod runs at the same moment, for a mod held at a release.
 
 ## [0.6.1]
 

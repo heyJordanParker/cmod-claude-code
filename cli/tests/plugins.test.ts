@@ -142,6 +142,29 @@ test('an update runs in the scope and folder of its own install, and one whose f
   expect(readFileSync(join(home, 'calls'), 'utf8')).toBe(`${process.cwd()} plugin update demo@market --scope user --json\n${app} plugin update demo@market --scope project --json\n`)
 })
 
+test('two updates of a mod held at a release, started together, both end on its own copy', async () => {
+  const root = install('demo')
+  const held = `${home}/held`
+  const own = { id: 'demo@market', version: '1.0.0', scope: 'user', enabled: true, installPath: root }
+  write({
+    held: '',
+    '.local/share/cmod/links.json': { marketplaces: {}, turnedOff: {}, releases: { demo: ['demo@market'] } },
+    '.local/share/cmod/releases/.claude-plugin/marketplace.json': { name: 'cmod-releases', owner: { name: 'cmod install' }, plugins: [{ name: 'demo', description: 'demo', source: { source: 'url', url: 'https://github.com/someone/demo.git', ref: 'demo--v1.0.0' } }] },
+  })
+  writeFileSync(program, `#!/bin/sh
+case "$2 $3" in
+  list*) if [ -e ${held} ]; then echo '${JSON.stringify([{ ...own, enabled: false }, { ...own, id: 'demo@cmod-releases' }])}'; else echo '${JSON.stringify([own])}'; fi ;;
+  'uninstall demo@cmod-releases') rm ${held} && echo '{"outcome":"ok"}' ;;
+  *) echo '{"outcome":"ok"}' ;;
+esac
+`)
+  chmodSync(program, 0o755)
+  const plugin = (await plugins()).find(({ id }) => id === 'demo@cmod-releases') as Plugin
+
+  expect(await Promise.all([changePlugin({ type: 'update', plugin }), changePlugin({ type: 'update', plugin })])).toMatchObject([{ id: 'demo@market', isEnabled: true }, { id: 'demo@market', isEnabled: true }])
+  expect(existsSync(join(home, '.local/share/cmod/releases'))).toBe(false)
+})
+
 test('changeSettings with no changes takes back what a mod set, and leaves what the person changed since', async () => {
   write({ '.claude/settings.json': { theme: 'dark', model: 'opus' } })
   const project = { path: home }

@@ -285,7 +285,10 @@ export async function installRelease(mod: string, version: string): Promise<stri
 export async function removeRelease(mod: string): Promise<void> {
   const folder = storePath('releases')
   await changeLinks(async (links) => {
-    const kept = (await releaseEntries(folder)).filter((entry) => entry.name !== mod)
+    const entries = await releaseEntries(folder)
+    const kept = entries.filter((entry) => entry.name !== mod)
+    // Another run removed it while this one waited for the lock.
+    if (kept.length === entries.length && links.releases[mod] === undefined) return
     await changePlugin('uninstall', `${mod}@${releasesMarketplace}`)
     if (kept.length > 0) {
       await writeReleases(folder, kept)
