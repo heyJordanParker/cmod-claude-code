@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.7.0]
+
 ### Added
 
 - A session that a safety flag moved to another model goes back to its own model once the turn ends, with the same effort. Each new flag makes it wait longer: 2 turns, 4, 8, and at most 16. A model you pick yourself stays, and so does your default for new sessions.
