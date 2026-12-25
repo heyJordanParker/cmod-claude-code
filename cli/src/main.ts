@@ -1,3 +1,4 @@
+import { defaultModels } from './default-model.js'
 import { join } from 'node:path'
 import { provide, providers } from '@cmodjs/core/mod.js'
 import { connect } from '@cmodjs/core/rpc.js'
@@ -119,6 +120,8 @@ async function serve(): Promise<void> {
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),
   })
+  const defaults = defaultModels(report)
+  provide('cmod-claude-code/DefaultModel', { hold: timed('hold', defaults.hold), release: timed('release', defaults.release) })
   provide('cmod-claude-code/Pictures', { png: timed('picture', pngOf) })
   const pages = await servePages({
     browserSession: `cmod-claude-code-${Bun.hash(process.env['CMOD_CACHE'] ?? '').toString(36)}`,

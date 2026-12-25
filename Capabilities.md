@@ -53,6 +53,7 @@ Sessions:
 - A person can end a Claude Code session.
 - A person can change the title, model, effort, and agent of a Claude Code session.
 - A person can delete a Claude Code session.
+- A person can leave a session that a safety flag moved to another model, and it returns to the model they gave it.
 - A person can fork a Claude Code session.
 - A person can move a Claude Code session to another computer.
 - A person can go on with an old session under its agent's newest instructions.
