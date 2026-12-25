@@ -4,6 +4,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Fixed
+
+- `cmod update <mod>` no longer fails when another update of that mod runs at the same moment, for a mod held at a release.
+
 ## [0.7.0]
 
 ### Added
