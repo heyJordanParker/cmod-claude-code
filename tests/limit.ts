@@ -1,6 +1,15 @@
-import { setDefaultTimeout } from 'bun:test'
+import { beforeEach, expect, setDefaultTimeout } from 'bun:test'
+import { appendFileSync } from 'node:fs'
 
-// Bun stops a test, and its clean-up, after 5 s on the clock. On a computer
-// busy with other sessions a correct test takes longer, so the limit only ends
-// one that hangs.
-setDefaultTimeout(60_000)
+// `bun run test` gives each test its limit, and hears when each starts. `cmod
+// check` runs `bun test` itself and can't run a stopped test again, so there a
+// correct test on a busy computer gets 60 s.
+setDefaultTimeout(Number(process.env['TEST_LIMIT_MS'] ?? 60_000))
+
+const starts = process.env['TEST_STARTS']
+
+if (starts !== undefined)
+  beforeEach(() => {
+    const { currentTestName: name, testPath: file } = (expect as unknown as { getState(): { currentTestName: string; testPath: string } }).getState()
+    appendFileSync(starts, `${JSON.stringify({ worker: process.pid, name, file, at: Date.now() })}\n`)
+  })

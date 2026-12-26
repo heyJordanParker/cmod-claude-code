@@ -106,7 +106,7 @@ for (const [operation, limit, run] of [...Object.values(calls).filter((call) => 
     const used = await usedBy(run)
     console.log(`${operation}: ${used.toFixed(1)} ms`)
     expect(used).toBeLessThan(limit)
-  }, 60_000)
+  })
 
 // These take as long as the session is large, so what is held is that the
 // program answers other sessions while they run.
@@ -123,7 +123,7 @@ for (const [operation, run] of Object.entries(long))
     for (let turn = 0; turn < 3; turn += 1) held.push(await longestHold(() => run(turn)))
     console.log(`${operation} holds the program: ${Math.min(...held).toFixed(1)} ms`)
     expect(Math.min(...held)).toBeLessThan(HELD_MS)
-  }, 60_000)
+  })
 
 test(`other sessions wait at most ${HELD_MS} ms while a picture as large as the Board keeps becomes a PNG`, async () => {
   const pixels = Buffer.alloc(2576 * 1449 * 4, 200)
@@ -133,7 +133,7 @@ test(`other sessions wait at most ${HELD_MS} ms while a picture as large as the 
   for (let turn = 0; turn < 3; turn += 1) held.push(await longestHold(() => pngOf(picture)))
   console.log(`a picture holds the program: ${Math.min(...held).toFixed(1)} ms`)
   expect(Math.min(...held)).toBeLessThan(HELD_MS)
-}, 60_000)
+})
 
 test(`a fork of a 61 MB session holds at most ${PROGRAM_MB} MB`, () => {
   const program = `const { fork } = await import(${JSON.stringify(join(import.meta.dir, '../src/cmod/harness/claude-code.ts'))}); let most = 0; const look = () => (most = Math.max(most, process.memoryUsage.rss())); const each = setInterval(look, 1); await fork(${JSON.stringify(session)}); look(); clearInterval(each); console.log(most)`
@@ -142,4 +142,4 @@ test(`a fork of a 61 MB session holds at most ${PROGRAM_MB} MB`, () => {
   console.log(`a fork's memory: ${held.toFixed(0)} MB`)
   expect(exitCode).toBe(0)
   expect(held).toBeLessThan(PROGRAM_MB)
-}, 60_000)
+})

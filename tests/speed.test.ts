@@ -111,5 +111,5 @@ for (const [operation, run] of Object.entries(operations)) {
     const ms = await heldMs(await started(), run)
     console.log(`${operation}: ${ms.toFixed(1)} ms`)
     expect(ms).toBeLessThan(limit)
-  }, 60_000)
+  })
 }

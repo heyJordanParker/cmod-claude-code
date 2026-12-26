@@ -9,6 +9,9 @@ const browserSession = 'cmod-claude-code-test'
 
 const openSessions = () => spawnSync('agent-browser', ['session', 'list'], { encoding: 'utf8' }).stdout
 
+// agent-browser takes 5 s to close a browser, and closes the one before each start. So the tests share one browser, and only what starts or ends it has this limit.
+const browserMs = 60_000
+
 const html: Record<string, string> = {}
 
 const failures: unknown[] = []
@@ -33,13 +36,21 @@ beforeAll(async () => {
     },
     running: async (asked) => new Set(asked.filter((session) => !ended.includes(session))),
     report: (error) => failures.push(error),
+    addressesOf: async (host) => (host === 'evil.example' ? ['127.0.0.1'] : host === 'localhost' ? ['::1'] : []),
   })
-})
+  html['opened'] = '<p>opened</p>'
+  const opened = at('opened')
+  await next(opened)
+  await pages.leave(opened)
+}, browserMs)
 
+// The browser ends once the last page is gone.
 afterAll(async () => {
   await pages.end()
+  expect(pages.browserPid).toBeUndefined()
+  expect(openSessions()).not.toContain(browserSession)
   expect(failures).toEqual([])
-}, 30_000)
+}, browserMs)
 
 const seen = new Map<string, number>()
 
@@ -77,7 +88,7 @@ test('a press reaches the button of a page, and its text comes back as the answe
   await press(page, 5, 3)
   expect(await says(page)).toEqual(['Use Typesense'])
   await pages.leave(page)
-}, 30_000)
+})
 
 test('a text field says where it stands, takes letters, and Enter and Backspace work in it', async () => {
   html['field'] = `${layout}<form onsubmit="event.preventDefault();artifact.reply(this.q.value)"><input name="q" style="top:16px"></form><div style="height:64px"></div>`
@@ -88,7 +99,7 @@ test('a text field says where it stands, takes letters, and Enter and Backspace 
   await pages.use(page, [{ type: 'key', key: 'backspace' }, { type: 'key', key: 'return' }])
   expect(await says(page)).toEqual(['anna'])
   await pages.leave(page)
-}, 30_000)
+})
 
 test('what the person set is still set after the page was scrolled away, and a page never used starts over', async () => {
   html['count'] = `${layout}<button style="top:0" onclick="this.n=(this.n??0)+1;artifact.reply(String(this.n))">+</button><script>artifact.reply('opened')</script><div style="height:48px"></div>`
@@ -109,7 +120,7 @@ test('what the person set is still set after the page was scrolled away, and a p
   html['scrolled'] = '<div style="height:240px">read again</div>'
   expect((await pages.next(unused, null))?.rows).toBeGreaterThan(before.rows ?? 0)
   await pages.leave(unused)
-}, 30_000)
+})
 
 test('a new version replaces the page in place', async () => {
   html['version'] = '<div style="height:80px">one</div>'
@@ -120,7 +131,7 @@ test('a new version replaces the page in place', async () => {
   const second = await until(page, ({ rows }) => rows !== first.rows)
   expect(second.rows).toBeGreaterThan(first.rows ?? 0)
   await pages.leave(page)
-}, 30_000)
+})
 
 test('a page that can not be read says why, and the next ask reads it again', async () => {
   const page = at('asleep')
@@ -128,38 +139,48 @@ test('a page that can not be read says why, and the next ask reads it again', as
   html['asleep'] = '<p>back</p>'
   expect((await next(page)).png).toBeString()
   await pages.leave(page)
-}, 30_000)
+})
 
-test('a page that always changes gives its session one picture a second, up to five while the person works in it, and none when it stands still', async () => {
-  html['moving'] = `${layout}<button style="top:0">x</button><p id="n" style="margin-top:48px"></p><script>let n=0;setInterval(()=>{document.getElementById('n').textContent=++n},16)</script>`
-  html['still'] = '<p>still</p>'
-  const session = 'session-pace'
-  const [one, two, still] = [at('moving', session), { ...at('moving-too', session) }, at('still', session)]
-  html['moving-too'] = html['moving']
-  await Promise.all([next(one), next(two), next(still)])
-  const during = async (ms: number, page: PageAt) => {
-    let pictures = 0
-    const end = Date.now() + ms
-    while (Date.now() < end) {
-      const key = `${page.session}/${page.artifact}`
-      const answer = await Promise.race([pages.next(page, seen.get(key) ?? null), Bun.sleep(end - Date.now()).then(() => null)])
-      expect(answer?.failure).toBeUndefined()
-      if (answer?.at === undefined) continue
-      seen.set(key, answer.at)
-      pictures += 1
-    }
-    return pictures
+/** How many pictures a page gives in this time. */
+async function during(ms: number, page: PageAt): Promise<number> {
+  let pictures = 0
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    const key = `${page.session}/${page.artifact}`
+    const answer = await Promise.race([pages.next(page, seen.get(key) ?? null), Bun.sleep(end - Date.now()).then(() => null)])
+    expect(answer?.failure).toBeUndefined()
+    if (answer?.at === undefined) continue
+    seen.set(key, answer.at)
+    pictures += 1
   }
-  const [first, second, third] = await Promise.all([during(4000, one), during(4000, two), during(4000, still)])
-  expect(first + second).toBeGreaterThanOrEqual(2)
-  expect(first + second).toBeLessThanOrEqual(5)
-  expect(third).toBeLessThanOrEqual(1)
-  await press(one, 1, 1)
-  const worked = await during(2000, one)
-  expect(worked).toBeGreaterThan(4)
-  expect(worked).toBeLessThanOrEqual(11)
-  await Promise.all([one, two, still].map((page) => pages.leave(page)))
-}, 30_000)
+  return pictures
+}
+
+const moving = `${layout}<button style="top:0">x</button><p id="n" style="margin-top:48px"></p><script>let n=0;setInterval(()=>{document.getElementById('n').textContent=++n},16)</script>`
+
+test('pages that always change give their session one picture a second together', async () => {
+  html['moving'] = moving
+  html['moving-too'] = moving
+  const [one, two] = [at('moving', 'session-pace'), at('moving-too', 'session-pace')]
+  await Promise.all([next(one), next(two)])
+  const [first, second] = await Promise.all([during(1900, one), during(1900, two)])
+  expect(first + second).toBeGreaterThanOrEqual(1)
+  expect(first + second).toBeLessThanOrEqual(3)
+  await Promise.all([pages.leave(one), pages.leave(two)])
+})
+
+test('a page gives up to five pictures a second while the person works in it, and none when it stands still', async () => {
+  html['worked'] = moving
+  html['still'] = '<p>still</p>'
+  const [worked, still] = [at('worked'), at('still')]
+  await Promise.all([next(worked), next(still)])
+  await press(worked, 1, 1)
+  const [pictures, none] = await Promise.all([during(1500, worked), during(1500, still)])
+  expect(pictures).toBeGreaterThan(3)
+  expect(pictures).toBeLessThanOrEqual(8)
+  expect(none).toBeLessThanOrEqual(1)
+  await Promise.all([pages.leave(worked), pages.leave(still)])
+})
 
 test('each press lands where the person made it while pictures are taken', async () => {
   html['pressed'] = `${layout}<p id="n"></p><script>let n=0;setInterval(()=>{document.getElementById('n').textContent=++n},16);const at=[];addEventListener('mousedown',(event)=>{at.push(event.clientX+','+event.clientY);if(at.length===60)artifact.reply([...new Set(at)].join(' '))})</script><div style="height:200px"></div>`
@@ -169,7 +190,7 @@ test('each press lands where the person made it while pictures are taken', async
   for (let presses = 0; presses < 60; presses += 1) await press(page, 10, 10)
   expect(await answered).toEqual(['80,160'])
   await pages.leave(page)
-}, 30_000)
+})
 
 test('a link does not take the page away', async () => {
   html['link'] = `${layout}<a href="https://example.com" style="display:block;height:32px">site</a><button style="top:32px" onclick="artifact.reply('still here')">x</button><div style="height:48px"></div>`
@@ -179,16 +200,33 @@ test('a link does not take the page away', async () => {
   await press(page, 1, 3)
   expect(await says(page)).toEqual(['still here'])
   await pages.leave(page)
-}, 30_000)
+})
 
 test.if(process.platform === 'darwin')('agent-browser holds none of the pages, so it never stops to read one', async () => {
   html['unheld'] = '<title>unheld</title><p>unheld</p>'
   await next(at('unheld'))
   const { stdout } = spawnSync('agent-browser', ['--session', browserSession, 'tab', 'list', '--json'], { encoding: 'utf8' })
   expect((JSON.parse(stdout) as { data: { tabs: unknown[] } }).data.tabs).toHaveLength(1)
-}, 60_000)
+})
 
-test('a browser that dies comes back with the page, and it ends once the last page is gone', async () => {
+test('a page reaches no address of this computer or a private network, by number, by name, or by a WebSocket', async () => {
+  let heard = 0
+  const secret = Bun.serve({ port: 0, hostname: '0.0.0.0', fetch: () => (heard++, new Response('secret')) })
+  const { port } = secret
+  html['private'] = `<script>
+const addresses=['http://127.0.0.1:${port}/','http://localhost:${port}/','http://[::1]:${port}/','http://[::ffff:127.0.0.1]:${port}/','http://10.0.0.1/','http://evil.example:${port}/','http://2130706433:${port}/']
+const asked=addresses.map((each)=>fetch(each,{mode:'no-cors'}).then(async(answer)=>answer.type==='opaque'?'answered':'answered','refused'.valueOf.bind('refused')))
+const socket=new Promise((done)=>{const ws=new WebSocket('ws://127.0.0.1:${port}/');ws.onopen=()=>done('open');ws.onerror=()=>done('refused')})
+Promise.all([...asked,socket]).then((all)=>setTimeout(()=>artifact.reply(all.length+' asked'),50))
+</script><p>x</p>`
+  const page = at('private')
+  expect(await says(page)).toEqual(['8 asked'])
+  expect(heard).toBe(0)
+  await pages.leave(page)
+  await secret.stop(true)
+})
+
+test('a browser that dies comes back with the page', async () => {
   html['again'] = '<p>again</p>'
   const page = at('again')
   await next(page)
@@ -201,31 +239,7 @@ test('a browser that dies comes back with the page, and it ends once the last pa
   expect(failures.splice(0).map(String)).toEqual(['Error: The browser ended while pages showed, so each page on the screen opens again'])
   expect(openSessions()).toContain(browserSession)
   await pages.leave(page)
-  // The used page of an earlier test still holds a tab, until its session ends.
-  await pages.end()
-  expect(pages.browserPid).toBeUndefined()
-  expect(openSessions()).not.toContain(browserSession)
-}, 30_000)
-
-test('a page reaches no address of this computer or a private network, by number, by name, or by a WebSocket', async () => {
-  let heard = 0
-  const secret = Bun.serve({ port: 0, hostname: '0.0.0.0', fetch: () => (heard++, new Response('secret')) })
-  const { port } = secret
-  const own = await servePages({ browserSession: `${browserSession}-private`, read: async () => html['private'] ?? '', running: async (asked) => new Set(asked), report: (error) => failures.push(error), addressesOf: async (host) => (host === 'evil.example' ? ['127.0.0.1'] : host === 'localhost' ? ['::1'] : []) })
-  html['private'] = `<script>
-const addresses=['http://127.0.0.1:${port}/','http://localhost:${port}/','http://[::1]:${port}/','http://[::ffff:127.0.0.1]:${port}/','http://10.0.0.1/','http://evil.example:${port}/','http://2130706433:${port}/']
-const asked=addresses.map((each)=>fetch(each,{mode:'no-cors'}).then(async(answer)=>answer.type==='opaque'?'answered':'answered','refused'.valueOf.bind('refused')))
-const socket=new Promise((done)=>{const ws=new WebSocket('ws://127.0.0.1:${port}/');ws.onopen=()=>done('open');ws.onerror=()=>done('refused')})
-Promise.all([...asked,socket]).then((all)=>setTimeout(()=>artifact.reply(all.length+' asked'),50))
-</script><p>x</p>`
-  const page = at('private')
-  let answer: PageAnswer | null = null
-  while (answer?.replies === undefined) answer = await own.next(page, answer?.at ?? null)
-  expect(answer.replies).toEqual(['8 asked'])
-  expect(heard).toBe(0)
-  await own.end()
-  await secret.stop(true)
-}, 30_000)
+}, browserMs)
 
 test('the proxy connects to the address it checked, and refuses a name with any private one', async () => {
   const names: Record<string, readonly string[]> = { 'mixed.example': ['93.184.216.34', '192.168.1.1'], 'inside.example': ['10.1.2.3'], 'mapped.example': ['::ffff:127.0.0.1'], 'nowhere.example': [] }
