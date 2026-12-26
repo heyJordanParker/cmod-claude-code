@@ -157,7 +157,7 @@ test('an update runs in the scope and folder of its own install, and one whose f
     { id: 'demo@market', version: '1.0.0', scope: 'project', projectPath: app, enabled: true, installPath: root },
     { id: 'demo@market', version: '1.0.0', scope: 'local', projectPath: gone, enabled: true, installPath: root },
   ]
-  writeFileSync(program, `#!/bin/sh\nif [ "$2" = list ]; then echo '${JSON.stringify(listed)}'; else echo "$PWD $*" >> ${home}/calls; echo '{"outcome":"ok"}'; fi\n`)
+  writeFileSync(program, `#!/bin/sh\nif [ "$2" = list ]; then echo '${JSON.stringify(listed)}'; else echo "$(pwd -P) $*" >> ${home}/calls; echo '{"outcome":"ok"}'; fi\n`)
   chmodSync(program, 0o755)
   const update = async (project?: string) => changePlugin({ type: 'update', plugin: (await plugins()).find((each) => each.project?.path === project) as Plugin })
 
