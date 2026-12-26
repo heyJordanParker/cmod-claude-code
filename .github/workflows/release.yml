@@ -50,7 +50,7 @@ jobs:
         run: |
           curl -fsSL https://claude.ai/install.sh | bash -s latest
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          npm install --global @cmodjs/cli@^36.0.0
+          npm install --global @cmodjs/cli@^37.0.0
 
       - name: Install the last released Claude Code adapter, which cmod check and cmod publish ask to validate the mod
         run: |
