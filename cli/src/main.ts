@@ -6,10 +6,10 @@ import { cancellable, harnessInterface } from '@cmodjs/core/runtime/interfaces.j
 import { NativeId, SessionId, nativeOf } from '@cmodjs/core/ids.js'
 import { claudeCodeHarness } from '@cmodjs/core/records.js'
 import { messageOf } from '@cmodjs/core/utils/text.js'
-import { capabilities, detach, end, exportSession, followClaudeCode, fork, importIndexed, launch, list, openFromLastCompaction, runningCwds, trustFolder } from './cmod/harness/claude-code.js'
+import { capabilities, detach, end, followClaudeCode, importIndexed, launch, list, openFromLastCompaction, runningCwds, trustFolder } from './cmod/harness/claude-code.js'
 import { whenParentEnds } from './cmod/process.js'
 import { translate } from './cmod/harness/translate.js'
-import { onExportsThread } from './exports-thread.js'
+import { onExportsThread, onOwnThread } from './exports-thread.js'
 import { install } from './install.js'
 import { keepLogin } from './trial.js'
 import { servePages } from './pages.js'
@@ -20,7 +20,7 @@ import { questionOn } from './question.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
 import type { SessionChanges } from './session-files.js'
-import { appendRotated, countsLine, lagMeter, processLine, tally, timed } from './work.js'
+import { appendRotated, countsLine, holdMeter, processLine, tally, timed, workMeter } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
 const help = `Usage: cmod-claude-code serve
@@ -41,20 +41,21 @@ const snapshotAboveBytes = 300 * 1024 * 1024
 
 const memoryCheckMs = 60_000
 
-const lagCheckMs = 100
+const holdCheckMs = 100
 
 function reportWork(followed: { work(): string }, report: (error: unknown) => void): void {
   const folder = process.env['CMOD_CACHE']
   if (folder === undefined) return report(new Error('CMOD_CACHE is not set, so the program keeps no serve.log.'))
   const log = join(folder, 'serve.log')
-  const lag = lagMeter(lagCheckMs)
+  const hold = holdMeter(holdCheckMs)
+  const worked = workMeter()
   const check = setInterval(() => {
-    const work = [countsLine(), followed.work()].filter((part) => part !== '').join(', ')
-    const held = processLine(lag.longest())
+    const work = [countsLine(), worked(), followed.work()].filter((part) => part !== '').join(', ')
+    const held = processLine(hold.longest())
     void providers(harnessInterface).then(
       (found) => (found.some((provider) => provider.mod === 'cmod-claude-code' && provider.program !== undefined) ? 'connected yes' : 'connected no, cmod serve lists another provider'),
       (error: unknown) => `connected no, ${messageOf(error)}`,
-    ).then((connected) => appendRotated(log, `${new Date().toISOString()} pid ${process.pid} ${plugin.version}: work in the last 60 s: ${work === '' ? 'none' : work}, ${held}, ${connected}\n`)).catch(report)
+    ).then((connected) => appendRotated(log, `${new Date().toISOString()} pid ${process.pid} ${plugin.version}: work in the last 60 s: ${work}, ${held}, ${connected}\n`)).catch(report)
   }, memoryCheckMs)
   check.unref()
 }
@@ -109,14 +110,14 @@ async function serve(): Promise<void> {
       if (intent.kind === 'resume') await openFromLastCompaction(NativeId.parse(intent.native), intent.cwd)
       return { ...spec, args: [...spec.args], env: { ...spec.env, ...login } }
     }),
-    fork: timed('fork', (source, options) => fork(NativeId.parse(source), options ?? {})),
+    fork: timed('fork', (source, options) => onOwnThread({ kind: 'fork', source, options: options ?? {} })),
     end: timed('end', ({ id }) => end(nativeOf(claudeCodeHarness, SessionId.parse(id)).id)),
     translate,
     list: timed('list', list),
     ...transcripts,
     ...screens,
     ...servePlugins(report),
-    exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => exportSession(NativeId.parse(native), to, undefined, signal))),
+    exportSession: cancellable(timed('exportSession', (native: string, to: { readonly path: string; readonly since?: string; readonly isAll?: boolean }, signal?: AbortSignal) => onOwnThread({ kind: 'export', native, to }, signal))),
     importSession: timed('importSession', importIndexed),
     readExports: timed('readExports', (exports, part, options) => onExportsThread({ kind: 'read', exports, part, options: options ?? {} })),
   })

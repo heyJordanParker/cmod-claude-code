@@ -1,12 +1,7 @@
-import { messageOf } from '@cmodjs/core/utils/text.js'
-import type { BundleAsk, Bundled } from './bundle-thread.js'
+import type { BundleAsk } from './bundle-thread.js'
 import { bundledFiles } from './cmod/bundle.js'
+import { costed, type Costed } from './processor.js'
 
-declare const self: { onmessage: (event: MessageEvent<BundleAsk>) => void; postMessage(bundled: Bundled): void }
+declare const self: { onmessage: (event: MessageEvent<BundleAsk>) => void; postMessage(answered: Costed): void }
 
-self.onmessage = ({ data: { root } }) => {
-  bundledFiles(root).then(
-    (files) => self.postMessage({ files }),
-    (error: unknown) => self.postMessage({ error: messageOf(error) }),
-  )
-}
+self.onmessage = ({ data: { root } }) => void costed(() => bundledFiles(root)).then((answered) => self.postMessage(answered))

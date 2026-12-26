@@ -1,6 +1,8 @@
 import { closeSync, constants, openSync, writeSync } from 'node:fs'
+import { basename } from 'node:path'
 import { SessionId } from '@cmodjs/core/ids.js'
 import { parseEvent, type RunnerEvent } from '@cmodjs/core/records.js'
+import { waitOfCall, workOfCall } from '../work.js'
 
 export function currentSession(env: Readonly<Record<string, string | undefined>>): SessionId | undefined {
   const id = env['CLAUDE_CODE_SESSION_ID']
@@ -81,17 +83,31 @@ export function bunArgv(...args: string[]): { argv: string[]; env: Record<string
 
 export function spawn<Out extends 'pipe' | 'inherit' | 'ignore', Err extends 'pipe' | 'inherit' | 'ignore' = Out>(argv: string[], options: RunOptions & { stdout: Out; stderr: Err }) {
   const stdin = typeof options.stdin === 'object' ? new TextEncoder().encode(options.stdin.text) : (options.stdin ?? 'ignore')
+  const work = workOfCall()
+  const waited = waitOfCall(programOf(argv))
   try {
-    return Bun.spawn(argv, {
+    const child = Bun.spawn(argv, {
       ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
       env: { ...(options.env ?? process.env), [parentVariable]: String(process.pid) },
       ...(options.sockets === undefined ? { stdin, stdout: options.stdout, stderr: options.stderr } : { stdio: [stdin, options.stdout, options.stderr, ...options.sockets] as never }),
     })
+    void child.exited.then(() => {
+      waited()
+      work(Number(child.resourceUsage()?.cpuTime.total ?? 0) / 1000)
+    })
+    return child
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${argv[0]} is not on PATH. Install it, then run the command again.`, { cause: error })
     throw error
   }
+}
+
+// A login shell runs the program it is given, and Claude Code's own file is named by its version.
+function programOf(argv: readonly string[]): string {
+  const shown = argv[1] === '-l' ? (argv.slice(4).find((each) => each !== 'cmod') ?? argv[0]) : argv[0]
+  const name = basename(shown ?? '')
+  return /^\d/.test(name) ? 'claude' : name
 }
 
 const parentVariable = 'CMOD_PARENT_PID'

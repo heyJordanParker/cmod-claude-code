@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { provide } from '@cmodjs/core/mod.js'
 import { personCatalog, projectCatalog } from '../src/catalog.ts'
-import { capabilities, end, exportSession, fork, importIndexed, launch, list, openFromLastCompaction } from '../src/cmod/harness/claude-code.ts'
+import { capabilities, end, importIndexed, launch, list, openFromLastCompaction } from '../src/cmod/harness/claude-code.ts'
+import { onOwnThread } from '../src/exports-thread.ts'
 import { translate } from '../src/cmod/harness/translate.ts'
 import { pngOf } from '../src/pictures.ts'
 import { questionOn } from '../src/question.ts'
@@ -82,7 +83,7 @@ const calls: Readonly<Record<Call, Limit | 'held'>> = {
   launch: ['a launch', ANSWER_MS, () => launch({ kind: 'resume', native: session, cwd: '/tmp', instructions: 'You work.' })],
   list: ['a list', ANSWER_MS, () => list()],
   end: ['an end', ANSWER_MS, () => end(session)],
-  fork: ['a fork of a 61 MB session', FORK_MS, () => fork(session)],
+  fork: ['a fork of a 61 MB session', FORK_MS, () => onOwnThread({ kind: 'fork', source: session, options: {} })],
   translate: ['a request read for telemetry', ANSWER_MS, () => translate({ 'event.name': 'api_request', model: 'opus', query_source: 'repl_main_thread', input_tokens: '12' })],
   question: ['the question a terminal shows', ANSWER_MS, () => questionOn('x'.repeat(200).concat('\n').repeat(200))],
   sessions: ['a list of 6,000 sessions', ANSWER_MS, () => reads.sessions()],
@@ -91,7 +92,7 @@ const calls: Readonly<Record<Call, Limit | 'held'>> = {
   state: ['the state of a session', ANSWER_MS, () => reads.state(session)],
   update: ['a new title', ANSWER_MS, (turn) => reads.update(session, { title: `Title ${turn}` })],
   delete: ['a delete', ANSWER_MS, (turn) => reads.delete(others[turn] ?? '')],
-  exportSession: ['an export with nothing new', ANSWER_MS, () => exportSession(session, { path: join(home, 'next.export'), since: cursor })],
+  exportSession: ['an export with nothing new', ANSWER_MS, () => onOwnThread({ kind: 'export', native: session, to: { path: join(home, 'next.export'), since: cursor } })],
   importSession: 'held',
   readExports: 'held',
 }
@@ -111,8 +112,8 @@ for (const [operation, limit, run] of [...Object.values(calls).filter((call) => 
 // These take as long as the session is large, so what is held is that the
 // program answers other sessions while they run.
 const long: Readonly<Record<string, (turn: number) => Promise<unknown>>> = {
-  'a fork': () => fork(session),
-  'a first export': () => exportSession(session, { path: join(home, 'whole.export') }),
+  'a fork': () => onOwnThread({ kind: 'fork', source: session, options: {} }),
+  'a first export': () => onOwnThread({ kind: 'export', native: session, to: { path: join(home, 'whole.export') } }),
   'an import': (turn) => importIndexed(importedAs(turn)),
   'a resume': () => openFromLastCompaction(session, '/work/app'),
 }
