@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { PageAnswer, PageAt } from '../../types/index.js'
 import { servePages, type Pages } from '../src/pages.js'
 import { publicOnly } from '../src/public-only.js'
@@ -51,6 +52,7 @@ afterAll(async () => {
   await pages.end()
   expect(pages.browserPid).toBeUndefined()
   expect(openSessions()).not.toContain(browserSession)
+  expect(readdirSync(tmpdir()).filter((name) => /chrome/.test(name))).toEqual([])
   expect(failures).toEqual([])
 }, browserMs)
 
@@ -204,12 +206,12 @@ test('a link does not take the page away', async () => {
   await pages.leave(page)
 })
 
-test.if(process.platform === 'darwin')('Chrome keeps its files in the folder of the test run', async () => {
+test.if(process.platform === 'darwin')('Chrome keeps its files in one folder of the browser', async () => {
   html['kept'] = '<p>kept</p>'
   const page = at('kept')
   await next(page)
 
-  expect(readdirSync(tmpdir()).filter((name) => name.startsWith('com.google.chrome'))).not.toEqual([])
+  expect(readdirSync(join(tmpdir(), `${browserSession}-chrome`))).toEqual([expect.stringContaining('com.google.chrome')])
   await pages.leave(page)
 })
 
