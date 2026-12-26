@@ -1,18 +1,11 @@
-import { afterEach, expect, test } from 'bun:test'
-import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { expect, test } from 'bun:test'
+import { chmod, mkdir, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import manifest from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
-const homes: string[] = []
-
-afterEach(async () => {
-  for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true })
-})
-
 async function install(setup?: string) {
   const home = await mkdtemp(join(tmpdir(), 'ccc-install-'))
-  homes.push(home)
   const programs = join(home, 'programs')
   await mkdir(programs)
   if (setup !== undefined) {

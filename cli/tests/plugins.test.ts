@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Plugin } from '@cmodjs/core/plugins.js'
@@ -8,21 +8,16 @@ const inherited = { ...process.env }
 const claudeCode = process.env['CLAUDE_CODE_EXECPATH'] ?? Bun.which('claude') ?? ''
 const programs = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-plugins-program-')))
 const program = join(programs, 'claude')
-const homes: string[] = [programs]
 let home = ''
 
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-plugins-')))
-  homes.push(home)
   for (const key of Object.keys(process.env)) if (/^(CLAUDE|CMOD|XDG)/.test(key)) delete process.env[key]
   process.env['HOME'] = home
   process.env['CLAUDE_CODE_EXECPATH'] = program
 })
 
-afterAll(() => {
-  Object.assign(process.env, inherited)
-  for (const each of homes) rmSync(each, { recursive: true, force: true })
-})
+afterAll(() => void Object.assign(process.env, inherited))
 
 const { changePlugin, changeSettings, hotkeys, bindKeys, linkRules, pluginFiles, plugins, releaseFiles, types } = await import('../src/plugins.ts')
 const { servePlugins, watchPlugins } = await import('../src/serve-plugins.ts')

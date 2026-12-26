@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
+import { readdirSync } from 'node:fs'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
 import type { PageAnswer, PageAt } from '../../types/index.js'
 import { servePages, type Pages } from '../src/pages.js'
 import { publicOnly } from '../src/public-only.js'
@@ -199,6 +201,15 @@ test('a link does not take the page away', async () => {
   await press(page, 1, 1)
   await press(page, 1, 3)
   expect(await says(page)).toEqual(['still here'])
+  await pages.leave(page)
+})
+
+test.if(process.platform === 'darwin')('Chrome keeps its files in the folder of the test run', async () => {
+  html['kept'] = '<p>kept</p>'
+  const page = at('kept')
+  await next(page)
+
+  expect(readdirSync(tmpdir()).filter((name) => name.startsWith('com.google.chrome'))).not.toEqual([])
   await pages.leave(page)
 })
 

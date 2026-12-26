@@ -6,10 +6,7 @@ import { claudeCode } from '../src/cmod/claude.ts'
 
 const given = { ...process.env }
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-claude-path-')))
-afterAll(() => {
-  Object.assign(process.env, given)
-  rmSync(home, { recursive: true, force: true })
-})
+afterAll(() => void Object.assign(process.env, given))
 
 test('a program finds Claude Code again after an update deleted the version that started it', () => {
   const started = join(home, 'versions', '2.1.357')
