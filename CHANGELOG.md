@@ -4,6 +4,8 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.8]
+
 ### Added
 
 - You can split your usage by worktree on the accounts page, with rows such as `dent/design`.
