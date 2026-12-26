@@ -8,6 +8,10 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 - You can split your usage by worktree on the accounts page, with rows such as `dent/design`.
 
+### Changed
+
+- The usage line says two paces: how far your week is over or under an even pace, in the color of its bar, and how fast you spend now. The accounts page says both too.
+
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
