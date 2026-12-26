@@ -4,13 +4,18 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+### Fixed
+
+- A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+
+## [0.9.0]
+
 ### Changed
 
 - Titles in a reply have three sizes, with no lines around them and more space above than below. A press on the gray icon beside a title copies its words. A terminal that draws no pictures shows them as bold text.
 
 ### Fixed
 
-- A drag in a page follows your hand sooner, because its moves no longer wait for each other.
 - A session you reload has its new plugins and Skills before it reads the next message. A message could start a turn halfway through the reload, on the old plugins.
 
 ## [0.8.8]
