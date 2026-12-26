@@ -8,20 +8,23 @@ import { runFolder } from '../tests/run-folder.ts'
 // short limit stops a test that waits, and a correct one on a busy computer. So
 // the tests it stopped run once more with 2 minutes. One that then ends within
 // the short limit is still a fault when it waited the first time, which is when
-// its programs neither ran nor queued for a processor in most of the looks.
-const limitMs = 5000
+// its programs neither ran nor queued for a processor in most of the looks. A
+// stopped test also goes on beside the ones after it in its file, so one of
+// those that failed runs once more too.
+const limitMs = Number(process.env['TEST_STOP_MS'] ?? 5000)
 const lastLimitMs = 120_000
 const lookEveryMs = 500
 
 const remove = runFolder()
 const folder = tmpdir()
 
-// Each program that ran or queued at one look, with every program above it.
-type Look = { readonly at: number; readonly busy: ReadonlySet<number> }
+// Each program that ran or queued at one look, with every program above it, and
+// the test worker that started it.
+type Look = { readonly at: number; readonly busy: ReadonlySet<number | string> }
 
 type Cost = { readonly work: number; readonly waits: number; readonly looks: readonly Look[] }
 
-type Start = { readonly worker: number; readonly name: string; readonly file: string; readonly at: number }
+type Start = { readonly worker: number; readonly id: string; readonly name: string; readonly file: string; readonly at: number }
 
 type Case = { readonly name: string; readonly file: string; readonly seconds: number; readonly isStopped: boolean; readonly isFailed: boolean }
 
@@ -35,6 +38,21 @@ const programsIn = (listed: string) =>
     return time === undefined ? [] : [{ pid: Number(pid), parent: Number(parent), state: state ?? '', seconds: secondsOf(time) }]
   })
 
+// agent-browser lets go of the program that started it, so no test stands above
+// its Chrome. Chrome names the run's folder, and has its worker's environment.
+const letGo = () => Bun.spawnSync(['pgrep', '-f', '--', `--user-data-dir=${folder}`]).stdout.toString().split('\n').filter((line) => line !== '').map(Number)
+
+const workers = new Map<number, string>()
+
+function workerOf(pid: number): string {
+  const known = workers.get(pid)
+  if (known !== undefined) return known
+  const environment = Bun.spawnSync(['ps', process.platform === 'darwin' ? '-Eww' : 'eww', '-o', 'command=', '-p', String(pid)]).stdout.toString()
+  const worker = `worker ${/ JEST_WORKER_ID=(\d+)/.exec(environment)?.[1] ?? ''}`
+  workers.set(pid, worker)
+  return worker
+}
+
 /** Adds every program that one of `found` started, and what those started. */
 function addStarted(found: Set<number>, running: ReturnType<typeof programsIn>): void {
   for (let size = -1; size < found.size; ) {
@@ -43,19 +61,27 @@ function addStarted(found: Set<number>, running: ReturnType<typeof programsIn>):
   }
 }
 
+function endProgram(pid: number): void {
+  try {
+    process.kill(pid, 'SIGKILL')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+  }
+}
+
 // A stopped run ends every program of its tests first, so none writes into the
 // folder once it is gone.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
   process.once(signal, () => {
-    const found = new Set([process.pid])
-    addStarted(found, programsIn(Bun.spawnSync(listing).stdout.toString()))
-    found.delete(process.pid)
-    for (const pid of found)
-      try {
-        process.kill(pid, 'SIGKILL')
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
-      }
+    const started = new Set([process.pid])
+    for (let living = [process.pid]; living.length > 0; ) {
+      const { pid: lister, stdout } = Bun.spawnSync(listing)
+      const running = programsIn(stdout.toString()).filter(({ pid }) => pid !== lister)
+      for (const pid of letGo()) started.add(pid)
+      addStarted(started, running)
+      living = running.filter(({ pid, state }) => started.has(pid) && pid !== process.pid && !state.startsWith('Z')).map(({ pid }) => pid)
+      for (const pid of living) endProgram(pid)
+    }
     remove()
     process.exit(130)
   })
@@ -69,14 +95,21 @@ async function costOf(run: Bun.Subprocess): Promise<Cost> {
   while (run.exitCode === null) {
     await Promise.race([run.exited, Bun.sleep(lookEveryMs)])
     const running = programsIn(await new Response(Bun.spawn(listing, { stdout: 'pipe' }).stdout).text())
-    const found = new Set(running.filter(({ pid }) => started.has(pid)).map(({ pid }) => pid))
+    const browsers = new Map(letGo().map((pid) => [pid, workerOf(pid)]))
+    const found = new Set([...running.filter(({ pid }) => started.has(pid)).map(({ pid }) => pid), ...browsers.keys()])
     addStarted(found, running)
     started = found
     const own = running.filter(({ pid }) => found.has(pid))
     for (const { pid, seconds } of own) used.set(pid, Math.max(seconds, used.get(pid) ?? 0))
     const parents = new Map(own.map(({ pid, parent }) => [pid, parent]))
-    const busy = new Set<number>()
-    for (const { pid, state } of own) if (/^[RUD]/.test(state)) for (let each: number | undefined = pid; each !== undefined && !busy.has(each); each = parents.get(each)) busy.add(each)
+    const busy = new Set<number | string>()
+    for (const { pid, state } of own)
+      if (/^[RUD]/.test(state))
+        for (let each: number | undefined = pid; each !== undefined && !busy.has(each); each = parents.get(each)) {
+          busy.add(each)
+          const worker = browsers.get(each)
+          if (worker !== undefined) busy.add(worker)
+        }
     looks.push({ at: Date.now(), busy })
     const now = performance.now()
     if (own.length > 0 && busy.size === 0) waits += (now - looked) / 1000
@@ -100,23 +133,28 @@ async function testRun(name: string, timeoutMs: number, args: readonly string[])
 try {
   const first = await testRun('first', limitMs, process.argv.slice(2))
   const stopped = first.cases.filter(({ isStopped }) => isStopped)
-  const isBroken = first.exitCode !== 0 && (stopped.length === 0 || first.cases.some(({ isFailed, isStopped }) => isFailed && !isStopped))
+  const beside = first.cases.filter(({ file, isFailed, isStopped }, index) => isFailed && !isStopped && first.cases.slice(0, index).some((other) => other.file === file && other.isStopped))
+  const isBroken = first.exitCode !== 0 && (stopped.length === 0 || first.cases.some((each) => each.isFailed && !each.isStopped && !beside.includes(each)))
   let work = first.cost.work
   let waits = first.cost.waits
   let isPass = !isBroken
   if (stopped.length > 0) {
-    const pattern = stopped.map(({ name }) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-    console.log(`\nStopped after ${limitMs / 1000} s: ${stopped.length}. Each runs once more, with ${lastLimitMs / 1000} s:`)
-    const last = await testRun('last', lastLimitMs, ['--test-name-pattern', `(${pattern})$`, ...new Set(stopped.map(({ file }) => file))])
+    const again = [...stopped, ...beside]
+    const pattern = again.map(({ name }) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+    console.log(`\nStopped after ${limitMs / 1000} s: ${stopped.length}. Failed beside a stopped test: ${beside.length}. Each runs once more, with ${lastLimitMs / 1000} s:`)
+    const last = await testRun('last', lastLimitMs, ['--test-name-pattern', `(${pattern})$`, ...new Set(again.map(({ file }) => file))])
     work += last.cost.work
     waits += last.cost.waits
     const waited = ({ name, file }: Case): boolean => {
       const start = first.starts.find((each) => each.name === name && each.file === resolve(file))
       const during = start === undefined ? [] : first.cost.looks.filter(({ at }) => at > start.at && at <= start.at + limitMs)
-      return during.filter(({ busy }) => !busy.has(start?.worker ?? 0)).length > during.length / 2
+      return during.filter(({ busy }) => !busy.has(start?.worker ?? 0) && !busy.has(`worker ${start?.id}`)).length > during.length / 2
     }
     let faults = 0
-    for (const each of last.cases.filter(({ name, file }) => stopped.some((other) => other.name === name && other.file === file))) {
+    for (const each of last.cases) {
+      const isSame = (other: Case) => other.name === each.name && other.file === each.file
+      if (beside.some(isSame)) console.log(each.isFailed ? `(fail) ${each.name}: it failed again` : `(pass) ${each.name}: it failed only beside a stopped test`)
+      if (!stopped.some(isSame)) continue
       const isFault = !each.isFailed && each.seconds * 1000 < limitMs && waited(each)
       if (isFault) faults += 1
       console.log(each.isFailed ? `(fail) ${each.name}: it failed again` : isFault ? `(fail) ${each.name}: it waited ${limitMs / 1000} s, and then ended in ${each.seconds.toFixed(1)} s. Find what it waited for.` : `(pass) ${each.name}: it was at work, and then ended in ${each.seconds.toFixed(1)} s`)

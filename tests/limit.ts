@@ -11,5 +11,5 @@ const starts = process.env['TEST_STARTS']
 if (starts !== undefined)
   beforeEach(() => {
     const { currentTestName: name, testPath: file } = (expect as unknown as { getState(): { currentTestName: string; testPath: string } }).getState()
-    appendFileSync(starts, `${JSON.stringify({ worker: process.pid, name, file, at: Date.now() })}\n`)
+    appendFileSync(starts, `${JSON.stringify({ worker: process.pid, id: process.env['JEST_WORKER_ID'], name, file, at: Date.now() })}\n`)
   })
