@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { interfaceMethods } from '../node_modules/@cmodjs/core/runtime/interfaces.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import type { AddHook } from '../claude-code/src/register.js'
-import { followTurns } from '../src/harness.js'
+import { followReloads, followTurns } from '../src/harness.js'
 import { cmodClaudeCode } from '../src/mod.js'
 
 function tested() {
@@ -42,14 +42,29 @@ test('a compaction runs /compact with what to keep', async () => {
   expect(made('command.run')).toEqual([{ command: 'compact', args: 'the plan' }])
 })
 
-test('a reload answers before the plugins reload', async () => {
+test('a reload is one command, so no prompt starts a turn inside it, and it answers once the reload starts', async () => {
   const { mod, act, made } = tested()
-  mod.fakes.command.run = (args) => (args.command === 'reload-plugins' ? new Promise(() => undefined) : Promise.resolve({})) as never
+  let start: ((claude: unknown, e: unknown, next: (e: unknown) => unknown) => unknown) | undefined
+  followReloads(((_event: string, _match: unknown, hook: typeof start) => void (start = hook)) as unknown as AddHook)
+  mod.fakes.command.run = () => new Promise(() => undefined) as never
   await mod.start()
-  await act('reload')
+  let isAnswered = false
+  const reload = act('reload').then(() => (isAnswered = true))
   await mod.settle()
 
-  expect(made('command.run')).toEqual([{ command: 'reload-skills' }, { command: 'reload-plugins' }])
+  expect(made('command.run')).toEqual([{ command: 'reload-plugins' }])
+  expect(isAnswered).toBe(false)
+  start?.({}, { command: 'reload-plugins' }, (e) => e)
+  await reload
+  expect(isAnswered).toBe(true)
+})
+
+test('a reload Claude Code refuses throws why', async () => {
+  const { mod, act } = tested()
+  mod.fakes.command.run = () => Promise.reject(new Error('the host has ended its input')) as never
+  await mod.start()
+
+  expect(JSON.stringify(await act('reload').catch(String))).toContain('the host has ended its input')
 })
 
 test("a tool call answers the tool's output and throws its failure", async () => {
