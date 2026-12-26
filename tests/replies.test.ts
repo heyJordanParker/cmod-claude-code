@@ -5,6 +5,7 @@ import { elements, findElement, rowsOf } from '../node_modules/@cmodjs/core/test
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { claudeCodeHarness } from '../node_modules/@cmodjs/core/records.js'
 import { cmodClaudeCode } from '../src/mod.js'
+import { clockOf } from './clock.js'
 
 const store = '/test/home/.local/share/cmod'
 
@@ -986,6 +987,7 @@ test('titles and links that arrive together redraw the conversation once, and no
       { name: 'cmod/Opener', mod: 'cmod-web-ui', program: 'cmod-web-ui', methods: { kinds: async () => ['thread'], open: async ({ id }: { id: string }) => (await answered, { href: `http://127.0.0.1:4000/${id}` }) } },
     ],
   })
+  const clock = clockOf(tested)
   await tested.start()
   const drawnFrom = new Set<unknown>()
   for (const id of ids) await tested.lines(Reply, { text: `See #${id}.` } as never)
@@ -993,7 +995,7 @@ test('titles and links that arrive together redraw the conversation once, and no
   answer()
   for (let turn = 0; turn < 200 && Object.keys(tested.state.memory.titles).length < ids.length; turn += 1) {
     drawnFrom.add(tested.state.memory.titles)
-    await Bun.sleep(10)
+    await clock.pass(10)
   }
   drawnFrom.add(tested.state.memory.titles)
   await tested.settle()
@@ -1018,12 +1020,7 @@ test('a start deletes 25 of the titles older versions kept in the store, and not
 test('a chip cmod could not name asks again a minute later', async () => {
   const threads: Record<string, string> = {}
   const tested = testMod(cmodClaudeCode, { providers: [boardOf(threads)] })
-  const minutes: (() => unknown)[] = []
-  tested.fakes.clock.after = (ms, run) => {
-    if (ms === 60_000) return minutes.push(run), { cancel: () => undefined }
-    const timer = setTimeout(run, ms)
-    return { cancel: () => clearTimeout(timer) }
-  }
+  const clock = clockOf(tested)
   const reply = { text: 'See #th_u433li6gtpsc.' }
   await tested.lines(Reply, reply as never)
   await tested.settle()
@@ -1031,7 +1028,7 @@ test('a chip cmod could not name asks again a minute later', async () => {
   await tested.lines(Reply, reply as never)
   await tested.settle()
   expect(await tested.lines(Reply, reply as never)).toEqual(['', 'See  th_u433li6gtpsc .'])
-  for (const run of minutes) await run()
+  await clock.pass(60_000)
   await tested.lines(Reply, reply as never)
   await tested.settle()
 

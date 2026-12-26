@@ -15,8 +15,7 @@ import { settings, settingsMemory, settingsSession } from '../src/screens/settin
 import { sidebarSession } from '../src/screens/sidebar.js'
 import { steps, stepsMemory } from '../src/screens/steps.js'
 import { followBands, widgetsMemory, widgetsSession } from '../src/screens/widgets.js'
-
-declare const Bun: { sleep(ms: number): Promise<void> }
+import { clockOf } from './clock.js'
 
 type Tested = ReturnType<typeof testMod>
 
@@ -69,9 +68,10 @@ async function historyLines(tested: Tested): Promise<string> {
 
 async function shownHistory() {
   const tested = testMod(historyScreen)
+  const clock = clockOf(tested)
   const ids = await conversation(tested)
   await tested.type('/history')
-  return { tested, ids, drawn: await historyLines(tested) }
+  return { tested, clock, ids, drawn: await historyLines(tested) }
 }
 
 const rowOf = (drawn: string, text: string | RegExp) => drawn.split('\n').findIndex((row) => (typeof text === 'string' ? row.includes(text) : text.test(row)))
@@ -94,11 +94,11 @@ test('History shows the newest prompt first with its time, each closed to one li
 })
 
 test('History shows a prompt the person sends while it is open above the ones before it, and reads only the messages after the last one it holds', async () => {
-  const { tested, ids } = await shownHistory()
+  const { tested, clock, ids } = await shownHistory()
   await tested.shown.pane.press(`history:${ids.prompt}:toggle`)
   await historyLines(tested)
   await tested.add({ type: Prompt, text: 'add a regression test' })
-  await Bun.sleep(1100)
+  await clock.pass(1000)
   const drawn = await historyLines(tested)
 
   expect(rowOf(drawn, 'add a regression test')).toBeGreaterThan(-1)
@@ -639,6 +639,7 @@ async function testNotices(first: readonly ModRow[], failures = 0) {
   let left = failures
   const provider = { name: 'cmod/Mods', mod: 'cmod', program: 'cmod', methods: { list: () => (left-- > 0 ? Promise.reject(new Error('cmod serve starts')) : rows) } } as const
   const tested = testMod(noticesScreen, { projectRoot: '/work/app', providers: [provider] })
+  const clock = clockOf(tested)
   const ran: string[] = []
   tested.fakes.process.run = async (argv) => (ran.push(argv.map((word) => word.split('/').at(-1)).join(' ')), { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
   await tested.start()
@@ -649,7 +650,7 @@ async function testNotices(first: readonly ModRow[], failures = 0) {
     await tested.settle()
   }
   const toasts = () => tested.shown.toasts.filter(({ message }) => message !== 'Installed').map(({ message, description }) => (description === undefined ? message : `${message}: ${description}`))
-  return { tested, ran, change, toasts }
+  return { tested, clock, ran, change, toasts }
 }
 
 test('one Plugins changed toast names what changed since the session loaded its plugins, and goes when it changes back', async () => {
@@ -686,8 +687,8 @@ test('a linked mod whose new build the session has not loaded is named in the to
 })
 
 test('a session whose first list failed reads it again, and tells what changed after that', async () => {
-  const { change, toasts } = await testNotices(rowsFor(), 1)
-  await Bun.sleep(1100)
+  const { clock, change, toasts } = await testNotices(rowsFor(), 1)
+  await clock.pass(1000)
   await change(rowsFor({ version: '0.3.0' }))
 
   expect(toasts()).toEqual(['Plugins changed: demo updated to 0.3.0. Reload to use them in this session.'])
@@ -1030,12 +1031,10 @@ test("hiding Claude Code's hint puts the widgets beside its permission mode, and
 
 test('a widget moved in another session moves here', async () => {
   const { tested, hint } = testScreens()
-  const ticks: (() => void)[] = []
-  tested.fakes.clock.every = (_ms, run) => (ticks.push(run), { cancel: () => undefined })
+  const clock = clockOf(tested)
   await hint()
   await tested.fakes.fs.write!(placesFile, placed({ belowPrompt: left('clock', 'branch') }))
-  for (const tick of ticks) tick()
-  await tested.settle()
+  await clock.pass(500)
 
   expect(await hint()).toEqual(['? for shortcuts', '00:03  main'])
 })
