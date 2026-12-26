@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
-import { BelowPrompt, type Role } from '../node_modules/@cmodjs/core/mod.js'
+import { BelowPrompt, Reply, type Role } from '../node_modules/@cmodjs/core/mod.js'
 import { claudeCodeOf } from '../node_modules/@cmodjs/core/testing/claude-code.js'
 import { interfaceMethods } from '../node_modules/@cmodjs/core/runtime/interfaces.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import type { Status } from '../types/index.js'
+import { clockOf } from './clock.js'
 
 // Every operation a person waits on keeps the session's thread for at most
 // 50 ms, the longest a key may wait on it. Processor time is what is measured,
@@ -65,11 +66,11 @@ const drawn = (tested: Tested, text: string) => tested.fire('ui.render', { surfa
 
 const asked = (tested: Tested, method: string, ...args: readonly unknown[]) => tested.fire('cmod.call', { to: 'cmod-claude-code', method: interfaceMethods.provided, input: { interface: 'cmod/HarnessSession', method, args, mod: 'cmod-claude-code' }, caller: 'cmod' } as never, {} as never)
 
-async function heldMs(tested: Tested, run: (tested: Tested, turn: number) => Promise<unknown>): Promise<number> {
+async function quickestOf(run: (turn: number) => Promise<unknown>): Promise<number> {
   const measured: number[] = []
   for (let turn = 0; turn < 7; turn += 1) {
     const before = process.cpuUsage()
-    await run(tested, turn)
+    await run(turn)
     const { user, system } = process.cpuUsage(before)
     measured.push((user + system) / 1000)
   }
@@ -108,8 +109,60 @@ const operations: Readonly<Record<string, (tested: Tested, turn: number) => Prom
 for (const [operation, run] of Object.entries(operations)) {
   const limit = operation.includes('idle') ? IDLE_MS : HELD_MS
   test(`${operation} in at most ${limit} ms`, async () => {
-    const ms = await heldMs(await started(), run)
+    const tested = await started()
+    const ms = await quickestOf((turn) => run(tested, turn))
     console.log(`${operation}: ${ms.toFixed(1)} ms`)
     expect(ms).toBeLessThan(limit)
   })
 }
+
+// What arrives while a person types holds their next key, however long the
+// conversation is. Once each changed Board title copied all 16,020 titles.
+const ARRIVED_MS = 2
+
+const replies = 1000
+
+const shownThreads = 100
+
+const threadOf = (index: number) => `th_${index.toString(2).padStart(12, '0').replaceAll('0', 'a').replaceAll('1', 'b')}`
+
+const renamed = (id: string, turn: number) => ({ cursor: '', type: 'label.changed', createdAt: '', payload: { kind: 'thread', id, label: `Title ${turn}` }, actor: { id: 'person', kind: 'person', handle: 'jordan', name: 'jordan', avatar: null } }) as never
+
+async function longSession() {
+  const tested = testMod(cmodClaudeCode, {
+    providers: [
+      { name: 'cmod/Board', mod: 'cmod', program: 'cmod', methods: { thread: async (_as: unknown, id: string) => ({ message: { id, channel: 'cmod', text: 'Speed' }, replies: [] }) as never } },
+      { name: 'oneclaude/Pool', mod: 'oneclaude', program: 'oneclaude', methods: { status: () => ({ reading: { status, blocks: {} }, problem: null }), usage: () => null } },
+      { name: 'totalrecall/Recall', mod: 'totalrecall', program: 'totalrecall', methods: { state: () => null } },
+    ],
+  })
+  const clock = clockOf(tested)
+  await tested.start()
+  const at = new Date(Date.now() - 5 * 60_000).toISOString().replace(/\.\d+/, '')
+  for (let index = 0; index < replies; index += 1) await tested.lines(Reply, { text: `Step ${index} **ran** in #${threadOf(index % shownThreads)} at @time:${at}.` } as never)
+  await tested.settle()
+  await clock.pass(1000)
+  const [board, pool, recall] = tested.providers
+  const arrives = async (told: unknown) => {
+    await told
+    await tested.settle()
+    await clock.pass(200)
+  }
+  return {
+    'a changed title that shows': (turn: number) => arrives(board?.tell('Event', renamed(threadOf(turn), turn))),
+    'a changed title that does not show': (turn: number) => arrives(board?.tell('Event', renamed(threadOf(shownThreads + turn), turn))),
+    'a change of the accounts': (turn: number) => arrives(pool?.tell('Change', { change: turn } as never)),
+    'a change of what the session recalls': (turn: number) => arrives(recall?.tell('Change', { change: turn } as never)),
+    'a passed minute': () => clock.pass(60_000),
+  }
+}
+
+test(`what arrives in a session of ${replies} replies works at most ${ARRIVED_MS} ms`, async () => {
+  const arrivals = await longSession()
+  const works: Record<string, number> = {}
+  for (const [arrival, run] of Object.entries(arrivals)) {
+    works[arrival] = await quickestOf(run)
+    console.log(`${arrival}: ${works[arrival].toFixed(1)} ms`)
+  }
+  expect(Object.entries(works).filter(([, ms]) => ms > ARRIVED_MS)).toEqual([])
+})
