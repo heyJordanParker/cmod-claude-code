@@ -1,4 +1,7 @@
 import { spawn } from 'node:child_process'
+import { mkdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { Writable } from 'node:stream'
 import { capture, inLoginShell } from './cmod/process.js'
 
@@ -14,9 +17,12 @@ export type Browser = { readonly pid: number; open(): Promise<Tab>; end(): Promi
 
 const commandNotFound = 127
 
+/** Chrome on a Mac makes a folder here for each start, and leaves it. So it gets one place, deleted with the browser and before the next. */
+const chromeFolder = (session: string) => join(tmpdir(), `${session}-chrome`)
+
 /** The person's own shell finds agent-browser, because this program's PATH leaves out the folders npm and Bun install into. */
 async function agentBrowser(session: string, ...args: string[]): Promise<string> {
-  const { exitCode, stdout, stderr } = await capture(await inLoginShell(['agent-browser', '--session', session, ...args]))
+  const { exitCode, stdout, stderr } = await capture(await inLoginShell(['agent-browser', '--session', session, ...args]), { env: { ...process.env, MAC_CHROMIUM_TMPDIR: chromeFolder(session) } })
   if (exitCode === commandNotFound) throw new Error('needs agent-browser on this computer')
   if (exitCode !== 0) throw new Error(`agent-browser failed: ${(stderr.trim() || stdout.trim()).split('\n')[0] ?? ''}`)
   return stdout.trim()
@@ -35,6 +41,8 @@ async function closeWithProgram(session: string): Promise<{ letGo(): void }> {
 export async function startBrowser(session: string, proxyPort: number, ended: () => void): Promise<Browser> {
   const close = () => agentBrowser(session, 'close')
   await close()
+  rmSync(chromeFolder(session), { recursive: true, force: true })
+  mkdirSync(chromeFolder(session))
   const held = await closeWithProgram(session)
   const waiting = new Map<number, { done(value: never): void; fail(error: Error): void }>()
   const heard = new Map<string, (method: string, params: Params) => void>()
@@ -46,6 +54,7 @@ export async function startBrowser(session: string, proxyPort: number, ended: ()
     isEnding = true
     await close()
     held.letGo()
+    rmSync(chromeFolder(session), { recursive: true, force: true })
   }
 
   const send = <Answer>(method: string, params: Params = {}, sessionId?: string): Promise<Answer> => {
