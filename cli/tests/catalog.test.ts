@@ -214,7 +214,7 @@ test('an edit right after the program starts is seen without a scan', async () =
   while (registered.length < 2) await Bun.sleep(5)
 
   expect(registered.at(-1)).toEqual(['cto', 'tester'])
-}, 25_000)
+})
 
 test("a project's edit is told while a session runs in it, and read at the next ask once none does", async () => {
   const { write, project } = written({ 'project/.git/HEAD': '', 'project/src/a.ts': '', 'project/.claude/agents/builder.md': agent('builder') })

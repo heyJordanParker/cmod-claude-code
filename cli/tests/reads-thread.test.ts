@@ -40,7 +40,7 @@ test('a page of a session answers while a list of 6,000 sessions runs', async ()
   expect(page.changes.length).toBeGreaterThan(0)
   expect(await list).toHaveLength(folders * sessionsInFolder)
   expect(answered).toEqual(['page', 'list'])
-}, 60_000)
+})
 
 test('a second list with nothing changed takes under 0.1 s of work, and one names what changed since', async () => {
   const first = await reads.sessions()
@@ -64,7 +64,7 @@ test('a second list with nothing changed takes under 0.1 s of work, and one name
 
   expect(next.slice(0, 2).map(({ native }) => native as string)).toEqual(expect.arrayContaining([nativeOf(140), added]))
   expect(next).toHaveLength(first.length + 1)
-}, 60_000)
+})
 
 test('a read its caller cancelled before it started never runs', async () => {
   const started = reads.state(read)

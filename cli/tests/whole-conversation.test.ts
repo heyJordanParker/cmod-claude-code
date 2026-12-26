@@ -52,7 +52,7 @@ test('two programs that move the same conversations at once keep every message',
   const cut = []
   for (const transcript of transcripts) if (JSON.stringify(await messagesOf(transcript)) !== JSON.stringify(messagesIn(3))) cut.push(transcript.slice(-10))
   expect(cut).toEqual([])
-}, 30_000)
+})
 
 test('a conversation with one bad archive reads every other part of it', async () => {
   const project = newProject()

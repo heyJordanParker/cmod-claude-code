@@ -34,7 +34,7 @@ self.postMessage({ isReady: true })`,
   await appendFile(pipe, 'opened')
   while ((await project('/guarded')) !== '/guarded') await Bun.sleep(5)
   reader.close()
-}, 8000)
+})
 
 test('a folder that opens at once is read, however late the thread starts', async () => {
   const thread: CatalogThread = {

@@ -312,4 +312,4 @@ test('the types of a mod hold those of each plugin it depends on, and a plugin t
   expect(JSON.parse(written.get('.claude-plugin/types/tsconfig.json') ?? '')).toMatchObject({ compilerOptions: { types: expect.arrayContaining(['cmod', 'store']) } })
   expect(written.get('.claude-plugin/types/store/index.d.ts')).toContain("'store:sold'")
   await expect(types({ path: join(home, 'other') })).rejects.toThrow('other depends on absent, which this computer does not have.')
-}, 30_000)
+})

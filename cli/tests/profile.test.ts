@@ -158,7 +158,7 @@ test('a session that starts on a listed profile is told at once', async () => {
   } finally {
     followed.close()
   }
-}, 25_000)
+})
 
 test('the lists of a profile hold its own agents, Skills, hooks, and instructions with those of the project, and none of the usual ones', () => {
   const agent = (name: string, text: string) => `---\nname: ${name}\ndescription: ${text}\n---\n${text}\n`
