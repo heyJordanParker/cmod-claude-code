@@ -103,7 +103,7 @@ function fakeHarness({ claude, calls, fakes }: Pick<FakeClaude, 'claude' | 'call
       return null
     }
     if (act === 'reload') {
-      for (const command of ['reload-skills', 'reload-plugins']) await claude.command.run({ command })
+      await claude.command.run({ command: 'reload-plugins' })
       return null
     }
     const [{ name }, input] = args as [{ readonly name: string }, Readonly<Record<string, unknown>>]

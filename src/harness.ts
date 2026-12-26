@@ -15,6 +15,16 @@ export function followTurns(addHook: AddHook): void {
   })
 }
 
+const reloadsWaiting = new Set<() => void>()
+
+export function followReloads(addHook: AddHook): void {
+  addHook('command.run', { command: 'reload-plugins' }, (_claude, e, next) => {
+    for (const answer of reloadsWaiting) answer()
+    reloadsWaiting.clear()
+    return next(e)
+  })
+}
+
 export function harnessSession(mod: Mod<object>): void {
   const { claude } = engineOf(mod)
   provide('cmod/HarnessSession', {
@@ -27,8 +37,16 @@ export function harnessSession(mod: Mod<object>): void {
       await claude.command.run({ command: 'compact', ...(keep === undefined ? {} : { args: keep }) })
     },
     async reload() {
-      await claude.command.run({ command: 'reload-skills' })
-      claude.clock.after(1, () => void claude.command.run({ command: 'reload-plugins' }).catch((error: unknown) => mod.log(`cmod-claude-code could not reload this session's plugins: ${String(error)}`, { level: 'error' })))
+      let isAnswered = false
+      const ran = claude.command.run({ command: 'reload-plugins' }).then(
+        () => undefined,
+        (error: unknown) => {
+          if (!isAnswered) throw error
+          mod.log(`cmod-claude-code could not reload this session's plugins: ${String(error)}`, { level: 'error' })
+        },
+      )
+      await Promise.race([new Promise<void>((resolve) => reloadsWaiting.add(resolve)), ran])
+      isAnswered = true
     },
     async callTool({ name }, input) {
       const answered = await claude.agent.call({ tool: name, input: input as Record<string, unknown> })
