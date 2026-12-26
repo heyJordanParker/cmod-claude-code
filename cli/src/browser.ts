@@ -112,6 +112,8 @@ export async function startBrowser(session: string, proxyPort: number, ended: ()
         on: (method, listener) => void listeners.set(method, listener),
         async close() {
           heard.delete(sessionId)
+          // Chrome crashes a minute after a context ends with a hidden tab still in it.
+          await send('Target.closeTarget', { targetId }).catch(() => undefined)
           await send('Target.disposeBrowserContext', { browserContextId }).catch(() => undefined)
         },
       }
