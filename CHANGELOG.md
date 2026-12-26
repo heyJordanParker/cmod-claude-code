@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.7]
+
+### Changed
+
+- The usage line says two paces: how far your week is over or under an even pace, in the color of its bar, and how fast you spend now. The accounts page says both too.
+
 ## [0.8.6]
 
 ### Fixed

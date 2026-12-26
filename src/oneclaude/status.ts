@@ -81,6 +81,16 @@ export function paceState(ahead: number): PaceState {
   return 'on'
 }
 
+// PACE_COLORS colors a pace in words and, for how far a week is ahead of an
+// even spend, the part of its bar beyond that. Even spending has the color of
+// what stands around it.
+export const PACE_COLORS: Readonly<Record<PaceState, Color | undefined>> = {
+  on: undefined,
+  under: 'success',
+  over: 'warning',
+  'far-over': 'error',
+}
+
 export const NEARLY_EMPTY = 0.95
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
