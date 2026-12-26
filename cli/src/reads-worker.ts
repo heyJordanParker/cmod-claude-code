@@ -1,3 +1,4 @@
+import { lookAgain } from './cmod/history.js'
 import { costed } from './processor.js'
 import { changes, forgetDeleted, messages, sessions, state } from './reads.js'
 import { deleteSession, updateSession } from './session-files.js'
@@ -15,4 +16,7 @@ const answerOf = (ask: ReadsAsk): unknown => {
   return forgetDeleted(ask.folder, ask.natives)
 }
 
-self.onmessage = ({ data: ask }) => void costed(() => answerOf(ask)).then((answered) => self.postMessage(answered))
+self.onmessage = ({ data: ask }) => {
+  if (!ask.sharesLook) lookAgain()
+  void costed(() => answerOf(ask)).then((answered) => self.postMessage(answered))
+}

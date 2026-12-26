@@ -7,7 +7,9 @@ import type { ChangePage, HeldSession } from './reads.js'
 import type { SessionChanges } from './session-files.js'
 import { costOfCall, waitOfCall } from './work.js'
 
-export type ReadsAsk = { readonly folder: string } & (
+// `sharesLook` says the ask waited here while the thread looked in every folder,
+// so what the thread saw there is news enough for it.
+export type ReadsAsk = { readonly folder: string; readonly sharesLook: boolean } & (
   | { readonly kind: 'sessions' }
   | { readonly kind: 'changes'; readonly native: string; readonly after: string | null }
   | { readonly kind: 'messages'; readonly native: string; readonly places: readonly string[] }
@@ -30,9 +32,9 @@ export type Reads = {
   close(): void
 }
 
-type Unnumbered<Ask> = Ask extends unknown ? Omit<Ask, 'folder'> : never
+type Unnumbered<Ask> = Ask extends unknown ? Omit<Ask, 'folder' | 'sharesLook'> : never
 
-type Asked = { readonly ask: ReadsAsk; begins(): void; readonly cost: ReturnType<typeof costOfCall>; resolve(value: unknown): void; reject(error: unknown): void }
+type Asked = { ask: ReadsAsk; begins(): void; readonly cost: ReturnType<typeof costOfCall>; resolve(value: unknown): void; reject(error: unknown): void }
 
 type Thread = { on<Answer>(ask: Unnumbered<ReadsAsk>, signal?: AbortSignal): Promise<Answer>; close(): void }
 
@@ -47,6 +49,7 @@ function startThread(folder: string): Thread {
     running = queue.shift()
     if (running === undefined) return
     running.begins()
+    if (!running.ask.sharesLook) for (const waiting of queue) waiting.ask = { ...waiting.ask, sharesLook: true }
     worker ??= started()
     worker.postMessage(running.ask)
   }
@@ -75,7 +78,7 @@ function startThread(folder: string): Thread {
     on: <Answer>(ask: Unnumbered<ReadsAsk>, signal?: AbortSignal) =>
       new Promise<Answer>((resolve, reject) => {
         signal?.throwIfAborted()
-        const waiting: Asked = { ask: { ...ask, folder }, begins: running === undefined ? () => undefined : waitOfCall('in line'), cost: costOfCall(), resolve: resolve as (value: unknown) => void, reject }
+        const waiting: Asked = { ask: { ...ask, folder, sharesLook: false }, begins: running === undefined ? () => undefined : waitOfCall('in line'), cost: costOfCall(), resolve: resolve as (value: unknown) => void, reject }
         signal?.addEventListener('abort', () => {
           const at = queue.indexOf(waiting)
           if (at < 0) return

@@ -81,13 +81,59 @@ export function newestTranscript(paths: readonly string[]): string | undefined {
   return newest?.path
 }
 
+type Listing = { readonly changedAt: number; readonly names: ReadonlySet<string> }
+
+export type ListedFolder = { readonly folder: string; readonly names: ReadonlySet<string> }
+
+// A folder's own time changes with each file added to it or removed from it, so
+// a folder is listed again only then, as git's untracked cache does. One changed
+// within the last second is listed each time, because a file system's clock can
+// give two changes one time.
+const settledMs = 1000
+
+let listings: ReadonlyMap<string, Listing> = new Map()
+
+const noNames: ReadonlySet<string> = new Set()
+
+export function listFolders(): { readonly folders: readonly ListedFolder[]; namesIn(folder: string): ReadonlySet<string> } {
+  const before = listings
+  const listed = new Map<string, Listing>()
+  listings = listed
+  const namesIn = (folder: string): ReadonlySet<string> => {
+    const changedAt = statSync(folder, { throwIfNoEntry: false })?.mtimeMs
+    if (changedAt === undefined) return noNames
+    const known = before.get(folder)
+    const listing = known?.changedAt === changedAt ? known : { changedAt, names: new Set(readdirSync(folder)) }
+    if (Date.now() - changedAt > settledMs) listed.set(folder, listing)
+    return listing.names
+  }
+  return { folders: projectFolders().map((folder) => ({ folder, names: namesIn(folder) })), namesIn }
+}
+
+let look: { folders?: readonly ListedFolder[] } | undefined
+
+// To find a session is to look in every project folder. The thread that reads
+// sessions keeps what it saw until it calls this, so the reads that were asked
+// before one look all share it.
+export function lookAgain(): void {
+  look = {}
+}
+
+function transcriptsNamed(session: SessionId): string[] {
+  const name = `${session}.jsonl`
+  const inEach = () => projectFolders().map((folder) => join(folder, name))
+  if (look === undefined) return inEach()
+  const seen = (look.folders ??= listFolders().folders).flatMap(({ folder, names }) => (names.has(name) ? [join(folder, name)] : []))
+  return seen.length > 0 && !seen.some((path) => existsSync(path)) ? inEach() : seen
+}
+
 function sessionFolder(session: SessionId): string | undefined {
-  const path = newestTranscript(projectFolders().map((folder) => join(folder, `${session}.jsonl`)))
+  const path = newestTranscript(transcriptsNamed(session))
   return path === undefined ? undefined : dirname(path)
 }
 
 export function isInOneFolder(session: SessionId): boolean {
-  return projectFolders().filter((folder) => existsSync(join(folder, `${session}.jsonl`))).length === 1
+  return transcriptsNamed(session).filter((path) => existsSync(path)).length === 1
 }
 
 export function hasTranscript(session: SessionId): boolean {
