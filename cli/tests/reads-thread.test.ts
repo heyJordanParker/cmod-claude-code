@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startReads } from '../src/reads-thread.ts'
@@ -64,6 +64,39 @@ test('a second list with nothing changed takes under 0.1 s of work, and one name
 
   expect(next.slice(0, 2).map(({ native }) => native as string)).toEqual(expect.arrayContaining([nativeOf(140), added]))
   expect(next).toHaveLength(first.length + 1)
+})
+
+test('a read asked behind 1,400 reads of sessions that are gone is answered within 0.2 s of work', async () => {
+  // As cmod asks of sessions it once knew: for the messages of each, and then
+  // for its state.
+  const gone = Array.from({ length: 1400 }, (_, index) => `e2000000-0000-4000-8000-${String(index).padStart(12, '0')}`)
+  const took: number[] = []
+  for (let turn = 0; turn < 3; turn += 1) {
+    const before = process.cpuUsage()
+    const others = gone.map((native) => reads.messages(native, []).catch(() => reads.state(native)))
+    const state = await reads.state(read)
+    const { user, system } = process.cpuUsage(before)
+    took.push((user + system) / 1000)
+    console.log(`a read behind 1,400 others: ${took.at(-1)?.toFixed(1)} ms`)
+    expect(state).not.toBeNull()
+    expect(new Set(await Promise.all(others))).toEqual(new Set([null]))
+  }
+  expect(Math.min(...took)).toBeLessThan(200)
+})
+
+test('a read finds a session written or moved to another folder just before it was asked', async () => {
+  const native = nativeOf(folders * sessionsInFolder + 1)
+  const [first, second] = [projectOf(11), projectOf(12)].map((folder) => join(folder, `${native}.jsonl`)) as [string, string]
+  const earlier = reads.state(native)
+  const waiting = reads.state(native)
+  expect(await earlier).toBeNull()
+  await waiting
+  writeFileSync(first, rowOf(native, 1, 'A new one.'))
+  const behind = reads.state(read)
+  expect(await reads.state(native)).not.toBeNull()
+  renameSync(first, second)
+  expect(await reads.state(native)).not.toBeNull()
+  await behind
 })
 
 test('a read its caller cancelled before it started never runs', async () => {

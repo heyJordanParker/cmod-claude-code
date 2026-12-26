@@ -8,7 +8,7 @@ import { ToolResult } from '@cmodjs/core/session/context/turn/message/tool-resul
 import { createConversation, emptyConversation, metadataOf, type ConversationState, type SessionChange } from '@cmodjs/core/session/conversation.js'
 import { UsageChange } from '@cmodjs/core/session/session.js'
 import type { Request } from '@cmodjs/core/telemetry.js'
-import { factsAfter, hasTranscript, isInOneFolder, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
+import { factsAfter, hasTranscript, isInOneFolder, listFolders, noFacts, placeReader, projectFolders, sessionTranscripts, sizeOf, stepThrough, usageOfRow, type Facts, type LineAt, type Place, type Step, type Transcript } from './cmod/history.js'
 
 export type HeldSession = { readonly native: NativeId; readonly revision: string }
 
@@ -42,46 +42,23 @@ const transcriptName = /^(.+)\.jsonl$/
 
 const subagentName = /^agent-(.+)\.jsonl$/
 
-type Listing = { readonly changedAt: number; readonly names: ReadonlySet<string> }
-
-// A folder's own time changes with each file added to it or removed from it, so
-// a folder is listed again only then, as git's untracked cache does. One changed
-// within the last second is listed each time, because a file system's clock can
-// give two changes one time.
-const settledMs = 1000
-
-let listings: ReadonlyMap<string, Listing> = new Map()
-
-const noNames: ReadonlySet<string> = new Set()
-
-function namesIn(folder: string, listed: Map<string, Listing>): ReadonlySet<string> {
-  const changedAt = statSync(folder, { throwIfNoEntry: false })?.mtimeMs
-  if (changedAt === undefined) return noNames
-  const known = listings.get(folder)
-  const listing = known?.changedAt === changedAt ? known : { changedAt, names: new Set(readdirSync(folder)) }
-  if (Date.now() - changedAt > settledMs) listed.set(folder, listing)
-  return listing.names
-}
-
 export function sessions(): HeldSession[] {
-  const listed = new Map<string, Listing>()
   const found = new Map<NativeId, { readonly revision: string; readonly changedAt: number; readonly writtenAt: number }>()
-  for (const folder of projectFolders()) {
-    const names = namesIn(folder, listed)
+  const { folders, namesIn } = listFolders()
+  for (const { folder, names } of folders) {
     for (const name of names) {
       const native = transcriptName.exec(name)?.[1]
       if (!NativeId.is(native)) continue
       const other = found.get(native)
       if (other !== undefined && other.writtenAt >= (statSync(join(folder, name), { throwIfNoEntry: false })?.mtimeMs ?? 0)) continue
       const subagents = join(folder, native, 'subagents')
-      const tasks = names.has(native) ? [...namesIn(subagents, listed)].filter((each) => subagentName.test(each)) : []
+      const tasks = names.has(native) ? [...namesIn(subagents)].filter((each) => subagentName.test(each)) : []
       const files = [join(folder, name), ...tasks.map((each) => join(subagents, each))]
       const stats = files.map((path) => statSync(path, { throwIfNoEntry: false }))
       const seen = stats.map((stat) => (stat === undefined ? '' : `${stat.size}:${stat.mtimeMs}`))
       found.set(native, { revision: Bun.hash(seen.join()).toString(36), changedAt: stats.reduce((latest, stat) => Math.max(latest, stat?.mtimeMs ?? 0), 0), writtenAt: stats[0]?.mtimeMs ?? 0 })
     }
   }
-  listings = listed
   return [...found].toSorted(([, one], [, other]) => other.changedAt - one.changedAt).map(([native, { revision }]) => ({ native, revision }))
 }
 
