@@ -79,6 +79,8 @@ async function paced() {
   const [pool] = await providers('oneclaude/Pool')
   let heard = () => undefined as void
   pool?.onChange(() => heard())
+  // A provider answers a call once it knows each listener sent before it, so the first change told is heard.
+  await pool?.status()
   const told = async (used: number) => {
     const isHeard = new Promise<void>((done) => (heard = done))
     view.current = { reading: { status: { ...status, pool: { ...status.pool, used } }, blocks: {} }, problem: null }
