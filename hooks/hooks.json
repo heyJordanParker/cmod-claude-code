@@ -1,6 +1,0 @@
-{
-  "description": "cmod-claude-code hooks module",
-  "modules": [
-    "./register.ts"
-  ]
-}
