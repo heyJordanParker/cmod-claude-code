@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { capabilities, list } from '../src/cmod/harness/claude-code.ts'
@@ -12,7 +12,6 @@ const id = (each: number) => `e0000000-0000-4000-8000-00000000000${each}`
 const processes: ReturnType<typeof Bun.spawn>[] = []
 afterAll(() => {
   for (const each of processes) each.kill()
-  rmSync(home, { recursive: true, force: true })
 })
 
 function running(session: string, env: Readonly<Record<string, string>>): number {

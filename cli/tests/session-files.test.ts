@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -12,7 +12,6 @@ const other = 'e1000000-0000-4000-8000-000000000000'
 const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-session-files-'))
 process.env['XDG_DATA_HOME'] = join(home, 'share')
 process.env['CLAUDE_CONFIG_DIR'] = join(home, 'claude')
-afterAll(() => rmSync(home, { recursive: true, force: true }))
 const projects = join(home, 'claude', 'projects')
 const transcript = join(projects, '-work-app', `${session}.jsonl`)
 const prompt = { type: 'user', uuid: 'a0000000-0000-4000-8000-000000000001', sessionId: session, cwd: '/work/app', timestamp: '2026-12-22T02:00:01.000Z', message: { role: 'user', content: 'Find the slow query.' } }

@@ -1,17 +1,11 @@
-import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { expect, test } from 'bun:test'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NativeId } from '@cmodjs/core/ids.js'
 import { launch } from '../src/cmod/harness/claude-code.ts'
 
 const session = 'e0000000-0000-4000-8000-000000000000'
-
-const homes: string[] = []
-
-afterEach(() => {
-  for (const home of homes.splice(0)) rmSync(home, { recursive: true, force: true })
-})
 
 // Claude Code 2.1.357 runs a background session under a given id only when it resumes a transcript that holds a row with a uuid.
 const claudeCode = `#!/bin/sh
@@ -26,7 +20,6 @@ echo 'backgrounded · job1'
 
 async function start({ refuses = false } = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-background-')))
-  homes.push(home)
   const work = join(home, 'work')
   mkdirSync(work)
   writeFileSync(join(home, 'claude'), claudeCode)

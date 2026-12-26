@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,6 @@ const session = 'e0000000-0000-4000-8000-000000000000'
 const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-reads-'))
 process.env['XDG_DATA_HOME'] = join(home, 'share')
 process.env['CLAUDE_CONFIG_DIR'] = join(home, 'claude')
-afterAll(() => rmSync(home, { recursive: true, force: true }))
 const project = join(home, 'claude', 'projects', '-work-app')
 const transcript = join(project, `${session}.jsonl`)
 const subagents = join(project, session, 'subagents')

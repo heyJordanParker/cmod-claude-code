@@ -1,18 +1,12 @@
-import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { expect, test } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const trial = join(import.meta.dir, '../src/trial.ts')
-const made: string[] = []
-
-afterEach(() => {
-  for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true })
-})
 
 function folder(files: Readonly<Record<string, unknown>>): string {
   const path = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-trial-')))
-  made.push(path)
   mkdirSync(join(path, '.claude'))
   for (const [name, value] of Object.entries(files)) writeFileSync(join(path, name), JSON.stringify(value))
   return path

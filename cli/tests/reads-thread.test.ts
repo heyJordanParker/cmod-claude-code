@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startReads } from '../src/reads-thread.ts'
@@ -22,10 +22,7 @@ for (let folder = 0; folder < folders; folder += 1) {
 const read = nativeOf(folders * sessionsInFolder - 1)
 
 const reads = startReads(join(home, 'reads'))
-afterAll(() => {
-  reads.close()
-  rmSync(home, { recursive: true, force: true })
-})
+afterAll(() => reads.close())
 
 test('a page of a session answers while a list of 6,000 sessions runs', async () => {
   await reads.state(read)

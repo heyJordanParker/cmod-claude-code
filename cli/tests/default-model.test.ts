@@ -1,11 +1,10 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defaultModels } from '../src/default-model.ts'
 
 const given = process.env['XDG_DATA_HOME']
-const roots: string[] = []
 let root = ''
 
 const settings = () => readFileSync(join(root, 'settings.json'), 'utf8')
@@ -13,7 +12,6 @@ const typeModel = (model: string) => writeFileSync(join(root, 'settings.json'), 
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-default-')))
-  roots.push(root)
   process.env['XDG_DATA_HOME'] = root
   writeFileSync(join(root, 'settings.json'), '{\n  // mine\n  "model": "opus[1m]",\n  "theme": "dark"\n}\n')
 })
@@ -21,7 +19,6 @@ beforeEach(() => {
 afterAll(() => {
   if (given === undefined) delete process.env['XDG_DATA_HOME']
   else process.env['XDG_DATA_HOME'] = given
-  for (const each of roots) rmSync(each, { recursive: true, force: true })
 })
 
 test("two sessions that move at the same time leave the person's default model as it was", async () => {

@@ -8,7 +8,6 @@ import { projectCatalog } from '../src/catalog.ts'
 import { followClaudeCode, launch, list, trustFolder } from '../src/cmod/harness/claude-code.ts'
 
 const given = { ...process.env }
-const homes: string[] = []
 const processes: ReturnType<typeof Bun.spawn>[] = []
 const native = NativeId.parse('e0000000-0000-4000-8000-000000000001')
 const other = NativeId.parse('e0000000-0000-4000-8000-000000000002')
@@ -24,7 +23,6 @@ const write = (path: string, text: string) => {
 
 beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'ccc-profile-')))
-  homes.push(home)
   for (const name of ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR']) delete process.env[name]
   process.env['HOME'] = home
   write(`${profile}/CLAUDE.md`, 'The new text.\n')
@@ -33,7 +31,6 @@ beforeEach(() => {
 afterAll(() => {
   Object.assign(process.env, given)
   for (const each of processes) each.kill()
-  for (const each of homes) rmSync(each, { recursive: true, force: true })
 })
 
 function running(root: string, session: string): number {

@@ -1,6 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { runFolder } from '../tests/run-folder.ts'
 
 // Runs `bun test`, and ends with what the run cost: the processor seconds of
 // every program it started, and the moments in which none of them ran. Bun's
@@ -12,7 +13,8 @@ const limitMs = 5000
 const lastLimitMs = 120_000
 const lookEveryMs = 500
 
-const folder = mkdtempSync(join(tmpdir(), 'cmod-claude-code-test-'))
+const remove = runFolder()
+const folder = tmpdir()
 
 // Each program that ran or queued at one look, with every program above it.
 type Look = { readonly at: number; readonly busy: ReadonlySet<number> }
@@ -25,6 +27,39 @@ type Case = { readonly name: string; readonly file: string; readonly seconds: nu
 
 const secondsOf = (time: string) => time.split(':').reduce((total, part) => total * 60 + Number(part), 0)
 
+const listing = ['ps', '-A', '-o', 'pid=,ppid=,state=,time=']
+
+const programsIn = (listed: string) =>
+  listed.split('\n').flatMap((row) => {
+    const [pid, parent, state, time] = row.trim().split(/\s+/)
+    return time === undefined ? [] : [{ pid: Number(pid), parent: Number(parent), state: state ?? '', seconds: secondsOf(time) }]
+  })
+
+/** Adds every program that one of `found` started, and what those started. */
+function addStarted(found: Set<number>, running: ReturnType<typeof programsIn>): void {
+  for (let size = -1; size < found.size; ) {
+    size = found.size
+    for (const { pid, parent } of running) if (found.has(parent)) found.add(pid)
+  }
+}
+
+// A stopped run ends every program of its tests first, so none writes into the
+// folder once it is gone.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+  process.once(signal, () => {
+    const found = new Set([process.pid])
+    addStarted(found, programsIn(Bun.spawnSync(listing).stdout.toString()))
+    found.delete(process.pid)
+    for (const pid of found)
+      try {
+        process.kill(pid, 'SIGKILL')
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+      }
+    remove()
+    process.exit(130)
+  })
+
 async function costOf(run: Bun.Subprocess): Promise<Cost> {
   const used = new Map<number, number>()
   let started = new Set([run.pid])
@@ -33,16 +68,9 @@ async function costOf(run: Bun.Subprocess): Promise<Cost> {
   let looked = performance.now()
   while (run.exitCode === null) {
     await Promise.race([run.exited, Bun.sleep(lookEveryMs)])
-    const listed = await new Response(Bun.spawn(['ps', '-A', '-o', 'pid=,ppid=,state=,time='], { stdout: 'pipe' }).stdout).text()
-    const running = listed.split('\n').flatMap((row) => {
-      const [pid, parent, state, time] = row.trim().split(/\s+/)
-      return time === undefined ? [] : [{ pid: Number(pid), parent: Number(parent), state: state ?? '', seconds: secondsOf(time) }]
-    })
+    const running = programsIn(await new Response(Bun.spawn(listing, { stdout: 'pipe' }).stdout).text())
     const found = new Set(running.filter(({ pid }) => started.has(pid)).map(({ pid }) => pid))
-    for (let size = -1; size < found.size; ) {
-      size = found.size
-      for (const { pid, parent } of running) if (found.has(parent)) found.add(pid)
-    }
+    addStarted(found, running)
     started = found
     const own = running.filter(({ pid }) => found.has(pid))
     for (const { pid, seconds } of own) used.set(pid, Math.max(seconds, used.get(pid) ?? 0))
@@ -98,5 +126,5 @@ try {
   console.log(`${(work + waits).toFixed(1)} seconds: ${work.toFixed(1)} of work, ${waits.toFixed(1)} of waits`)
   process.exitCode = isPass ? 0 : 1
 } finally {
-  rmSync(folder, { recursive: true, force: true })
+  remove()
 }

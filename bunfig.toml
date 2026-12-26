@@ -1,2 +1,2 @@
 [test]
-preload = ["./tests/limit.ts"]
+preload = ["./tests/run-folder-preload.ts", "./tests/limit.ts"]
