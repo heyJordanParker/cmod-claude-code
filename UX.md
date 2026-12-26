@@ -21,7 +21,11 @@ Sees: "5m ago", then its clock time in 24 hours, and back at the next press.
 Goes to: stays
 
 ## Scan a long reply
-Sees: a rule over and under a main heading, a rule under the next level, and one beside the third. A colored banner for a release.
+Sees: each title in the size of its level, with a gray copy icon after it and no line, and closer to its own text than to the part before it. Where the terminal draws no pictures, bold titles in one size. A colored banner for a release.
+Goes to: stays
+
+## Press the copy icon beside a title
+Sees: the title's words, and nothing else, are on their clipboard.
 Goes to: stays
 
 ## Read a callout

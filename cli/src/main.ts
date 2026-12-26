@@ -20,6 +20,7 @@ import { questionOn } from './question.js'
 import { startReads } from './reads-thread.js'
 import { serveCatalog } from './serve-catalog.js'
 import type { SessionChanges } from './session-files.js'
+import { titleOf } from './titles.js'
 import { appendRotated, countsLine, holdMeter, processLine, tally, timed, workMeter } from './work.js'
 import plugin from '../../.claude-plugin/plugin.json' with { type: 'json' }
 
@@ -123,7 +124,7 @@ async function serve(): Promise<void> {
   })
   const defaults = defaultModels(report)
   provide('cmod-claude-code/DefaultModel', { hold: timed('hold', defaults.hold), release: timed('release', defaults.release) })
-  provide('cmod-claude-code/Pictures', { png: timed('picture', pngOf) })
+  provide('cmod-claude-code/Pictures', { png: timed('picture', pngOf), title: timed('title', titleOf) })
   const pages = await servePages({
     browserSession: `cmod-claude-code-${Bun.hash(process.env['CMOD_CACHE'] ?? '').toString(36)}`,
     read: async (artifact) => (await theBoard()).artifactRead({ account: 'app+claude-code' }, artifact).then(({ text }) => text),

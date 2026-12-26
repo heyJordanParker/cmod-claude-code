@@ -17,6 +17,7 @@ In a reply:
 - A person can open the file a code block shows.
 - A person can open a file from a file tree in a reply.
 - A person can copy a code block.
+- A person can copy a title of a reply.
 - A person can see a Board file in the reply or the prompt that names it.
 - A person can see an artifact where a reply or a Board post places it.
 - A person can use a page an artifact holds, and answer Claude from it.

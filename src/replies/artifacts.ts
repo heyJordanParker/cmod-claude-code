@@ -35,6 +35,8 @@ const whole = (colors: typeof dark): ArtifactTheme['colors'] => ({ ...colors, 'c
 
 const themes: Readonly<Record<'dark' | 'light', ArtifactTheme>> = { dark: { appearance: 'dark', colors: whole(dark) }, light: { appearance: 'light', colors: whole(light) } }
 
+export const themeNow = (): ArtifactTheme => themes[drawnIn().theme.startsWith('light') ? 'light' : 'dark']
+
 let drawnFor: ((id: string, label: string, columns: number, post?: string) => JSX.Element) | undefined
 
 const artifactOf = (node: Node): string | undefined => (node.type === 'image' ? address.exec(node.url ?? '')?.[1] : undefined)
@@ -135,7 +137,7 @@ export function artifactsIn<State extends ArtifactsState & OptionsState & Answer
 
   const drawPage = (id: string, shown: Extract<Shown, { status: 'page' }>, columns: number) => {
     drewPage()
-    const theme = themes[drawnIn().theme.startsWith('light') ? 'light' : 'dark']
+    const theme = themeNow()
     const look = looks.get(id)
     if (look === undefined || look.columns !== columns || look.theme !== theme) {
       looks.set(id, { columns, theme })
