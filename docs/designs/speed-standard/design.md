@@ -23,7 +23,8 @@ Each limit is processor time unless it says otherwise, so a busy computer change
 | Operation | Limit | Today | Prototype |
 | --- | --- | --- | --- |
 | **In a session** | | | |
-| A key reaches the screen, slowest 5%, over a session without the mod | 50 ms | within 50 ms | unchanged |
+| A key, slowest 5%, over a session without the mod | 50 ms of work, 50 ms of waits | 1.4 ms, 0.3 ms | unchanged |
+| What arrives in a session of 1,000 replies, such as a changed title | 2 ms | 0.2 ms | unchanged |
 | A reply longer than 95% of real ones draws, and draws again | 50 ms | 26 ms, 4 ms | unchanged |
 | The lines below the prompt draw | 50 ms | 2.5 ms | unchanged |
 | Roles opens, Accounts opens | 50 ms | 0.6 ms, 0.4 ms | unchanged |
@@ -36,7 +37,7 @@ Each limit is processor time unless it says otherwise, so a busy computer change
 | A person's or a project's agents, Skills, hooks, and instructions, 40 of each | 200 ms | 5 ms | unchanged |
 | A request read for telemetry | 200 ms | under 0.1 ms | unchanged |
 | A fork | 1 s | 2.4 s | 26 ms |
-| A fork of the largest, 963 MB, on the clock | 2 s | 49.9 s | 1.9 s |
+| A fork of the largest, 963 MB | 1 s | 49.9 s on the clock | 0.25 s |
 | Held by a fork | 50 ms | 49.4 s at 963 MB | 1 ms |
 | Held by a first export | 50 ms | 1.4 ms | unchanged |
 | Held by a resume, which moves what a compaction summarized | 50 ms | 0.6 ms | unchanged |
@@ -151,8 +152,8 @@ What a fork does when its transcript changes or breaks:
 On the release, on Jordans-M2-MBP:
 
 - `python3 scripts/idle-cost.py` prints at most 0.3% of a core for this mod, what it cost with the pool line taken out
-- `python3 scripts/keystroke-screen.py` prints a slowest 5% at most 50 ms over a session without the mod
-- `~/.cache/cmod/cmod-claude-code/serve.log` shows 30 minutes with forks in them, each fork under 2 s and the program under 300 MB
+- `python3 scripts/keystroke-screen.py` passes on a session of 700 messages or more
+- `~/.cache/cmod/cmod-claude-code/serve.log` shows 30 minutes with forks in them, each fork under 1 s of work and the program under 300 MB
 - `cmod ui follow` shows at most two pool changes a minute in an idle session
 
 ## Revisions
