@@ -1,10 +1,10 @@
 {
   "name": "cmod-claude-code",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test --parallel=4",
+    "test": "bun scripts/test.ts",
     "speed": "bun test --parallel=4 ./tests/speed.test.ts ./cli/tests/speed.test.ts ./cli/tests/export-read-speed.test.ts"
   },
   "dependencies": {
