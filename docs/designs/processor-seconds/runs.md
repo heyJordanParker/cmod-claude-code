@@ -41,8 +41,10 @@ A second hidden session, a fork with 753 messages since its last compaction, got
 
 The changed `keystroke-screen.py` typed 100 keys into two forks of that session, side by side, at a load near 130:
 
-- With the mod: 1.4 ms of work for a key by the median, and the slowest 5% from 3.2 ms. From the press to the screen 4 ms, and the slowest 5% from 45 ms.
-- Without it: 1.4 ms of work, and the slowest 5% from 4.1 ms. From the press to the screen 3 ms, and the slowest 5% from 47 ms.
+- With the mod: 1.4 ms of work for a key by the median, and the slowest 5% from 4.4 ms. It waited 0.1 ms, and the slowest 5% from 2.8 ms.
+- Without it: 1.4 ms of work, and the slowest 5% from 3.0 ms. It waited 0.1 ms, and the slowest 5% from 2.5 ms.
+
+By the clock, in a run before, the slowest 5% began at 45 and 47 ms. So nearly all of that was the queue for a processor.
 
 In an earlier trial, the processor time of a whole session was read from outside, in each quarter second, with a key and without one. With the mod, a key added 0 ms in one run and 8 ms in the next, by the median. At rest, the session with the mod and the one without differed by 2 to 10 ms. So a limit of 2 ms for each key can't be read there.
 
@@ -69,3 +71,7 @@ A mod of one hook wrote down its globals from a hidden session. `process`, `Bun`
 - One of the 5 ended in 2.4 s the second time, so the run failed and named it.
 - An earlier trial ran the stopped tests all at once within one file. The page tests then failed each other, because they share one browser.
 - One test failed for another reason, in this copy only: its folder's name goes through a link in `/tmp`.
+- With the runner as built, three whole runs in a row at a load near 130 ended green: 40.9, 41.6, and 41.3 s. One test was stopped in two of them, and was at work both times.
+- Two tests made for this: one waited for ever the first time only, and the run ended red and named it. One worked for 5.5 s the first time only, and passed as "at work".
+- A test that waits for ever each time ended red after its 2 minutes, with 0.4 s of work and 124.1 of waits.
+- Beside a program that kept every core busy, the suite was 36.3 s of work, and 38.5 without it.

@@ -10,7 +10,7 @@
 > <cite>Jordan, 12-26</cite>
 
 - **"processor seconds, not clock seconds"**: the time a program works on a processor. As dotfiles' accepted design says, each wait stands beside it in clock seconds, and the queue for a processor is left out.
-- **"everything"**: the program's log, the typing checks, the test suites, and the time of each mod's hook. All else here counts processor time already.
+- **"everything"**: the program's log, the typing checks, the test suites, and the time of each mod's hook.
 - **"this models rust"**: rustc-perf, as in all projects.
 - **"no more excuses"**: the load leaves every number.
 
@@ -21,7 +21,7 @@
 > TESTS TAKE LESS THAN 2 F*CKING MINUTES. THE FULL F*CKING SUITES.
 > <cite>Jordan, 12-23</cite>
 
-The whole suite is 45 to 58 seconds of work.
+The whole suite is 36 to 58 seconds of work.
 
 > make sure that ALL of our operations have similar speed standards & fix anything that doesn't
 > <cite>Jordan, 12-22</cite>
@@ -82,7 +82,7 @@ messages 1× 2 ms (31000 ms held), longest hold 3 ms (30000 ms held)
 
 The numbers are examples.
 
-`bun run test` ends with "57.9 seconds: 55.3 of work, 2.6 of waits" ([suites.md](suites.md)). No person sees either, so UX.md stays.
+`bun run test` ends with "40.9 seconds: 40.4 of work, 0.5 of waits" ([suites.md](suites.md)). No person sees either, so UX.md stays.
 
 ## Architecture
 ```mermaid
@@ -107,15 +107,15 @@ flowchart TD
 
 **Typing.** A key runs no code of this mod: 80 keys in a session of 753 messages ran none of its hooks. The stall Jordan met came from what arrived: a changed Board title copied all 16,020 titles.
 - `bun run speed` gets one row for each thing that arrives in a session of 1,000 replies: a changed title that shows, one that does not, the accounts, what the session recalls, and a passed minute.
-- The limit is 2 ms of work. Today they are 0.1 to 0.6 ms. With the old copy of all titles put back, a changed title is 5.0 to 6.0 ms and the check goes red.
+- The limit is 2 ms of work. Today they are 0.1 to 0.6 ms. With the old copy of all titles put back, a changed title is 5.0 to 6.0 ms.
 - `keystroke-work.ts` goes, because it times hooks that a key no longer runs.
-- `keystroke-screen.py` stays, as the only measure of the whole chain from the press to the screen. It types into a session with the mod and one without, and judges the work a key costs each. The slowest 5% may differ by 50 ms. The time to the screen stands beside it as a wait. In 100 keys the slowest 5% began at 3.2 ms with the mod and 4.1 without it.
+- `keystroke-screen.py` stays, as the only measure of the whole chain from the press to the screen. It types into a session with the mod and one without, and tells what a key costs each: its work, and its waits, counted as "held" is. With the mod, the slowest 5% may cost 50 ms more of either. In 100 keys they began at 4.4 ms of work and 2.8 of waits with it, and at 3.0 and 2.5 without.
 
 **The suites.** `scripts/test.ts` runs `bun test --parallel=4` with Bun's own 5 s for each test, and the stopped ones once more with 2 minutes. suites.md holds its rules.
 
 **The hook times.** A mod inside Claude Code has `performance.now` and `Date`, and can't read its processor time. So `claude-code/src/register.ts` keeps its clock.
 
-1. **One Precedent?** Yes, rustc-perf. It judges work alone, as each row here does.
+1. **One Precedent?** Yes, rustc-perf. It judges work alone.
 2. **Do the Modules' Precedents hold?** Yes. They don't change.
 3. **First principles?** For each call: its work, and each wait with its name, measured once, where it happens.
 4. **Does today's Architecture support it?** Yes. All programs start in `spawn`.
@@ -273,9 +273,10 @@ constructor's `bin/timed` counts a run the same way. Whether all projects share 
 ## Done when
 - `serve.log` on Jordan's Mac names the waits, and a fork of the largest session stands under 1 s of work in a minute with other calls.
 - `bun run test` in both folders ends with its work and waits, and the work differs by less than a fifth beside a program that keeps every core busy.
-- `keystroke-screen.py` passes by work in a session of 700 messages.
+- `keystroke-screen.py` passes in a session of 700 messages.
 
 ## Revisions
-3. The check from the press to the screen stays, judged by work. Refused in revision 2: nothing measured the whole chain.
+4. Refused in revision 3: the time to the screen held the queue, and a test that hung now and then ended green.
+3. Refused in revision 2: nothing measured the whole chain.
 2. Refused in revision 1: a call held its neighbors' work, "not named" held the load, and nothing limited what arrives.
 1. The first design.
