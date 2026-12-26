@@ -253,6 +253,28 @@ test('cmod hears of a plugin installed and of a checkout linked outside it', asy
   expect(heard.toSorted()).toEqual(['links', 'links', 'plugins'])
 })
 
+test('cmod hears nothing when Claude Code only looked for updates of its marketplaces, and hears of a marketplace added', async () => {
+  const marketplaces = (lastUpdated: string, more = {}) => ({ '.claude/plugins/known_marketplaces.json': { market: { source: { source: 'github', repo: 'jordan/market' }, lastUpdated }, ...more } })
+  write(marketplaces('2026-12-26T03:55:40.770Z'))
+  const heard: string[] = []
+  let next = Promise.withResolvers<void>()
+  const watch = watchPlugins(async (part) => {
+    heard.push(part)
+    next.resolve()
+  }, next.reject, 5)
+
+  write(marketplaces('2026-12-26T03:55:41.8Z'))
+  write({ '.claude/plugins/installed_plugins.json': '{}' })
+  await next.promise
+  expect(heard).toEqual(['plugins'])
+
+  next = Promise.withResolvers<void>()
+  write(marketplaces('2026-12-26T03:55:41.8Z', { other: { source: { source: 'directory', path: home } } }))
+  await next.promise
+  watch.close()
+  expect(heard).toEqual(['plugins', 'links'])
+})
+
 test('the adapter links each folder in CLAUDE_CODE_PLUGIN_DIRS when it starts and takes it out of the list, and keeps a folder it cannot link with its error', async () => {
   write({
     '.claude/settings.json': { env: { FOO: '1', CLAUDE_CODE_PLUGIN_DIRS: '~/Developer/demo:~/Developer/missing', CLAUDE_CODE_PLUGIN_DIR_WATCH: 'false' } },

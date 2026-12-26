@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { providers } from '@cmodjs/core/mod.js'
 import { storeInterface } from '@cmodjs/core/runtime/interfaces.js'
 import { relinkPluginFolders } from './cmod/claude.js'
@@ -40,19 +40,25 @@ const lookEveryMs = 2000
 // Tells cmod of a change nobody made through it: a plugin installed or removed,
 // and a checkout linked or unlinked. It looks at the three files by name,
 // because cmod's store folder also holds files that change all the time.
+// Claude Code writes the marketplaces again each time it looks for updates, with only the time of that look changed.
 export function watchPlugins(changed: (part: Part) => Promise<void>, report: (error: unknown) => void, everyMs = lookEveryMs): { close(): void } {
-  const files: readonly (readonly [string, Part])[] = [[installedPluginsPath(), 'plugins'], [knownMarketplacesPath(), 'links'], [storePath('links.json'), 'links']]
-  const stamps = files.map(([path]) => stampOf(path))
+  const looks: readonly (readonly [() => string, Part])[] = [[() => stampOf(installedPluginsPath()), 'plugins'], [marketplacesText, 'links'], [() => stampOf(storePath('links.json')), 'links']]
+  const seen = looks.map(([look]) => look())
   const looking = setInterval(() => {
-    for (const [index, [path, part]] of files.entries()) {
-      const stamp = stampOf(path)
-      if (stamp === stamps[index]) continue
-      stamps[index] = stamp
+    for (const [index, [look, part]] of looks.entries()) {
+      const now = look()
+      if (now === seen[index]) continue
+      seen[index] = now
       void changed(part).catch(report)
     }
   }, everyMs)
   looking.unref()
   return { close: () => clearInterval(looking) }
+}
+
+function marketplacesText(): string {
+  const path = knownMarketplacesPath()
+  return existsSync(path) ? readFileSync(path, 'utf8').replaceAll(/"lastUpdated":\s*"[^"]*"/g, '') : ''
 }
 
 function stampOf(path: string): string {
