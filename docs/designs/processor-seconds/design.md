@@ -12,7 +12,7 @@
 - **"processor seconds, not clock seconds"**: the time a program works on a processor. As dotfiles' accepted design says, each wait stands beside it in clock seconds, and the queue for a processor is left out.
 - **"everything"**: the program's log, the typing checks, the test suites, and the time of each mod's hook. All else here counts processor time already.
 - **"this models rust"**: rustc-perf, which dotfiles copied for all projects.
-- **"no more excuses"**: the work of other programs leaves every number, and the scripts that print the load go.
+- **"no more excuses"**: the work of other programs leaves every number.
 
 > oh, and I will review anything from Dent and php#; you review the rest & finish it without bothering me (just report after)
 > <cite>Jordan to Jarvis, 12-26</cite>
@@ -21,25 +21,31 @@
 > TESTS TAKE LESS THAN 2 F*CKING MINUTES. THE FULL F*CKING SUITES.
 > <cite>Jordan, 12-23</cite>
 
-The whole suite is 45 to 58 seconds, counted the new way.
+The whole suite is 45 to 58 seconds of work.
 
 > make sure that ALL of our operations have similar speed standards & fix anything that doesn't
 > <cite>Jordan, 12-22</cite>
 
-The one limit still judged by the clock, a fork of the largest session, gets the limit of every other fork.
+> we need the entire chain strictly measured & proper performance goals set
+> <cite>Jordan, 12-18, on typing</cite>
+
+> Is this done? Are there safeguards that make sure this doesn't regress too?
+> <cite>Jordan, 12-22, on typing</cite>
+
+What held his typing was work that arrived while he typed. It gets a limit of its own.
 
 ## Problem
-An agent that looks for slow work here reads numbers that hold the work of every other program on the Mac. So it blames the load, and the slow work stays.
+An agent that looks for slow work here reads numbers that hold the work of every other program. So it blames the load, and the slow work stays.
 
-One case: in the minute to 06:20 on 12-26, `serve.log` said that reads of messages took 51,461,981 ms, which is 14 hours. Four forks of the largest session, 963 MB, took 3.4 to 15.9 s by the clock. Each was about 0.5 s of work.
+In the minute to 06:20 on 12-26, `serve.log` said that reads of messages took 51,461,981 ms, which is 14 hours. Four forks of the largest session took 3.4 to 15.9 s by the clock, and each was about 0.5 s of work.
 
 ### Cause
 1. An agent looks for slow work in `serve.log`, and a read that stood in line counts as hours of work.
 2. `timed` in `cli/src/work.ts` counts from the call to its answer, as the other three places do.
-3. The speed standard counts processor time "unless it says otherwise". It does so for typing and for the largest fork.
+3. The speed standard counts processor time "unless it says otherwise".
 
 **Root cause:** `docs/designs/speed-standard/design.md` lets the clock stand where a number was hard to get, and says nothing about the log and the suites.
-**Also causes:** correct tests stopped by the clock. In other projects the shared Skills caused the same, and dotfiles has changed them.
+**Also causes:** correct tests stopped by the clock.
 **Proof:** by work the four forks differ by 0.09 s, and by the clock by 12.5 s ([runs.md](runs.md)).
 **Decided by:** this project's orchestrator
 
@@ -51,12 +57,10 @@ none
 
 ## Current state
 - `serve.log` writes `messages 2306× 51461981 ms`.
-- Two scripts in `scripts/`, `keystroke-work.ts` and `keystroke-screen.py`, fork a live session and judge its keys by the clock.
-- `bun run test` ends with clock seconds, and shows a hanging test after 30 or 60 s.
-- One open session gives minus 1,100 seconds for this mod's redraws.
+- `keystroke-work.ts` and `keystroke-screen.py` in `scripts/` judge the keys of a live session by the clock. Nothing limits what arrives while a person types.
 
 ## Solution
-Each number is the work, then each wait by its name. The log tells both for every call, and the suites end with both. The typing checks go, because a key runs none of this mod's code. A mod can't read its processor time, so the hook times stay as they are, and cmod gets the run that shows it.
+Each number is the work, then each wait by its name. A call counts only work done for it alone, and the queue for a processor is in no number. The typing scripts go, and `bun run speed` limits what arrives while a person types. A mod can't read its processor time, so the hook times stay.
 
 ## User's perspective
 An agent reads what our code costs and what it waits for, and sees a hanging test after 5 s. It gives up the time from a key to the screen, which is Claude Code's own.
@@ -67,55 +71,50 @@ A line of `serve.log`, for an agent that looks for what is slow:
 ```diff
 - messages 40× 3068 ms, plugins 3× 16804 ms, fork 1× 10754 ms, longest lag 1058 ms
 + messages 40× 120 ms (2700 ms in line), plugins 3× 1050 ms (15700 ms claude),
-+ fork 1× 480 ms (10200 ms not named), longest hold 12 ms (1046 ms not named)
++ fork 1× 250 ms, main thread 310 ms, whole program 990 ms, longest hold 12 ms
 ```
 
-The new numbers are examples.
+While macOS holds a file until a person answers:
 
-The end of `bun run test`, from a run of the prototype at a load near 270:
-
-```diff
-- Ran 382 tests across 47 files. [55.67s]
-+ 5 tests were stopped after 5 s. They run once more, with 120 s: 5 pass
-+ 57.9 seconds: 55.3 of work, 2.6 of waits
+```
+messages 1× 2 ms (31000 ms held), longest hold 3 ms (30000 ms held)
 ```
 
-No person sees either, so UX.md stays.
+The numbers are examples.
+
+`bun run test` ends with "57.9 seconds: 55.3 of work, 2.6 of waits" ([suites.md](suites.md)). No person sees either, so UX.md stays.
 
 ## Architecture
 ```mermaid
 flowchart TD
   C["cmod serve asks a call"] --> T["work.ts timed: one record for each call (changed)"]
-  T --> M["the main thread: processor time while the call is in no named wait"]
   T --> W["waitFor(name, answer): the clock of one wait (new)"]
-  W --> L["reads and exports threads: 'in line', then the thread's own processor time (changed)"]
+  W --> L["threads for reads, exports, and forks: 'in line', then the thread's own processor time (changed)"]
   W --> P["process.ts spawn: the program's name, then its processor time at its end (changed)"]
+  M["main thread, whole program: one number each (new)"] --> S
   T --> S["serve.log: work, then each wait by name"]
-  R["scripts/test.ts (new)"] --> B["bun test, and stopped tests once more"]
 ```
 
-**The log.** `timed` opens a record for each call in an `AsyncLocalStorage`, so what a call starts finds its own record while others run.
-- **A thread** answers with the processor time of that one ask. The time before it began is the wait "in line".
+**The log.** `timed` opens a record for each call in an `AsyncLocalStorage`, so what a call starts finds its own record while others run. A call's work is what ran for it alone:
+- **A thread** does one ask at a time, and answers with its processor time for that ask. The time before it began is the wait "in line".
 - **A program** adds its processor time when it ends, and its wait carries its name, such as `claude`.
-- **The main thread** counts what it worked during the call, outside the call's named waits. When two calls overlap there, each holds both. So a number can look too slow, and never too fast.
-- **"not named"** is the rest of the clock, such as the queue for a processor or a file read.
-- **The longest hold** is told the same way. A file that macOS holds until a person answers uses no processor and stops every session, so its wait has to show.
 
-**The largest fork** gets the 1 s of every other fork, in work. Its row in the speed standard changes from "on the clock, 2 s".
+**The main thread** serves all calls by turns, and Bun can't tell whose turn it is. So its work is one number. A call whose own work has to be judged runs on a thread: `fork` and `exportSession` move to one, as an import has today. "whole program" adds the threads that Bun reads files with.
 
-**Typing.** 20 keys typed in Claude Code 2.1.358 ran no hook of this mod. The two scripts were made for a version that drew every reply again at each key. Processor time can't save them, because two live sessions differ by more work than their limit of 2 ms. So both go. The speed standard's row for a key becomes "runs no hook of this mod", which `cmod sessions read hooks <session>` counts. What draws a reply or the lines below the prompt keeps its limit in `bun run speed`.
+**The largest fork** gets the 1 s of every other fork, in work. On its own thread it is 232 to 249 ms alone, and 252 to 299 ms beside three busy threads.
 
-**The suites.** `scripts/test.ts` runs `bun test --parallel=4` with Bun's own 5 s for each test, and the longer limits written on 24 tests go.
-- It runs the stopped tests once more with 2 minutes, in the order of their file, because the page tests share one browser.
-- One that then ends within 5 s fails the run and is named, as /optimize says. A clean-up that failed beside a stopped test is settled by the second run. Every other failure fails the run.
-- It looks at the processes twice a second, and adds up the time of each, the hidden browser included. A moment in which none runs or queues is a wait. This is constructor's `bin/timed`.
-- `tests/limit.ts` keeps 60 s for `cmod check` alone, which runs `bun test` itself.
+**"held"** is the clock of an ask, or of the longest hold, less the time in which macOS says the program ran or stood ready to run (`ri_runnable_time`). So the queue for a processor is never in it: work that queued for 2.2 s gave 0, and a file held for 0.7 s gave 0.7. Beside busy threads it can show too little, and never the load. Linux has no such count, so its log leaves this out.
 
-The whole suite is 44.5 to 57.9 s this way, under Jordan's 90.
+**Typing.** A key runs no code of this mod: 80 keys in a session of 753 messages ran none of its hooks. The stall Jordan met came from what arrived: a changed Board title copied all 16,020 titles.
+- `bun run speed` gets one row for each thing that arrives in a session of 1,000 replies: a changed title that shows, one that does not, the accounts, what the session recalls, and a passed minute.
+- The limit is 2 ms of work. Today they are 0.1 to 0.6 ms. With the old copy of all titles put back, a changed title is 5.0 to 6.0 ms, so the check goes red.
+- So both scripts go. The speed standard's row for a key becomes "runs no hook of this mod", which `cmod sessions read hooks <session>` counts.
 
-**The hook times.** A mod inside Claude Code can't read its processor time: it has `performance.now` and `Date`, and no `process` or `Bun`. So `claude-code/src/register.ts` keeps its clock, and whether cmod warns by it is cmod's.
+**The suites.** `scripts/test.ts` runs `bun test --parallel=4` with Bun's own 5 s for each test, and the stopped ones once more with 2 minutes. suites.md holds its rules, and the two tests that can turn a correct run red today.
 
-1. **One Precedent?** Yes, rustc-perf, as in every project.
+**The hook times.** A mod inside Claude Code has `performance.now` and `Date`, and can't read its processor time. So `claude-code/src/register.ts` keeps its clock.
+
+1. **One Precedent?** Yes, rustc-perf, as in every project. It judges work alone, as each row here does.
 2. **Do the Modules' Precedents hold?** Yes. They don't change.
 3. **First principles?** For each call: its work, and each wait with its name, measured once, where it happens.
 4. **Does today's Architecture support it?** Yes. All programs start in `spawn`.
@@ -257,23 +256,24 @@ As Module.md lists them, and nothing new: cmod, whichever mod provides `cmod/Ope
 
 ## Related work
 Decisions: [0006-every-operation-meets-one-speed-standard.md](../../architecture/decisions/0006-every-operation-meets-one-speed-standard.md) stands. This makes one unit of it.
-Designs: [speed-standard](../speed-standard/design.md) gets its two rows by the clock changed. [test-suite-time](../test-suite-time/design.md) set the four files at once, which stay. dotfiles' design work-is-timed-in-processor-seconds says how all projects count.
+Designs: [speed-standard](../speed-standard/design.md) gets its two rows by the clock changed. [test-suite-time](../test-suite-time/design.md) set the four files at once, which stay.
 Other projects:
-- cmod: its warning for a slow hook can't count processor time. It gets the run that shows it.
-- cmod: `cmod check` runs a mod's own `test` script when it has one. Until then its limit here stays 60 s.
+- cmod: its warning for a slow hook gets the run that shows a mod can't count processor time.
+- cmod: its rewrite runs a mod's own `test` script in `cmod check`.
 
 ## Overlaps
 constructor's `bin/timed` counts a run the same way. Whether all projects share one command is Jordan's open decision.
 
 ## Verification
-- `bun test cli/tests/work.test.ts`: a call that only waits logs no work and names its wait, beside one that works. A read behind another logs "in line". A program's time counts for the call that started it.
+- `bun test cli/tests/work.test.ts`: a call that only waits logs no work, and a call's work is the same beside busy threads. A read behind another logs "in line", a program's time counts for its call, and only a held file logs "held".
 - `bun run test` ends green with its work and waits. With a test added that waits for ever, it ends red and names it.
-- `bun run speed`: every limit holds.
+- `bun run speed`: every limit holds, and with the copy of all titles put back, the two rows of a changed title fail.
 
 ## Done when
-- `serve.log` on Jordan's Mac names the waits, and a fork of the largest session stands under 1 s of work.
+- `serve.log` on Jordan's Mac names the waits, and a fork of the largest session stands under 1 s of work in a minute with other calls.
 - `bun run test` in both folders ends with its work and waits, and the work differs by less than a fifth beside a program that keeps every core busy.
-- 20 keys typed in a hidden session add no hook of this mod in `cmod sessions read hooks`.
+- 40 keys in a session of 700 messages add no hook of this mod in `cmod sessions read hooks`, and no script judges a key by the clock.
 
 ## Revisions
+2. A call counts only its own work, and the queue for a processor is in no number. What arrives while a person types has a limit. Refused in revision 1: a call held its neighbors' work, "not named" held the load, and nothing limited what arrives.
 1. The first design.

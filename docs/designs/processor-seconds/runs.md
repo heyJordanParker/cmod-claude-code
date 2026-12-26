@@ -11,6 +11,18 @@ A fork of a session of 963 MB, four times in one program:
 - 520 ms of work, 15,909 ms by the clock
 - 476 ms of work, 10,626 ms by the clock
 
+On a thread of its own, four times alone and four times while three other threads of the program kept busy:
+
+- Alone: 232, 231, 249, and 249 ms of the thread's work. The whole program used 358 to 443 ms.
+- Beside busy threads: 252, 282, 291, and 299 ms of the thread's work. The whole program used 1,640 to 1,846 ms.
+
+## A queue and a held file
+
+macOS counts for each program how long its threads ran or stood ready to run. Three times each:
+
+- 300 ms of work took 2,538, 323, and 350 ms by the clock. The program ran or stood ready for 2,551, 323, and 349 ms.
+- A read of a pipe that nobody wrote to for 700 ms took 726, 714, and 715 ms. The program ran or stood ready for 0, 0, and 1 ms.
+
 ## Telling calls apart that run at once
 
 A small copy of the new `timed` and `waitFor` ran three calls together:
@@ -25,7 +37,21 @@ A program that is killed still counts: a shell stopped while it slept showed the
 
 A hidden session of Claude Code 2.1.358 with the released mod held 20 `ui.render` calls of this mod before 20 typed keys, and 20 after them. No other hook of it ran.
 
+A second hidden session, a fork with 753 messages since its last compaction, got 40 keys in 88 s and 40 more in 37 s. No hook of this mod ran in either.
+
 The processor time of a whole session was read from outside, in each quarter second, with a key and without one. With the mod, a key added 0 ms in one run and 8 ms in the next, by the median. At rest, the session with the mod and the one without differed by 2 to 10 ms. So a limit of 2 ms for each key can't be read there.
+
+## What arrives while a person types
+
+In the test kit, a session that drew 1,000 replies, by processor time, seven times each. The quickest:
+
+- A changed Board title that shows: 0.6 ms.
+- A changed Board title that does not show: 0.3 ms.
+- The accounts change: 0.6 ms.
+- What the session recalls changes: 0.3 ms.
+- A minute passes, with a time in each reply: 0.1 ms.
+
+Then the old stall was put back in a copy: the session held 16,020 titles, and each change copied them all. A changed title that shows was 6.0 ms, and one that does not was 5.0.
 
 ## What a mod can read
 
