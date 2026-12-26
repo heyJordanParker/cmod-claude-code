@@ -8,6 +8,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 - A session opens at once also while cmod reads a thousand others. It waited up to 18 seconds behind them.
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+- The browser that draws pages in replies no longer crashes about a minute after a page closes. macOS showed you a crash window each time, and the other pages on your screen started over.
 - A page in a reply leaves nothing in your Mac's temporary folder once its browser closes. Each start of the browser left a folder there.
 - Your Mac works less while sessions run: cmod no longer asks Claude Code for the mods of every folder each time Claude Code looks for updates.
 
