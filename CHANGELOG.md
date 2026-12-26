@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.4]
+
+### Fixed
+
+- cmod's list of your mods is current again after you install, update, or link one while sessions run in many folders.
+
 ## [0.8.3]
 
 ### Fixed
