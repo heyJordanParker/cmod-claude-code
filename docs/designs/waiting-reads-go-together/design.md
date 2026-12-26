@@ -18,8 +18,8 @@ An app or an agent that reads, forks, or deletes one session waits behind thousa
 2. The program hands its reading thread one read, waits for the answer, and hands over the next. Each hand-over waits until macOS gives the thread a processor, and the answer waits again.
 3. The line stands outside the thread, so that a read its caller cancelled is dropped before it starts.
 
-**Root cause:** the reading thread holds one call at a time, decided when the reads got a thread of their own.
-**Also causes:** nothing found. The line of the list of agents and Skills is built the same way, and nobody waited there.
+**Root cause:** the reading thread gets one call at a time. Commit 7622efb decided it on 2026-12-25, to drop a read whose caller gave up.
+**Also causes:** nothing, searched in every project's designs and on the Board. The line of the list of agents and Skills is built the same way, and nobody waited there.
 **Proof:** the same 5,000 reads of gone sessions, on this Mac's own 981 folders, both programs run in turn. One at a time, a read behind them took 2.1 to 11.5 seconds. Handed over together, it took 0.2 to 2.4.
 **Decided by:** cmod-claude-code's orchestrator
 
