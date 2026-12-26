@@ -4,6 +4,8 @@ import { partMethods } from '../node_modules/@cmodjs/core/runtime/ui.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import { contextHidden } from './layout.js'
+import { barSections } from '../src/oneclaude/pool-bar.js'
+import { factText, lineOf } from '../src/oneclaude/pool-line.js'
 import { clockOf, FRAME_MS } from '../src/oneclaude/status.js'
 import type { PoolView, Status } from '../types/index.js'
 import { clockOf as handClock } from './clock.js'
@@ -53,10 +55,27 @@ test("the line below the prompt shows the pool's bar, usage, pace, and what need
   await tested.settle()
   const line = (await tested.lines(BelowPrompt)).join('\n')
 
-  expect(line).toContain('58% · 9% under')
+  expect(line).toContain('58% · 9% under pace this week · 9% under pace now · next refill in 2d · 14 agents')
   expect(line).toContain('· 1 account signed out')
   expect(line).toMatch(/\[ \+ \]/)
 })
+
+for (const [used, even, words, color] of [
+  [0.5, 0.67, '50% · 17% under pace this week', undefined],
+  [0.7, 0.67, '70% · 3% over pace this week', undefined],
+  [0.57, 0.35, '57% · 22% over pace this week', 'warning'],
+  [0.62, 0.35, '62% · 27% over pace this week', 'error'],
+] as const) {
+  test(`the line reads "${words}" while nothing is spent now, and its bar passes an even pace in ${color ?? 'its own color'}`, () => {
+    const line = lineOf({ status: { ...status, pool: { ...status.pool, used, even, pace: -1 } }, blocks: {} }, null, undefined)
+    if (line.kind !== 'pool') throw new Error('The line draws no pool.')
+
+    expect(factText(line.facts)).toStartWith(`${words} · 100% under pace now · next refill in 2d`)
+    const [upToEven, beyond] = barSections(line.bar, line.ahead)
+    expect(upToEven).toMatchObject({ tone: 'neutral' })
+    expect(beyond).toMatchObject(color === undefined ? { tone: 'neutral' } : { color })
+  })
+}
 
 test('the line names the problem oneclaude reports while the pool answers nothing', async () => {
   const tested = withPool({ current: { reading: null, problem: 'proxy-down' } })
@@ -144,7 +163,7 @@ test('/accounts shows the combined usage, every account with its pace and troubl
   await tested.settle()
   const pane = (await tested.shown.view.lines()).join('\n')
 
-  expect(pane).toContain('9% under pace · next refill in 2d frees 11% · 14 agents')
+  expect(pane).toContain('9% under pace this week · 9% under pace now · next refill in 2d frees 11% · 14 agents')
   expect(pane).toContain('26% over pace · refills in 6d · 9 opus, 2 haiku')
   expect(pane).toMatch(/jarvis +signed out {2}\[ Sign in \]\n/)
   expect(pane).toContain('[ Open dashboard ]')

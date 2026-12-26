@@ -2,7 +2,7 @@ import { messageOf, Prompt, sessions, timeLabel, type InterfaceProvider, type Mo
 import { Tabs } from '../../node_modules/@cmodjs/core/ui/components.js'
 import { Box, Button, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { poolBar } from './pool-bar.js'
-import { Facts, factText, type Fact } from './pool-line.js'
+import { Facts, factText, poolPaces, type Fact } from './pool-line.js'
 import { calendarOf, WeeklyResets } from './weekly-resets.js'
 import type { PoolState, UsageView } from './state.js'
 import { ACCOUNTS, agentsOf, BAR_WIDTH, blocksOf, claudeKey, clockOf, codexKey, evenOf, FAMILIES, paceOf, percent, plural, POOL, PROBLEMS, rowKey, until, warningOf, type Shown } from './status.js'
@@ -34,7 +34,7 @@ export async function showUsage(mod: Mod<PoolState>, pool: Pool, change: Partial
 // how full it is, then what needs the person on it. A Sidebar too narrow for
 // every row on one line puts each row's facts but the first on a second line,
 // under the bar.
-type Row = { readonly key?: string; readonly name: string; readonly shown?: Shown; readonly facts: readonly Fact[]; readonly color?: string; readonly trouble?: JSX.Element; readonly reset?: JSX.Element }
+type Row = { readonly key?: string; readonly name: string; readonly shown?: Shown; readonly ahead?: number; readonly facts: readonly Fact[]; readonly color?: string; readonly trouble?: JSX.Element; readonly reset?: JSX.Element }
 
 const LOG_SHOWN = 10
 
@@ -121,7 +121,7 @@ function rowLines(row: Row, isNarrow: boolean): JSX.Element[] {
       </Box>,
     ]
   }
-  const bar = <Box flexShrink={0}>{poolBar(row.shown)}</Box>
+  const bar = <Box flexShrink={0}>{poolBar(row.shown, row.ahead)}</Box>
   const [first, ...rest] = row.facts
   const lines = isNarrow
     ? [<Box gap={GAP}>{bar}<Facts facts={first === undefined ? [] : [first]} color={row.color} /></Box>, <Facts facts={rest} color={row.color} />]
@@ -135,9 +135,10 @@ function combinedRow(status: Status, shown: Shown | undefined): Row {
   return {
     name: COMBINED,
     shown: shown ?? { used: pool.used, pace: pool.even },
+    ahead: pool.used - pool.even,
     facts: [
       percent(pool.used),
-      ...(pool.pace === undefined ? [] : [{ ahead: pool.pace }]),
+      ...poolPaces(pool),
       ...(pool.next_refill === undefined ? [] : [`next refill in ${until(pool.next_refill, now)} frees ${percent(pool.refill_gain)}`]),
       plural(pool.agents, 'agent'),
       ...(unread > 0 ? [`${plural(unread, 'account')} not read yet`] : []),
@@ -169,6 +170,7 @@ function claudeRow(mod: Mod<PoolState>, pool: Pool, account: Account, blocks: Bl
     key,
     name: account.name,
     shown: shown ?? { used: account.used, pace: paceOf(account, now) },
+    ahead: account.used - paceOf(account, now),
     color: account.empty ? 'error' : undefined,
     facts: [
       ...usageFacts(account, now),
@@ -232,6 +234,7 @@ function codexRow(account: Codex, now: string, shown: Shown | undefined): Row {
   return {
     name: account.name,
     shown: shown ?? { used: account.used, pace: paceOf(account, now) },
+    ahead: account.used - paceOf(account, now),
     color: account.empty ? 'error' : undefined,
     facts: [
       ...usageFacts(account, now),

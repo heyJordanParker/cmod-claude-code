@@ -79,7 +79,7 @@ Goes to: stays
 # The usage line
 
 ## Read how the usage stands
-Sees: one line below the prompt, with the week's combined usage, the pace, the next refill, and how many agents run. The pace shows how fast usage is spent right now, so it rises when more agents start. The line shows status and never says what to do. It has no icon, and the 5-hour limit appears nowhere.
+Sees: one line below the prompt, with the week's combined usage, how far the week is over or under an even pace, how fast usage is spent now, the next refill, and how many agents run. The first pace says "this week". The second says "now", and rises when more agents start. The line shows status and never says what to do. It has no icon, and the 5-hour limit appears nowhere.
 Goes to: stays
 
 ## Read what is wrong with the accounts
