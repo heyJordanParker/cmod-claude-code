@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, expect, spyOn, test } from 'bun:test'
 import { appendFileSync, mkdirSync, mkdtempSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -106,4 +106,36 @@ test('a read its caller cancelled before it started never runs', async () => {
   expect(await dropped).toEqual(new Error('The caller gave up.'))
   expect(await started).not.toBeNull()
   expect(await waiting).toBe('deleted')
+})
+
+test('each read cancelled while the thread works through them is answered or dropped, and the next is answered', async () => {
+  const caller = new AbortController()
+  const first = reads.state(read)
+  const cancelled = Array.from({ length: 3000 }, () => reads.state(read, caller.signal).then(() => 'answered', (error: unknown) => error))
+  await first
+  await cancelled[0]
+  const gaveUp = new Error('The caller gave up.')
+  caller.abort(gaveUp)
+
+  const ends = await Promise.all(cancelled)
+  expect(ends[0]).toBe('answered')
+  expect(ends.every((end) => end === 'answered' || end === gaveUp)).toBe(true)
+  expect(await reads.state(read)).not.toBeNull()
+})
+
+test('a thread that stops fails the read it ran, and the others are answered by a new one', async () => {
+  const stopping = startReads(join(home, 'stopping'))
+  const handOver = spyOn(Worker.prototype, 'postMessage')
+  try {
+    const ran = stopping.state(read).then(() => 'answered', (error: unknown) => String(error))
+    const others = [stopping.state(read), stopping.state(read)]
+    const thread = handOver.mock.contexts[0] as Worker
+    thread.onerror?.(new ErrorEvent('error', { message: 'out of memory' }))
+
+    expect(await ran).toContain('out of memory')
+    expect(await Promise.all(others)).not.toContain(null)
+  } finally {
+    handOver.mockRestore()
+    stopping.close()
+  }
 })

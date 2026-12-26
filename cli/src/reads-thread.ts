@@ -7,9 +7,7 @@ import type { ChangePage, HeldSession } from './reads.js'
 import type { SessionChanges } from './session-files.js'
 import { costOfCall, waitOfCall } from './work.js'
 
-// `sharesLook` says the ask waited here while the thread looked in every folder,
-// so what the thread saw there is news enough for it.
-export type ReadsAsk = { readonly folder: string; readonly sharesLook: boolean } & (
+export type ReadsAsk =
   | { readonly kind: 'sessions' }
   | { readonly kind: 'changes'; readonly native: string; readonly after: string | null }
   | { readonly kind: 'messages'; readonly native: string; readonly places: readonly string[] }
@@ -17,7 +15,15 @@ export type ReadsAsk = { readonly folder: string; readonly sharesLook: boolean }
   | { readonly kind: 'update'; readonly native: string; readonly changes: SessionChanges }
   | { readonly kind: 'delete'; readonly native: string }
   | { readonly kind: 'forget'; readonly natives?: readonly string[] }
-)
+
+// Every ask that waited, handed to the thread at once. `taken` holds one place
+// for each, which the thread fills as it starts the ask, or its caller as it
+// cancels it, whoever is first.
+export type ReadsHandedOver = { readonly folder: string; readonly asks: readonly ReadsAsk[]; readonly taken: Int32Array }
+
+export function takes(taken: Int32Array, at: number): boolean {
+  return Atomics.compareExchange(taken, at, 0, 1) === 0
+}
 
 export type ReadsAnswered = Costed
 
@@ -32,30 +38,30 @@ export type Reads = {
   close(): void
 }
 
-type Unnumbered<Ask> = Ask extends unknown ? Omit<Ask, 'folder' | 'sharesLook'> : never
+type Asked = { readonly ask: ReadsAsk; begins(): void; readonly cost: ReturnType<typeof costOfCall>; resolve(value: unknown): void; reject(error: unknown): void; cancels(): boolean }
 
-type Asked = { ask: ReadsAsk; begins(): void; readonly cost: ReturnType<typeof costOfCall>; resolve(value: unknown): void; reject(error: unknown): void }
+type Thread = { on<Answer>(ask: ReadsAsk, signal?: AbortSignal): Promise<Answer>; close(): void }
 
-type Thread = { on<Answer>(ask: Unnumbered<ReadsAsk>, signal?: AbortSignal): Promise<Answer>; close(): void }
-
-// The thread holds one call at a time, and the others wait here, where a call
-// its caller cancelled is dropped before it starts.
+// Each hand-over waits for a processor, so the thread gets everything that
+// waits at once, and answers it in order. A call its caller cancelled is
+// dropped before it starts.
 function startThread(folder: string): Thread {
   const queue: Asked[] = []
-  let running: Asked | undefined
+  let handedOver: Asked[] = []
   let worker: Worker | undefined
   const next = () => {
-    if (running !== undefined) return
-    running = queue.shift()
-    if (running === undefined) return
-    running.begins()
-    if (!running.ask.sharesLook) for (const waiting of queue) waiting.ask = { ...waiting.ask, sharesLook: true }
-    worker ??= started()
-    worker.postMessage(running.ask)
+    if (handedOver.length === 0) {
+      if (queue.length === 0) return
+      handedOver = queue.splice(0)
+      const taken = new Int32Array(new SharedArrayBuffer(handedOver.length * Int32Array.BYTES_PER_ELEMENT))
+      for (const [at, asked] of handedOver.entries()) asked.cancels = () => takes(taken, at)
+      worker ??= started()
+      worker.postMessage({ folder, asks: handedOver.map(({ ask }) => ask), taken } satisfies ReadsHandedOver)
+    }
+    handedOver[0]?.begins()
   }
-  const settle = (answer: (ask: Asked) => void) => {
-    const settled = running
-    running = undefined
+  const settle = (answer: (asked: Asked) => void) => {
+    const settled = handedOver.shift()
     if (settled !== undefined) answer(settled)
     next()
   }
@@ -70,22 +76,38 @@ function startThread(folder: string): Thread {
     starting.onerror = (event) => {
       worker = undefined
       starting.terminate()
-      settle(({ reject }) => reject(new Error(`The thread that reads transcripts stopped: ${event.message}`)))
+      settle(({ reject }) => {
+        reject(new Error(`The thread that reads transcripts stopped: ${event.message}`))
+        queue.unshift(...handedOver.splice(0))
+      })
     }
     return starting
   }
   return {
-    on: <Answer>(ask: Unnumbered<ReadsAsk>, signal?: AbortSignal) =>
+    on: <Answer>(ask: ReadsAsk, signal?: AbortSignal) =>
       new Promise<Answer>((resolve, reject) => {
         signal?.throwIfAborted()
-        const waiting: Asked = { ask: { ...ask, folder, sharesLook: false }, begins: running === undefined ? () => undefined : waitOfCall('in line'), cost: costOfCall(), resolve: resolve as (value: unknown) => void, reject }
+        const waited = queue.length + handedOver.length === 0 ? () => undefined : waitOfCall('in line')
+        let hasBegun = false
+        const asked: Asked = {
+          ask,
+          begins: () => {
+            if (!hasBegun) waited()
+            hasBegun = true
+          },
+          cost: costOfCall(),
+          resolve: resolve as (value: unknown) => void,
+          reject,
+          cancels: () => true,
+        }
         signal?.addEventListener('abort', () => {
-          const at = queue.indexOf(waiting)
-          if (at < 0) return
-          queue.splice(at, 1)
+          const line = [queue, handedOver].find((each) => each.includes(asked))
+          if (line === undefined || !asked.cancels()) return
+          line.splice(line.indexOf(asked), 1)
           reject(signal.reason)
+          next()
         }, { once: true })
-        queue.push(waiting)
+        queue.push(asked)
         next()
       }),
     close: () => worker?.terminate(),

@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from 'bun:test'
+import { afterAll, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { provide } from '@cmodjs/core/mod.js'
@@ -79,7 +79,7 @@ type Call = Exclude<keyof Parameters<typeof provide<'cmod/Harness'>>[1], keyof R
 
 // Every call has its limit here. One that takes as long as the session is large
 // is 'held', and is measured by how long it keeps the others waiting.
-const calls: Readonly<Record<Call, Limit | 'held'>> = {
+const calls = {
   capabilities: ['what the program can do', ANSWER_MS, () => capabilities],
   launch: ['a launch', ANSWER_MS, () => launch({ kind: 'resume', native: session, cwd: '/tmp', instructions: 'You work.' })],
   list: ['a list', ANSWER_MS, () => list()],
@@ -96,7 +96,7 @@ const calls: Readonly<Record<Call, Limit | 'held'>> = {
   exportSession: ['an export with nothing new', ANSWER_MS, () => onOwnThread({ kind: 'export', native: session, to: { path: join(home, 'next.export'), since: cursor } })],
   importSession: 'held',
   readExports: 'held',
-}
+} satisfies Readonly<Record<Call, Limit | 'held'>>
 
 const catalogs: readonly Limit[] = [
   ["a person's agents, Skills, hooks, and instructions", ANSWER_MS, () => personCatalog(() => undefined)],
@@ -108,6 +108,24 @@ for (const [operation, limit, run] of [...Object.values(calls).filter((call) => 
     const used = await usedBy(run)
     console.log(`${operation}: ${used.toFixed(1)} ms`)
     expect(used).toBeLessThan(limit)
+  })
+
+// Each hand-over to a thread waits for a processor, and processor time never
+// shows that wait. So the hand-overs are counted: one for the read that runs,
+// and one for all that wait behind it.
+for (const call of ['changes', 'messages', 'state', 'update', 'delete'] as const)
+  test(`${calls[call][0]} asked behind 1,000 other reads takes two hand-overs`, async () => {
+    const [, , run] = calls[call]
+    const gone = Array.from({ length: 1000 }, (_, index) => `e2000000-0000-4000-8000-${String(index).padStart(12, '0')}`)
+    const handOver = spyOn(Worker.prototype, 'postMessage')
+    try {
+      const waiting = gone.map((native) => (call === 'changes' ? paging : reads).state(native))
+      await run(3)
+      expect(handOver).toHaveBeenCalledTimes(2)
+      expect(new Set(await Promise.all(waiting))).toEqual(new Set([null]))
+    } finally {
+      handOver.mockRestore()
+    }
   })
 
 // These take as long as the session is large, so what is held is that the

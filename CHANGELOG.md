@@ -7,6 +7,7 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+- A session opens, forks, and deletes at once while cmod asks for thousands of others. It could wait over 20 seconds.
 
 ## [0.9.0]
 
