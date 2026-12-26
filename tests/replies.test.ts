@@ -13,7 +13,7 @@ const webp = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
 
 const png = { data: 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGP4z8DwHwyBDAAZ7AT8f0/MewAAAABJRU5ErkJggg==', width: 2, height: 1 }
 
-const pictures = { name: 'cmod-claude-code/Pictures', mod: 'cmod-claude-code', program: 'cmod-claude-code', methods: { png: (picture: string) => (picture === webp ? png : null) } } as const
+const pictures = { name: 'cmod-claude-code/Pictures', mod: 'cmod-claude-code', program: 'cmod-claude-code', methods: { png: (picture: string) => (picture === webp ? png : null), title: () => null } } as const
 
 const auditor = { id: SessionId.parse('8e6bec5f-5eb4-4398-a2f7-f0c19ab73f82'), title: 'Independent orchestration audit', project: '/work/app', cwd: '/work/app', model: 'claude-opus-5-5', harness: claudeCodeHarness, isHeadless: false, metadata: {}, startedAt: '', lastAt: '', isRunning: true, agentType: 'cto' }
 
@@ -282,16 +282,6 @@ test('a <header> takes its banner color from its style, one of a few dim HTML co
   const tested = testMod(cmodClaudeCode)
 
   expect(await tested.lines(Reply, { text: '<header style="background: midnightblue">Release 8.14.1</header>' } as never)).toEqual(['', '', '  Release 8.14.1', ''])
-})
-
-test('each heading level draws apart: H1 between two rules, H2 over one, H3 with a rule after it, and H4 on its own', async () => {
-  const tested = testMod(cmodClaudeCode)
-  const rule = (character: string) => character.repeat(80)
-
-  expect(await tested.lines(Reply, { text: '# Release 8.14.0' } as never)).toEqual(['', rule('━'), 'Release 8.14.0', rule('━')])
-  expect(await tested.lines(Reply, { text: '## What changed' } as never)).toEqual(['', 'What changed', rule('━')])
-  expect(await tested.lines(Reply, { text: '### Where the color comes from' } as never)).toEqual(['', `Where the color comes from ${'─'.repeat(53)}`])
-  expect(await tested.lines(Reply, { text: '#### Plugin agents' } as never)).toEqual(['', 'Plugin agents'])
 })
 
 test('a <header> draws as a banner with room around its text, and --- as a rule across the reply', async () => {

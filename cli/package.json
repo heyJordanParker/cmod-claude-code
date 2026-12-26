@@ -18,6 +18,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@cmodjs/core": "^37.0.0"
+    "@cmodjs/core": "^37.0.0",
+    "@resvg/resvg-wasm": "^2.6.2"
   }
 }

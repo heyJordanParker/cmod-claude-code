@@ -1,5 +1,5 @@
 import type { Mod } from '../../node_modules/@cmodjs/core/mod.js'
-import { BlockQuote, Details, Heading, HtmlBlock, List, ThematicBreak } from '../../node_modules/@cmodjs/core/ui/markdown.js'
+import { BlockQuote, Details, HtmlBlock, List, ThematicBreak } from '../../node_modules/@cmodjs/core/ui/markdown.js'
 import { Box, Button, drawnIn, Markdown, Text } from '../../node_modules/@cmodjs/core/ui/elements.js'
 import { holdsArtifact } from './artifacts.js'
 import { holdsFile } from './attachments.js'
@@ -35,16 +35,6 @@ const calloutHead = /^\[!([A-Za-z][\w-]*)\][+-]?(?:[ \t]+(.*))?$/
 
 function rule(character: string, columns: number, color: string): JSX.Element {
   return Box({ flexGrow: 1, height: 1, overflow: 'hidden', children: Text({ color, children: character.repeat(Math.max(columns, 1)) }) })
-}
-
-function headingOf(source: string, depth: number, columns: number): JSX.Element {
-  const [node] = parsed(source)
-  const children = node?.children ?? []
-  const title = wrappedOf(segmentsOf(children, { bold: true }))
-  if (depth === 1) return Box({ flexDirection: 'column', children: [rule('━', columns, 'claude'), title, rule('━', columns, 'claude')] })
-  if (depth === 2) return Box({ flexDirection: 'column', children: [title, rule('━', columns, 'claude')] })
-  if (depth === 3) return Box({ columnGap: 1, children: [Box({ flexShrink: 0, children: title }), rule('─', columns, 'claude')] })
-  return wrappedOf(segmentsOf(children, { bold: true, italic: true, underline: true }))
 }
 
 function markerOf(list: Node, item: Node, index: number, isSubitem: boolean): Segment {
@@ -123,7 +113,6 @@ function quoteOf(source: string): JSX.Element {
 }
 
 export function blocks<State extends BlocksState>(mod: Mod<State>): void {
-  mod.styles.add({ kind: Heading, render: (_current, { source, depth, columns }) => headingOf(source, depth, columns) })
   mod.styles.add({ kind: ThematicBreak, render: (_current, { columns }) => rule('─', columns, 'inactive') })
   mod.styles.add({
     kind: HtmlBlock,

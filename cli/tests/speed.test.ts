@@ -9,6 +9,7 @@ import { translate } from '../src/cmod/harness/translate.ts'
 import { pngOf } from '../src/pictures.ts'
 import { questionOn } from '../src/question.ts'
 import { startReads } from '../src/reads-thread.ts'
+import { titleOf } from '../src/titles.ts'
 import type { servePlugins } from '../src/serve-plugins.ts'
 import { cursor, exported, HELD_MS, home, longestHold, milliseconds, session } from './long-session.ts'
 
@@ -133,6 +134,13 @@ test(`other sessions wait at most ${HELD_MS} ms while a picture as large as the 
   const held: number[] = []
   for (let turn = 0; turn < 3; turn += 1) held.push(await longestHold(() => pngOf(picture)))
   console.log(`a picture holds the program: ${Math.min(...held).toFixed(1)} ms`)
+  expect(Math.min(...held)).toBeLessThan(HELD_MS)
+})
+
+test(`other sessions wait at most ${HELD_MS} ms while a title becomes a picture`, async () => {
+  const held: number[] = []
+  for (let turn = 0; turn < 3; turn += 1) held.push(await longestHold(() => titleOf({ runs: [{ text: `cmod processes are down from 111 to ${turn}`, color: '#ffffff' }], level: 1, columns: 120, cell: { width: 17, height: 37 } })))
+  console.log(`a title holds the program: ${Math.min(...held).toFixed(1)} ms`)
   expect(Math.min(...held)).toBeLessThan(HELD_MS)
 })
 

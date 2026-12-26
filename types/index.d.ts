@@ -117,6 +117,16 @@ export type PanelPage = 'dashboard' | 'sign-in'
 // A picture as Claude Code draws it. data is base64.
 export type PicturePng = { readonly data: string; readonly width: number; readonly height: number }
 
+// A title of a reply as a session shows it, at most `columns` wide. A run is
+// words of one color, and `cell` the pixels of one cell.
+export type TitleRun = { readonly text: string; readonly color: string; readonly background?: string }
+
+export type TitleAt = { readonly runs: readonly TitleRun[]; readonly level: 1 | 2 | 3; readonly columns: number; readonly cell: { readonly width: number; readonly height: number } }
+
+// A title as a picture, with the cells it takes. `end` is the column its last
+// line ends at, and png is base64.
+export type TitlePicture = { readonly png: string; readonly columns: number; readonly rows: number; readonly end: number }
+
 // A page of an artifact as a session shows it: `columns` wide, in the
 // terminal's colors.
 export type PageAt = {
@@ -181,7 +191,10 @@ declare module 'claude-code' {
       events: Record<never, never>
     }
     'cmod-claude-code/Pictures': {
-      methods: { png(picture: string): PicturePng | null }
+      methods: {
+        png(picture: string): PicturePng | null
+        title(at: TitleAt): TitlePicture | null
+      }
       events: Record<never, never>
     }
     'oneclaude/Pool': {
