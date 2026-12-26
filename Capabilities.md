@@ -57,7 +57,7 @@ Accounts:
 - A person can see the usage of each Codex account.
 - A person can see which agents run on each account.
 - A person can see what their usage cost.
-- A person can see what each model, agent type, and project used.
+- A person can see what each model, agent type, project, and worktree used.
 - A person can see their usage of each day.
 - A person can read the log of what happened to their accounts.
 - A person can open their usage dashboard.

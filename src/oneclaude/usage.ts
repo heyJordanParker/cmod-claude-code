@@ -4,7 +4,7 @@ import type { Breakdown, Cost, Period, Tokens, Units, UsageRow, UsageTable } fro
 export const PERIODS: readonly (readonly [Period, string])[] = [['quarter', '90 days'], ['month', '30 days'], ['week', '7 days'], ['yesterday', 'Yesterday'], ['today', 'Today']]
 // Time steps by the hour over Today or Yesterday, by the week over 90 days,
 // and by the day otherwise.
-export const BREAKDOWNS: readonly (readonly [Breakdown, string])[] = [['account', 'Account'], ['model', 'Model'], ['agent', 'Agent'], ['project', 'Project'], ['time', 'Time']]
+export const BREAKDOWNS: readonly (readonly [Breakdown, string])[] = [['account', 'Account'], ['model', 'Model'], ['agent', 'Agent'], ['project', 'Project'], ['worktree', 'Worktree'], ['time', 'Time']]
 export const UNITS: readonly (readonly [Units, string])[] = [['cost', 'Cost'], ['tokens', 'Tokens']]
 
 const KINDS = ['input', 'output', 'cache_write', 'cache_read'] as const
