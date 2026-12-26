@@ -4,6 +4,12 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 
 ## [Unreleased]
 
+## [0.8.3]
+
+### Fixed
+
+- A session with files in two project folders reads as the one Claude Code writes to, and no longer as its old conversation.
+
 ## [0.8.2]
 
 ### Fixed
