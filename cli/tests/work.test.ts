@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { capture } from '../src/cmod/process.ts'
-import { costed } from '../src/processor.ts'
+import type { Cost } from '../src/processor.ts'
 import { startReads } from '../src/reads-thread.ts'
 import { appendRotated, countsLine, processLine, tally, timed, waitOfCall, workOfCall } from '../src/work.ts'
 
@@ -107,23 +107,30 @@ test('a read behind another waits in line, and only the first works for its own 
   expect(countOf('second', line).waits['in line']).toBeGreaterThan(5)
 })
 
-test.if(process.platform === 'darwin')('a file that is held shows as held, and work that queues for a processor does not', async () => {
+// Each runs in a program of its own, because "held" is told less while other threads of the program run or queue.
+const costIn = async (run: string): Promise<Cost> => {
+  const { stdout } = await capture([process.execPath, '-e', `const { costed } = await import(${JSON.stringify(join(import.meta.dir, '../src/processor.ts'))}); const { cost } = await costed(() => { ${run} }); console.log(JSON.stringify(cost))`])
+  return JSON.parse(stdout) as Cost
+}
+
+test.if(process.platform === 'darwin')('a file that is held shows as held', async () => {
   const pipe = join(mkdtempSync(join(tmpdir(), 'cmod-claude-code-held-')), 'pipe')
   spawnSync('mkfifo', [pipe])
-  Bun.spawn(['/bin/sh', '-c', 'sleep 0.4; echo opened > "$0"', pipe])
-  const file = await costed(() => readFileSync(pipe, 'utf8'))
+  // The shell gets past its first command only once the pipe is read, so the file is held for the whole sleep.
+  Bun.spawn(['/bin/sh', '-c', 'exec 3> "$0"; sleep 1; echo opened >&3', pipe])
+  const { work, held } = await costIn(`require('node:fs').readFileSync(${JSON.stringify(pipe)})`)
+
+  expect(held).toBeGreaterThan(500)
+  expect(work).toBeLessThan(50)
+})
+
+test.if(process.platform === 'darwin')('work that queues for a processor does not show as held', async () => {
   const others = Array.from({ length: navigator.hardwareConcurrency }, () => Bun.spawn([process.execPath, '-e', counting(1e11)], { stdout: 'ignore' }))
-  const work = await costed(() => {
-    const before = process.threadCpuUsage()
-    while (process.threadCpuUsage(before).user < 50_000);
-  })
+  const { work, held } = await costIn('const before = process.threadCpuUsage(); while (process.threadCpuUsage(before).user < 50_000);')
   for (const other of others) other.kill()
 
-  expect(file.value).toBe('opened\n')
-  expect(file.cost.held).toBeGreaterThan(300)
-  expect(file.cost.work).toBeLessThan(50)
-  expect(work.cost.held).toBeLessThan(20)
-  expect(work.cost.work).toBeGreaterThanOrEqual(50)
+  expect(work).toBeGreaterThanOrEqual(50)
+  expect(held).toBeLessThan(20)
 })
 
 test('the longest hold tells its work, and the time a file held it', () => {
