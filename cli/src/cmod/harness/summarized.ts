@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path'
 import { isObject, storeFolder } from '@cmodjs/core/records.js'
 import { writeAtomically } from '../files.js'
 import { takeLock } from '../store.js'
+import { milliseconds } from '../../processor.js'
 import { tally } from '../../work.js'
 import { leadingJson, readFileLines, readSummarized, segmentsOf, summarizedFolder, type Summarized, type SummarizedBoundary, type SummarizedSegment } from '../history.js'
 
@@ -51,17 +52,19 @@ export async function followTranscript(session: string, transcript: string): Pro
   const known = storedPosition(session)
   const start = known !== undefined && known.ino === stat.ino && known.read <= stat.size && tailHolds(transcript, known.tail) ? known : { ino: stat.ino, read: 0, after: [], metadata: {} }
   if (start.read === stat.size && start === known) return known
-  const started = performance.now()
+  let ms = 0
   let position = start
   let compacted: Compacted | undefined
   await inWindows(start.read, stat.size, (_, to) => {
+    const before = process.threadCpuUsage()
     const next = advanced(transcript, position, to)
+    ms += milliseconds(process.threadCpuUsage(before))
     position = next.position
     compacted = next.compacted ?? compacted
     return position.read
   })
   if (compacted !== undefined && position.last !== undefined) position = { ...position, last: { ...position.last, kept: await keptRows(transcript, compacted.from, position.last.offset, compacted.preserved) } }
-  tally('followTranscript', { ms: performance.now() - started, bytes: stat.size - start.read })
+  tally('followTranscript', { ms, bytes: stat.size - start.read })
   await writeAtomically(positionPath(session), JSON.stringify(position))
   return position
 }
@@ -176,9 +179,9 @@ async function moveLocked(session: string, transcript: string, isRunning: () => 
   const prefix = [...last.kept, ...Object.entries(last.metadata).flatMap(([type, range]) => (position.after.includes(type) ? [] : [range]))].sort((one, other) => one.offset - other.offset)
   const next = `${transcript}.${process.pid}.tmp`
   const ranges = [...prefix.map(({ offset, length }) => ({ offset, length: length + 1 })), { offset: last.offset, length: read.size - last.offset }]
-  const started = performance.now()
+  const before = process.threadCpuUsage()
   copyRanges(transcript, next, ranges)
-  tally('moveSummarized', { ms: performance.now() - started, bytes: ranges.reduce((total, range) => total + range.length, 0) })
+  tally('moveSummarized', { ms: milliseconds(process.threadCpuUsage(before)), bytes: ranges.reduce((total, range) => total + range.length, 0) })
   mkdirSync(join(folder, 'summarized'), { recursive: true })
   if (!existsSync(join(folder, file))) linkSync(transcript, join(folder, file))
   const segment: SummarizedSegment = { file, ...(from === undefined ? {} : { from }), to: { uuid: last.uuid, offset: last.offset } }

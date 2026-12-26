@@ -2,8 +2,10 @@ import { join } from 'node:path'
 import { dataFolder, storeFolder } from '@cmodjs/core/records.js'
 import type { ConversationState } from '@cmodjs/core/session/conversation.js'
 import type { Unplaced } from '@cmodjs/core/session/context/turn/message/message.js'
+import type { Costed } from './processor.js'
 import type { ChangePage, HeldSession } from './reads.js'
 import type { SessionChanges } from './session-files.js'
+import { costOfCall, waitOfCall } from './work.js'
 
 export type ReadsAsk = { readonly folder: string } & (
   | { readonly kind: 'sessions' }
@@ -15,7 +17,7 @@ export type ReadsAsk = { readonly folder: string } & (
   | { readonly kind: 'forget'; readonly natives?: readonly string[] }
 )
 
-export type ReadsAnswered = { readonly value?: unknown; readonly error?: string }
+export type ReadsAnswered = Costed
 
 export type Reads = {
   sessions(signal?: AbortSignal): Promise<HeldSession[]>
@@ -30,7 +32,7 @@ export type Reads = {
 
 type Unnumbered<Ask> = Ask extends unknown ? Omit<Ask, 'folder'> : never
 
-type Asked = { readonly ask: ReadsAsk; resolve(value: unknown): void; reject(error: unknown): void }
+type Asked = { readonly ask: ReadsAsk; begins(): void; readonly cost: ReturnType<typeof costOfCall>; resolve(value: unknown): void; reject(error: unknown): void }
 
 type Thread = { on<Answer>(ask: Unnumbered<ReadsAsk>, signal?: AbortSignal): Promise<Answer>; close(): void }
 
@@ -44,6 +46,7 @@ function startThread(folder: string): Thread {
     if (running !== undefined) return
     running = queue.shift()
     if (running === undefined) return
+    running.begins()
     worker ??= started()
     worker.postMessage(running.ask)
   }
@@ -55,7 +58,12 @@ function startThread(folder: string): Thread {
   }
   const started = (): Worker => {
     const starting = new Worker(new URL('./reads-worker.ts', import.meta.url).href, { env: { ...process.env } } as WorkerOptions)
-    starting.onmessage = ({ data: { value, error } }: MessageEvent<ReadsAnswered>) => settle(({ resolve, reject }) => (error === undefined ? resolve(value) : reject(new Error(error))))
+    starting.onmessage = ({ data: { value, error, cost: used } }: MessageEvent<ReadsAnswered>) =>
+      settle(({ cost, resolve, reject }) => {
+        cost(used)
+        if (error === undefined) resolve(value)
+        else reject(new Error(error))
+      })
     starting.onerror = (event) => {
       worker = undefined
       starting.terminate()
@@ -67,7 +75,7 @@ function startThread(folder: string): Thread {
     on: <Answer>(ask: Unnumbered<ReadsAsk>, signal?: AbortSignal) =>
       new Promise<Answer>((resolve, reject) => {
         signal?.throwIfAborted()
-        const waiting: Asked = { ask: { ...ask, folder }, resolve: resolve as (value: unknown) => void, reject }
+        const waiting: Asked = { ask: { ...ask, folder }, begins: running === undefined ? () => undefined : waitOfCall('in line'), cost: costOfCall(), resolve: resolve as (value: unknown) => void, reject }
         signal?.addEventListener('abort', () => {
           const at = queue.indexOf(waiting)
           if (at < 0) return

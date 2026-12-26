@@ -1,8 +1,12 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { appendRotated, countsLine, tally, timed } from '../src/work.ts'
+import { capture } from '../src/cmod/process.ts'
+import { costed } from '../src/processor.ts'
+import { startReads } from '../src/reads-thread.ts'
+import { appendRotated, countsLine, processLine, tally, timed, waitOfCall, workOfCall } from '../src/work.ts'
 
 test("the minute line lists each part's calls, time, and bytes read, then starts the next minute empty", async () => {
   countsLine()
@@ -35,4 +39,94 @@ test('the log keeps its lines, and moves aside once it holds 5 MB', () => {
   appendRotated(log, 'three\n')
   expect(readFileSync(log, 'utf8')).toBe('three\n')
   expect(readFileSync(`${log}.1`, 'utf8')).toHaveLength(5 * 1048576)
+})
+
+const countOf = (part: string, line: string) => {
+  const [, ms, waits = ''] = new RegExp(`${part} \\d+× (\\d+) ms(?: \\(([^)]*)\\))?`).exec(line) ?? []
+  return { ms: Number(ms), waits: Object.fromEntries(waits.split(', ').filter((each) => each !== '').map((each) => [each.replace(/^\d+ ms /, ''), Number.parseInt(each)])) }
+}
+
+const counting = (rounds: number) => `let x = 0; for (let i = 0; i < ${rounds}; i++) x += Math.sqrt(i); console.log(x > 0)`
+
+test('a call that only waits logs no work and names its wait, beside one whose program works', async () => {
+  countsLine()
+  const waits = timed('waits', async () => {
+    const waited = waitOfCall('claude')
+    await Bun.sleep(300)
+    waited()
+  })
+  const works = timed('works', () => capture([process.execPath, '-e', counting(2e8)]))
+  await Promise.all([waits(), works()])
+  const line = countsLine()
+
+  expect(countOf('waits', line).ms).toBe(0)
+  expect(countOf('waits', line).waits['claude']).toBeGreaterThanOrEqual(290)
+  expect(countOf('works', line).ms).toBeGreaterThan(50)
+  expect(Object.keys(countOf('works', line).waits)).toEqual([process.execPath.split('/').at(-1) ?? ''])
+})
+
+test('work told after another call ran still counts for the call that asked', async () => {
+  countsLine()
+  const one = timed('one', async () => {
+    const work = workOfCall()
+    await Bun.sleep(20)
+    work(40)
+  })
+  const other = timed('other', async () => Bun.sleep(5))
+  await Promise.all([one(), other()])
+
+  expect(countsLine()).toBe('other 1× 0 ms, one 1× 40 ms')
+})
+
+test('a read behind another waits in line, and only the first works for its own answer', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'cmod-claude-code-work-'))
+  const folder = join(home, 'projects', '-work-app')
+  const native = 'e0000000-0000-4000-8000-000000000000'
+  mkdirSync(folder, { recursive: true })
+  const row = (index: number) => JSON.stringify({ type: 'user', uuid: `a0000000-0000-4000-8000-${String(index).padStart(12, '0')}`, parentUuid: null, sessionId: native, cwd: '/work/app', timestamp: '2026-12-22T02:00:00.000Z', message: { role: 'user', content: 'x'.repeat(200) } })
+  writeFileSync(join(folder, `${native}.jsonl`), `${Array.from({ length: 5000 }, (_, index) => row(index)).join('\n')}\n`)
+  const before = process.env['CLAUDE_CONFIG_DIR']
+  process.env['CLAUDE_CONFIG_DIR'] = home
+  const reads = startReads(join(home, 'reads'))
+  try {
+    await reads.state(native)
+    countsLine()
+    const first = timed('first', () => reads.changes(native, { after: null }))
+    const second = timed('second', () => reads.state('e0000000-0000-4000-8000-00000000000f'))
+    await Promise.all([first(), second()])
+  } finally {
+    reads.close()
+    if (before === undefined) delete process.env['CLAUDE_CONFIG_DIR']
+    else process.env['CLAUDE_CONFIG_DIR'] = before
+  }
+  const line = countsLine()
+
+  expect(countOf('first', line).ms).toBeGreaterThan(5)
+  expect(countOf('first', line).waits['in line']).toBeUndefined()
+  expect(countOf('second', line).ms).toBeLessThan(countOf('first', line).ms)
+  expect(countOf('second', line).waits['in line']).toBeGreaterThan(5)
+})
+
+test.if(process.platform === 'darwin')('a file that is held shows as held, and work that queues for a processor does not', async () => {
+  const pipe = join(mkdtempSync(join(tmpdir(), 'cmod-claude-code-held-')), 'pipe')
+  spawnSync('mkfifo', [pipe])
+  Bun.spawn(['/bin/sh', '-c', 'sleep 0.4; echo opened > "$0"', pipe])
+  const file = await costed(() => readFileSync(pipe, 'utf8'))
+  const others = Array.from({ length: navigator.hardwareConcurrency }, () => Bun.spawn([process.execPath, '-e', counting(1e11)], { stdout: 'ignore' }))
+  const work = await costed(() => {
+    const before = process.threadCpuUsage()
+    while (process.threadCpuUsage(before).user < 50_000);
+  })
+  for (const other of others) other.kill()
+
+  expect(file.value).toBe('opened\n')
+  expect(file.cost.held).toBeGreaterThan(300)
+  expect(file.cost.work).toBeLessThan(50)
+  expect(work.cost.held).toBeLessThan(20)
+  expect(work.cost.work).toBeGreaterThanOrEqual(50)
+})
+
+test('the longest hold tells its work, and the time a file held it', () => {
+  expect(processLine({ work: 12.4, held: 0 })).toEndWith('longest hold 12 ms')
+  expect(processLine({ work: 3, held: 30_000 })).toEndWith('longest hold 3 ms (30000 ms held)')
 })

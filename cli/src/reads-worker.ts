@@ -1,4 +1,4 @@
-import { messageOf } from '@cmodjs/core/utils/text.js'
+import { costed } from './processor.js'
 import { changes, forgetDeleted, messages, sessions, state } from './reads.js'
 import { deleteSession, updateSession } from './session-files.js'
 import type { ReadsAnswered, ReadsAsk } from './reads-thread.js'
@@ -15,10 +15,4 @@ const answerOf = (ask: ReadsAsk): unknown => {
   return forgetDeleted(ask.folder, ask.natives)
 }
 
-self.onmessage = ({ data: ask }) => {
-  try {
-    self.postMessage({ value: answerOf(ask) })
-  } catch (error) {
-    self.postMessage({ error: messageOf(error) })
-  }
-}
+self.onmessage = ({ data: ask }) => void costed(() => answerOf(ask)).then((answered) => self.postMessage(answered))
