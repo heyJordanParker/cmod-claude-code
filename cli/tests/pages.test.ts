@@ -7,7 +7,7 @@ import type { PageAnswer, PageAt } from '../../types/index.js'
 import { servePages, type Pages } from '../src/pages.js'
 import { publicOnly } from '../src/public-only.js'
 
-const browserSession = 'cmod-claude-code-test'
+const browserSession = `cmod-claude-code-test-${process.pid}`
 
 const openSessions = () => spawnSync('agent-browser', ['session', 'list'], { encoding: 'utf8' }).stdout
 
