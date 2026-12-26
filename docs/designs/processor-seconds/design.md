@@ -11,8 +11,8 @@
 
 - **"processor seconds, not clock seconds"**: the time a program works on a processor. As dotfiles' accepted design says, each wait stands beside it in clock seconds, and the queue for a processor is left out.
 - **"everything"**: the program's log, the typing checks, the test suites, and the time of each mod's hook. All else here counts processor time already.
-- **"this models rust"**: rustc-perf, which dotfiles copied for all projects.
-- **"no more excuses"**: the work of other programs leaves every number.
+- **"this models rust"**: rustc-perf, as in all projects.
+- **"no more excuses"**: the load leaves every number.
 
 > oh, and I will review anything from Dent and php#; you review the rest & finish it without bothering me (just report after)
 > <cite>Jordan to Jarvis, 12-26</cite>
@@ -60,10 +60,10 @@ none
 - `keystroke-work.ts` and `keystroke-screen.py` in `scripts/` judge the keys of a live session by the clock. Nothing limits what arrives while a person types.
 
 ## Solution
-Each number is the work, then each wait by its name. A call counts only work done for it alone, and the queue for a processor is in no number. The typing scripts go, and `bun run speed` limits what arrives while a person types. A mod can't read its processor time, so the hook times stay.
+Each number is the work, then each wait by its name. A call counts only work done for it alone, and the queue for a processor is in no number. The check of a key judges its work, and `bun run speed` limits what arrives while a person types. A mod can't read its processor time, so the hook times stay.
 
 ## User's perspective
-An agent reads what our code costs and what it waits for, and sees a hanging test after 5 s. It gives up the time from a key to the screen, which is Claude Code's own.
+An agent reads what our code costs and what it waits for, and sees a hanging test after 5 s.
 
 ## UX
 A line of `serve.log`, for an agent that looks for what is slow:
@@ -101,20 +101,21 @@ flowchart TD
 
 **The main thread** serves all calls by turns, and Bun can't tell whose turn it is. So its work is one number. A call whose own work has to be judged runs on a thread: `fork` and `exportSession` move to one, as an import has today. "whole program" adds the threads that Bun reads files with.
 
-**The largest fork** gets the 1 s of every other fork, in work. On its own thread it is 232 to 249 ms alone, and 252 to 299 ms beside three busy threads.
+**The largest fork** gets the 1 s of every fork, in work. On its own thread it is 232 to 249 ms alone, and 252 to 299 ms beside three busy threads.
 
 **"held"** is the clock of an ask, or of the longest hold, less the time in which macOS says the program ran or stood ready to run (`ri_runnable_time`). So the queue for a processor is never in it: work that queued for 2.2 s gave 0, and a file held for 0.7 s gave 0.7. Beside busy threads it can show too little, and never the load. Linux has no such count, so its log leaves this out.
 
 **Typing.** A key runs no code of this mod: 80 keys in a session of 753 messages ran none of its hooks. The stall Jordan met came from what arrived: a changed Board title copied all 16,020 titles.
 - `bun run speed` gets one row for each thing that arrives in a session of 1,000 replies: a changed title that shows, one that does not, the accounts, what the session recalls, and a passed minute.
-- The limit is 2 ms of work. Today they are 0.1 to 0.6 ms. With the old copy of all titles put back, a changed title is 5.0 to 6.0 ms, so the check goes red.
-- So both scripts go. The speed standard's row for a key becomes "runs no hook of this mod", which `cmod sessions read hooks <session>` counts.
+- The limit is 2 ms of work. Today they are 0.1 to 0.6 ms. With the old copy of all titles put back, a changed title is 5.0 to 6.0 ms and the check goes red.
+- `keystroke-work.ts` goes, because it times hooks that a key no longer runs.
+- `keystroke-screen.py` stays, as the only measure of the whole chain from the press to the screen. It types into a session with the mod and one without, and judges the work a key costs each. The slowest 5% may differ by 50 ms. The time to the screen stands beside it as a wait. In 100 keys the slowest 5% began at 3.2 ms with the mod and 4.1 without it.
 
-**The suites.** `scripts/test.ts` runs `bun test --parallel=4` with Bun's own 5 s for each test, and the stopped ones once more with 2 minutes. suites.md holds its rules, and the two tests that can turn a correct run red today.
+**The suites.** `scripts/test.ts` runs `bun test --parallel=4` with Bun's own 5 s for each test, and the stopped ones once more with 2 minutes. suites.md holds its rules.
 
 **The hook times.** A mod inside Claude Code has `performance.now` and `Date`, and can't read its processor time. So `claude-code/src/register.ts` keeps its clock.
 
-1. **One Precedent?** Yes, rustc-perf, as in every project. It judges work alone, as each row here does.
+1. **One Precedent?** Yes, rustc-perf. It judges work alone, as each row here does.
 2. **Do the Modules' Precedents hold?** Yes. They don't change.
 3. **First principles?** For each call: its work, and each wait with its name, measured once, where it happens.
 4. **Does today's Architecture support it?** Yes. All programs start in `spawn`.
@@ -272,8 +273,9 @@ constructor's `bin/timed` counts a run the same way. Whether all projects share 
 ## Done when
 - `serve.log` on Jordan's Mac names the waits, and a fork of the largest session stands under 1 s of work in a minute with other calls.
 - `bun run test` in both folders ends with its work and waits, and the work differs by less than a fifth beside a program that keeps every core busy.
-- 40 keys in a session of 700 messages add no hook of this mod in `cmod sessions read hooks`, and no script judges a key by the clock.
+- `keystroke-screen.py` passes by work in a session of 700 messages.
 
 ## Revisions
-2. A call counts only its own work, and the queue for a processor is in no number. What arrives while a person types has a limit. Refused in revision 1: a call held its neighbors' work, "not named" held the load, and nothing limited what arrives.
+3. The check from the press to the screen stays, judged by work. Refused in revision 2: nothing measured the whole chain.
+2. Refused in revision 1: a call held its neighbors' work, "not named" held the load, and nothing limited what arrives.
 1. The first design.

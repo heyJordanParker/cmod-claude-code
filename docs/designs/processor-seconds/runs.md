@@ -39,7 +39,12 @@ A hidden session of Claude Code 2.1.358 with the released mod held 20 `ui.render
 
 A second hidden session, a fork with 753 messages since its last compaction, got 40 keys in 88 s and 40 more in 37 s. No hook of this mod ran in either.
 
-The processor time of a whole session was read from outside, in each quarter second, with a key and without one. With the mod, a key added 0 ms in one run and 8 ms in the next, by the median. At rest, the session with the mod and the one without differed by 2 to 10 ms. So a limit of 2 ms for each key can't be read there.
+The changed `keystroke-screen.py` typed 100 keys into two forks of that session, side by side, at a load near 130:
+
+- With the mod: 1.4 ms of work for a key by the median, and the slowest 5% from 3.2 ms. From the press to the screen 4 ms, and the slowest 5% from 45 ms.
+- Without it: 1.4 ms of work, and the slowest 5% from 4.1 ms. From the press to the screen 3 ms, and the slowest 5% from 47 ms.
+
+In an earlier trial, the processor time of a whole session was read from outside, in each quarter second, with a key and without one. With the mod, a key added 0 ms in one run and 8 ms in the next, by the median. At rest, the session with the mod and the one without differed by 2 to 10 ms. So a limit of 2 ms for each key can't be read there.
 
 ## What arrives while a person types
 
