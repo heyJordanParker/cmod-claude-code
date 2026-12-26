@@ -10,6 +10,7 @@ import { code } from './replies/code.js'
 import { emphasis, setCommands } from './replies/emphasis.js'
 import { messageRows } from './replies/messages.js'
 import { referencesIn } from './replies/references.js'
+import { titlesIn } from './replies/titles.js'
 import { program } from '../node_modules/@cmodjs/core/jobs/program.js'
 import { follow } from './follow.js'
 import { harnessSession } from './harness.js'
@@ -43,6 +44,7 @@ export const cmodClaudeCode = defineMod({
     const showPages = artifactsIn(mod, keysOf(mod), answers)
     emphasis(mod)
     blocks(mod)
+    const showTitles = titlesIn(mod)
     const showPictures = attachments(mod)
     code(mod)
     subagentsOf(mod)
@@ -57,7 +59,10 @@ export const cmodClaudeCode = defineMod({
     follow(mod, 'oneclaude/Pool', pool)
     follow(mod, 'cmod-claude-code/DefaultModel', keepsModel)
     follow(mod, 'cmod-claude-code/Pages', showPages)
-    follow(mod, 'cmod-claude-code/Pictures', showPictures)
+    follow(mod, 'cmod-claude-code/Pictures', (found) => {
+      const stops = [showPictures(found), showTitles(found)]
+      return () => stops.forEach((stop) => stop())
+    })
     follow(mod, 'cmod/Board', answers.showBoard)
     follow(mod, 'anyhost/KeyValue', answers.showShared)
   },

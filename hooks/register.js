@@ -8630,7 +8630,7 @@ function bytesOf2(hex) {
 var relayKinds = new Set(["act", "goal", "taskEnd"]);
 var forkKeys = new Set(["fork", "isBackground", "at", "source"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/claude-code/src/session.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/claude-code/src/session.ts
 var lockedRetryMs = [100, 300, 600];
 var timers2 = globalThis;
 async function whenUnlocked(write) {
@@ -8676,7 +8676,7 @@ function claudeCodeSession() {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/claude-code/src/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/claude-code/src/register.ts
 var runtime;
 var bound2;
 var permissionCheck;
@@ -9066,7 +9066,7 @@ function defineMod(definition) {
   return definition;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/harness.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/harness.ts
 var turns = new Map;
 function followTurns(addHook) {
   addHook("turn.start", (_claude, e, next) => {
@@ -9076,6 +9076,15 @@ function followTurns(addHook) {
   addHook("turn.complete", (_claude, e, next) => {
     if (turns.get(e.agentId ?? "") === e.turnId)
       turns.delete(e.agentId ?? "");
+    return next(e);
+  });
+}
+var reloadsWaiting = new Set;
+function followReloads(addHook) {
+  addHook("command.run", { command: "reload-plugins" }, (_claude, e, next) => {
+    for (const answer of reloadsWaiting)
+      answer();
+    reloadsWaiting.clear();
     return next(e);
   });
 }
@@ -9092,8 +9101,16 @@ function harnessSession(mod) {
       await claude.command.run({ command: "compact", ...keep === undefined ? {} : { args: keep } });
     },
     async reload() {
-      await claude.command.run({ command: "reload-skills" });
-      claude.clock.after(1, () => void claude.command.run({ command: "reload-plugins" }).catch((error) => mod.log(`cmod-claude-code could not reload this session's plugins: ${String(error)}`, { level: "error" })));
+      let isAnswered = false;
+      const ran = claude.command.run({ command: "reload-plugins" }).then(() => {
+        return;
+      }, (error) => {
+        if (!isAnswered)
+          throw error;
+        mod.log(`cmod-claude-code could not reload this session's plugins: ${String(error)}`, { level: "error" });
+      });
+      await Promise.race([new Promise((resolve) => reloadsWaiting.add(resolve)), ran]);
+      isAnswered = true;
     },
     async callTool({ name }, input) {
       const answered = await claude.agent.call({ tool: name, input });
@@ -9104,7 +9121,7 @@ function harnessSession(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/answers.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/answers.ts
 var answersSession = { answerDrafts: {}, answersSending: [] };
 var answersMemory = { answers: {}, pagesRefused: {} };
 var store = "cmod-claude-code";
@@ -9260,7 +9277,7 @@ function keepAnswers(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/keys.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/keys.ts
 var promptReadMs = 1000;
 function keysOf(mod) {
   const { claude } = engineOf(mod);
@@ -9292,7 +9309,7 @@ function keysOf(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/icons.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/icons.ts
 var icons2 = {
   check: { nerd: "", plain: "✓" },
   x: { nerd: "", plain: "✗" },
@@ -9350,7 +9367,7 @@ function iconNamed(name) {
   return icon === undefined ? undefined : drawnIn().hasNerdFont ? icon.nerd : icon.plain;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/follow.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/follow.ts
 function follow(mod, name, section) {
   let stop;
   let following;
@@ -9400,7 +9417,7 @@ function reader(mod, what, read) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/agents.ts
 var builtInType = "general-purpose";
 var agentColors = new Set(["red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"]);
 var uncolored = "inactive";
@@ -9451,7 +9468,7 @@ function agentWidget(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/widgets/context.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/widgets/context.tsx
 var contextMemory = { context: { tokens: null, window: null, compactsAt: null } };
 var cells = 12;
 function numberIn(breakdown, key) {
@@ -9508,12 +9525,12 @@ function contextWidget(mod) {
   sessions.current.onUsageChange(take);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/hooks/clients.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/hooks/clients.ts
 var star = (artifact) => Client({ key: `page-star:${artifact}`, module: "./star.tsx", width: 1, height: 1, props: {} });
 var pageInput = (artifact, key, { x, y, columns, rows }, takesKeys) => Box({ position: "absolute", top: y, left: x, width: columns, height: rows, children: [Client({ key, module: "./page-input.tsx", width: columns, height: rows, props: { artifact, x, y, takesKeys } })] });
 var optionsInput = (region, key) => Box({ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", children: [Client({ key, module: "./page-input.tsx", width: "100%", height: "100%", props: { artifact: region, x: 0, y: 0, takesKeys: true } })] });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/pages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/pages.ts
 var placeKey = /(?:^|[^a-z-])(page|page-star):(ar_[a-z2-7]{12})$/;
 var screen;
 var places = new Map;
@@ -9877,11 +9894,15 @@ function plainText(node) {
   return node.children.map(plainText).join(node.type === "tableRow" ? "\t" : `
 `);
 }
+function markdownBlocks(text, kind) {
+  const blocks = parsed(text, 0).filter((block) => block.type === kind.markdown);
+  return blocks.map((block) => block.props);
+}
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/emphasis.ts
 import { fromMarkdown as fromMarkdown2, gfm as gfm2, gfmFromMarkdown as gfmFromMarkdown2 } from "./cmod-vendor-markdown.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/attachments.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/attachments.ts
 var address = "attachment:";
 function fileOf(node) {
   if (node.type !== "link" && node.type !== "image" || node.url?.startsWith(address) !== true)
@@ -9991,7 +10012,7 @@ function attachments(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/references.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/references.ts
 var referencesMemory = { titles: {}, hrefs: {}, clockTimes: {}, timesDrawnAt: 0 };
 var referenceChip = { color: "suggestion", backgroundColor: "userMessageBackground" };
 var shownIn;
@@ -10195,7 +10216,7 @@ function referencesIn(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/emphasis.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/emphasis.ts
 var buttonsSession = { buttons: {} };
 var buttons;
 var drawnButtons = new Set;
@@ -10519,7 +10540,7 @@ function emphasis(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/options.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/options.ts
 var optionsMemory = { optionFiles: {}, optionViews: {} };
 var firstView = { tab: 0, row: 0, open: null, typing: null, isHeld: false, regions: 0 };
 var pickOf = (question, option) => `pick ${question} ${option}`;
@@ -10868,7 +10889,7 @@ function optionsIn(mod, keys, answers, shownOf) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/artifacts.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/artifacts.ts
 var artifactsMemory = { artifacts: {} };
 var columnsMax = 80;
 var address2 = /^artifact:(ar_[a-z2-7]{12})$/;
@@ -10877,6 +10898,7 @@ var dark = { background: "#000000", foreground: "#ffffff", card: "#373737", prim
 var light = { background: "#ffffff", foreground: "#000000", card: "#f0f0f0", primary: "#d77757", "primary-foreground": "#ffffff", secondary: "#f0f0f0", muted: "#f0f0f0", "muted-foreground": "#666666", accent: "#5769f7", "accent-foreground": "#ffffff", destructive: "#ab2b3f", border: "#cccccc", input: "#999999", ring: "#5769f7", "chart-1": "#5769f7", "chart-2": "#2c7a39", "chart-3": "#966c1e", "chart-4": "#d77757", "chart-5": "#8700ff" };
 var whole = (colors) => ({ ...colors, "card-foreground": colors.foreground, popover: colors.card, "popover-foreground": colors.foreground, "secondary-foreground": colors.foreground });
 var themes = { dark: { appearance: "dark", colors: whole(dark) }, light: { appearance: "light", colors: whole(light) } };
+var themeNow = () => themes[drawnIn().theme.startsWith("light") ? "light" : "dark"];
 var drawnFor2;
 var artifactOf = (node) => node.type === "image" ? address2.exec(node.url ?? "")?.[1] : undefined;
 var holdsArtifact = (node) => (node.children ?? []).some((child) => artifactOf(child) !== undefined);
@@ -10972,7 +10994,7 @@ function artifactsIn2(mod, keys, answers) {
   };
   const drawPage = (id, shown, columns) => {
     drewPage();
-    const theme = themes[drawnIn().theme.startsWith("light") ? "light" : "dark"];
+    const theme = themeNow();
     const look = looks.get(id);
     if (look === undefined || look.columns !== columns || look.theme !== theme) {
       looks.set(id, { columns, theme });
@@ -11014,7 +11036,7 @@ function artifactsIn2(mod, keys, answers) {
   return pages.section;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/blocks.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/blocks.ts
 var blocksMemory = { openedDetails: {} };
 var header = /^\s*<header\b([^>]*)>([\s\S]*?)<\/header\s*>\s*$/i;
 var bannerColors = { saddlebrown: "#8b4513", maroon: "#800000", darkolivegreen: "#556b2f", darkslategray: "#2f4f4f", midnightblue: "#191970", indigo: "#4b0082", dimgray: "#696969" };
@@ -11032,18 +11054,6 @@ var barRows = 999;
 var calloutHead = /^\[!([A-Za-z][\w-]*)\][+-]?(?:[ \t]+(.*))?$/;
 function rule(character, columns, color) {
   return Box({ flexGrow: 1, height: 1, overflow: "hidden", children: Text({ color, children: character.repeat(Math.max(columns, 1)) }) });
-}
-function headingOf(source, depth, columns) {
-  const [node] = parsed2(source);
-  const children = node?.children ?? [];
-  const title = wrappedOf(segmentsOf(children, { bold: true }));
-  if (depth === 1)
-    return Box({ flexDirection: "column", children: [rule("━", columns, "claude"), title, rule("━", columns, "claude")] });
-  if (depth === 2)
-    return Box({ flexDirection: "column", children: [title, rule("━", columns, "claude")] });
-  if (depth === 3)
-    return Box({ columnGap: 1, children: [Box({ flexShrink: 0, children: title }), rule("─", columns, "claude")] });
-  return wrappedOf(segmentsOf(children, { bold: true, italic: true, underline: true }));
 }
 function markerOf(list, item, index, isSubitem) {
   if (list.ordered === true)
@@ -11124,7 +11134,6 @@ function quoteOf(source) {
   return Box({ paddingLeft: 2, flexDirection: "column", children: [bar, ...drawn, ...cited === undefined ? [] : [wrappedOf(segmentsOf(cited.cite, { color: "inactive" }))]] });
 }
 function blocks(mod) {
-  mod.styles.add({ kind: Heading, render: (_current, { source, depth, columns }) => headingOf(source, depth, columns) });
   mod.styles.add({ kind: ThematicBreak, render: (_current, { columns }) => rule("─", columns, "inactive") });
   mod.styles.add({
     kind: HtmlBlock,
@@ -11167,7 +11176,7 @@ function blocks(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/code.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/code.ts
 var header2 = "subtle";
 var body = "userMessageBackground";
 var rowColors = { "+": "diffAdded", "-": "diffRemoved" };
@@ -11292,7 +11301,7 @@ function code(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/store.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/store.ts
 function storeOf(mod) {
   return cmodStore(engineOf(mod).claude);
 }
@@ -11301,7 +11310,7 @@ async function readJson2(path) {
   return text === undefined ? undefined : JSON.parse(text);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/replies/messages.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/messages.ts
 var nothingShown = { pictures: [], artifacts: [] };
 var unknownRetryMs = 60000;
 var messagesMemory = { senders: {}, mods: {} };
@@ -11443,6 +11452,91 @@ function messageRows(mod) {
       return posted === undefined ? row(from.name, snippetOf(text)) : withShown(row(from.name, subjectOf(posted.text), true, posted.channel), shownIn2(messageIn(text)));
     }
   });
+}
+
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/replies/titles.ts
+var titlesMemory = { titlePictures: {} };
+var keptTitles = 512;
+var besideTitle = 8;
+var usualCell = { width: 18, height: 40 };
+var cell = usualCell;
+var drawsPictures = false;
+var opening;
+var picturePrograms = ["ghostty", "herdr"];
+function followTitles(addHook) {
+  addHook("ui.render", { component: "AssistantMessage" }, async (claude, e, next) => {
+    const [program, term, { value }] = await Promise.all([claude.env.get("TERM_PROGRAM"), claude.env.get("TERM"), claude.state.get({ plugin: "engine", key: "cellPixels" })]);
+    drawsPictures = picturePrograms.includes(program ?? "") || term === "xterm-kitty";
+    cell = value ?? usualCell;
+    const { text, isFirstOfReply } = e.props;
+    const source = isFirstOfReply && text.trimStart().startsWith("#") ? markdownBlocks(text, Heading)[0]?.source : undefined;
+    if (source !== undefined)
+      opening = { reply: e.requestId, source };
+    return next(e);
+  });
+}
+var plainLooks = ["bold", "italic", "color", "backgroundColor"];
+function runsOf3(segments) {
+  const { colors } = themeNow();
+  const isDrawn = ({ element, press, look }) => element === undefined && press === undefined && Object.keys(look).every((key) => plainLooks.includes(key)) && (look.color === undefined || look.color === codeChip.color) && (look.backgroundColor === undefined || look.color !== undefined);
+  if (!segments.every(isDrawn))
+    return;
+  return segments.map(({ text, look }) => ({ text: text.replace(/\s/g, " "), color: String(look.color === undefined ? colors.foreground : colors.accent), ...look.backgroundColor === undefined ? {} : { background: String(colors.muted) } }));
+}
+function titlesIn(mod) {
+  let provider;
+  const asked = new Set;
+  const keep = (titles) => void (mod.state.memory.titlePictures = Object.fromEntries(Object.entries(titles).slice(-keptTitles)));
+  const ask = (key, at) => {
+    if (provider === undefined || asked.has(key))
+      return;
+    asked.add(key);
+    provider.title(at).then((picture) => {
+      asked.delete(key);
+      keep({ ...mod.state.memory.titlePictures, [key]: picture });
+    }, (error) => mod.log(`cmod-claude-code draws a title as text, because its program made no picture of it: ${messageOf(error)}`, { level: "warning" }));
+  };
+  const copyOf = (key, words) => Button({
+    plain: true,
+    key: `copy-title:${key}`,
+    label: "Copy",
+    children: Text({ color: "inactive", children: drawnIn().hasNerdFont ? "\uDB80\uDD8F " : "Copy" }),
+    onPress: ({ surface }) => void engineOf(mod).claude.ui.copy(surface === "browser" || surface === "herdr" ? { text: words } : { text: words, surface }).catch((error) => mod.log(`cmod-claude-code could not copy a title: ${messageOf(error)}`, { level: "warning" }))
+  });
+  mod.styles.add({
+    kind: Heading,
+    render: (_current, { source, depth, columns, surface, id }) => {
+      const children = parsed2(source)[0]?.children ?? [];
+      const segments = segmentsOf(children, { bold: true });
+      const text = wrappedOf(segments);
+      if (depth > 3)
+        return Box({ marginBottom: -1, children: text });
+      const level = depth;
+      const isOpening = opening !== undefined && opening.reply === id && opening.source === source;
+      const free = level === 1 || isOpening ? 0 : 1;
+      const runs = drawsPictures && surface === "terminal" ? runsOf3(segments) : undefined;
+      const at = runs === undefined ? undefined : { runs, level, columns: Math.max(1, columns - besideTitle), cell };
+      const key = JSON.stringify(at);
+      const picture = at === undefined ? null : mod.state.memory.titlePictures[key];
+      if (at !== undefined && picture === undefined)
+        ask(key, at);
+      if (picture === null || picture === undefined)
+        return Box({ marginTop: free + (level === 3 || isOpening && picture === null ? 0 : 1), children: text });
+      const words = children.map(plainOf).join("");
+      return Box({
+        marginTop: free,
+        width: picture.columns + besideTitle - 2,
+        height: picture.rows,
+        children: [Image({ key: `title:${key}`, source: { png: picture.png }, columns: picture.columns, rows: picture.rows, label: words }), Box({ position: "absolute", left: picture.end + 2, bottom: 0, children: copyOf(key, words) })]
+      });
+    }
+  });
+  return (found) => {
+    provider = found;
+    asked.clear();
+    keep(mod.state.memory.titlePictures);
+    return () => void (provider = undefined);
+  };
 }
 
 // node_modules/@cmodjs/core/jobs/program.js
@@ -11763,7 +11857,7 @@ function addressOf(line) {
 // node_modules/@cmodjs/core/path.js
 import { basename as basename4, dirname as dirname2, extname, isAbsolute, join, normalize, relative, resolve as resolve6 } from "./cmod-vendor.js";
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/profile.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/profile.ts
 function tellProfile(mod) {
   const { claude } = engineOf(mod);
   let told;
@@ -11786,7 +11880,7 @@ function tellProfile(mod) {
   sessions.current.onSessionStart(() => tell.refresh());
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/own-model.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/own-model.ts
 var ownModelSession = { flagged: null };
 var longestWait = 16;
 var isFlag = false;
@@ -11877,10 +11971,10 @@ function ownModel(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/person-only.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/person-only.ts
 var personOnly = new Set(["batch", "deep-research", "design-sync", "doctor", "run-skill-generator", "verify"]);
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/skills.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/skills.ts
 var dayMs2 = 86400000;
 var filelessSources = new Set(["built-in", "syncedSkills"]);
 function keepSkills(mod) {
@@ -11914,7 +12008,7 @@ function keepSkills(mod) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/subagents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/subagents.ts
 var forkType = "fork";
 var startMs = 120000;
 var builtInType2 = "general-purpose";
@@ -12143,7 +12237,7 @@ function oneLine(error) {
   return messageOf(error).replace(/\s*\n\s*/g, " ");
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/roles/roles.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/roles/roles.tsx
 var rolesMemory = { roles: null, sessionRoles: [] };
 function RoleBadge({ role }) {
   return role.color === "" ? /* @__PURE__ */ h(Badge, null, role.name) : /* @__PURE__ */ h(Badge, {
@@ -12253,7 +12347,7 @@ function rolesOf(mod) {
   refresh();
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/status.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/status.ts
 var PROBLEMS = {
   "proxy-down": "proxy unreachable",
   "plugin-off": "plugin off",
@@ -12344,7 +12438,7 @@ function withRest(head, rest, unit) {
 var BAR_WIDTH = 22;
 var CAP_LEFT = "";
 var CAP_RIGHT = "";
-function runsOf3(cells) {
+function runsOf4(cells) {
   return cells.reduce((runs, cell) => {
     const last = runs.at(-1);
     if (last !== undefined && last.color === cell.color && last.background === cell.background && last.isDim === cell.isDim)
@@ -12388,7 +12482,7 @@ function plural(count, word) {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/pool-bar.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/pool-bar.tsx
 var STEPS = BAR_WIDTH * 8;
 var stepped = (share) => Math.round(share * STEPS) / STEPS;
 function steppedBar(shown) {
@@ -12419,7 +12513,7 @@ function drawCells(cells) {
   }, cell.text));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/pool-line.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/pool-line.tsx
 var paceText = ({ ahead, when }) => when === undefined ? pace(ahead) : `${pace(ahead)} ${when}`;
 function factText(facts) {
   return facts.map((fact) => typeof fact === "string" ? fact : paceText(fact)).join(" · ");
@@ -12517,7 +12611,7 @@ function PoolLine({ line, isOpen, onToggle, onTrouble }) {
   }))));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/weekly-resets.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/weekly-resets.tsx
 var DAYS = 8;
 var HOUR_MS = 60 * 60 * 1000;
 var DAY_MS = 24 * HOUR_MS;
@@ -12568,7 +12662,7 @@ function runsOutAt(used, opened, now) {
   return pace === 0 ? Infinity : now + (1 - used) / pace;
 }
 function weekOf({ open, out, close }, nowCell, cells, isNearlyEmpty) {
-  return runsOf3(Array.from({ length: cells }, (_, cell) => {
+  return runsOf4(Array.from({ length: cells }, (_, cell) => {
     if (cell < open || cell >= close)
       return { text: "╌", color: "inactive", isDim: true };
     const color = cell < nowCell ? "subtle" : isNearlyEmpty ? "error" : "inactive";
@@ -12605,7 +12699,7 @@ function WeeklyResets({ calendar, width }) {
   ]));
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/usage.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/usage.ts
 var PERIODS = [["quarter", "90 days"], ["month", "30 days"], ["week", "7 days"], ["yesterday", "Yesterday"], ["today", "Today"]];
 var BREAKDOWNS = [["account", "Account"], ["model", "Model"], ["agent", "Agent"], ["project", "Project"], ["worktree", "Worktree"], ["time", "Time"]];
 var UNITS = [["cost", "Cost"], ["tokens", "Tokens"]];
@@ -12681,7 +12775,7 @@ function dailyChart(table, units) {
   return { peak: amount(peak, units), rows, first: dayLabel(table.days[0]?.day ?? table.today), last: dayLabel(table.days.at(-1)?.day ?? table.today) };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/accounts.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/accounts.tsx
 var COMBINED = "Combined usage";
 var GAP2 = 2;
 var INSET = 3;
@@ -13186,7 +13280,7 @@ function LogSection({ log }) {
   ]);
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/pool.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/pool.tsx
 var ACTIVE_READ_MS = 30000;
 var REST_READ_MS = 60000;
 function poolSection(mod) {
@@ -13331,7 +13425,7 @@ function poolSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/totalrecall/recall.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/totalrecall/recall.tsx
 var recallMemory = { recall: null };
 var colors = { global: "magenta", user: "blue", project: "green", local: "yellow" };
 function recallWidget() {
@@ -13367,7 +13461,7 @@ function recallSection(mod) {
   };
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/oneclaude/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/oneclaude/state.ts
 var poolGlobal = { poolView: null };
 var poolMemory = {
   poolView: null,
@@ -13380,14 +13474,14 @@ var poolMemory = {
   resetting: null
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/state.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/state.ts
 var initialState = {
   session: { ...answersSession, ...messagesSession, ...buttonsSession, ...ownModelSession },
   global: { ...poolGlobal },
-  memory: { ...agentMemory, ...answersMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...optionsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...poolMemory }
+  memory: { ...agentMemory, ...answersMemory, ...artifactsMemory, ...attachmentsMemory, ...blocksMemory, ...contextMemory, ...messagesMemory, ...optionsMemory, ...recallMemory, ...referencesMemory, ...rolesMemory, ...titlesMemory, ...poolMemory }
 };
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/mod.tsx
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/mod.tsx
 var cmodClaudeCode = defineMod({
   name: "cmod-claude-code",
   state: initialState,
@@ -13408,6 +13502,7 @@ var cmodClaudeCode = defineMod({
     const showPages = artifactsIn2(mod, keysOf(mod), answers);
     emphasis(mod);
     blocks(mod);
+    const showTitles = titlesIn(mod);
     const showPictures = attachments(mod);
     code(mod);
     subagentsOf(mod);
@@ -13418,13 +13513,16 @@ var cmodClaudeCode = defineMod({
     follow(mod, "oneclaude/Pool", pool);
     follow(mod, "cmod-claude-code/DefaultModel", keepsModel);
     follow(mod, "cmod-claude-code/Pages", showPages);
-    follow(mod, "cmod-claude-code/Pictures", showPictures);
+    follow(mod, "cmod-claude-code/Pictures", (found) => {
+      const stops = [showPictures(found), showTitles(found)];
+      return () => stops.forEach((stop) => stop());
+    });
     follow(mod, "cmod/Board", answers.showBoard);
     follow(mod, "anyhost/KeyValue", answers.showShared);
   }
 });
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/src/restarted-agents.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/src/restarted-agents.ts
 var unfinished = /^<task-notification>[\s\S]*before the previous session ended/;
 var taskId = /<task-id>([^<]+)<\/task-id>/g;
 var cmodId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -13438,11 +13536,13 @@ function leaveOutRestartedAgents(addHook) {
   });
 }
 
-// ../../../../../tmp/cmod-publish-cmod-claude-code-9URteL/release/hooks/register.ts
+// ../../../../../tmp/cmod-publish-cmod-claude-code-xnpctA/release/hooks/register.ts
 function register(addHook, options) {
   followTurns(addHook);
+  followReloads(addHook);
   followFlags(addHook);
   followPages(addHook);
+  followTitles(addHook);
   leaveOutRestartedAgents(addHook);
   registerMod(addHook, cmodClaudeCode, options);
 }
