@@ -7,6 +7,11 @@ What changed in each version of cmod-claude-code, for the people who use it. cmo
 ### Fixed
 
 - A drag in a page follows your hand sooner, because its moves no longer wait for each other.
+
+## [0.8.4]
+
+### Fixed
+
 - cmod's list of your mods is current again after you install, update, or link one while sessions run in many folders.
 
 ## [0.8.3]
