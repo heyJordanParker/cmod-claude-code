@@ -10,6 +10,8 @@ import { messageOf } from '@cmodjs/core/utils/text.js'
 import { cmodVersion } from './export.js'
 import { home, listFiles, readJson, readText, tilde, writeAtomically } from './files.js'
 import { readPlugin, type Plugin } from './plugin.js'
+import { pluginSettingsOf } from './plugin-settings.js'
+import { sharedAnswer } from '../shared-answer.js'
 import { capture, run, runAttached, spawn, type Captured } from './process.js'
 import { configRoot, indentation, linkedEntries, linkedMarketplaceFile, linkedPlugins, pluginFolders, removePluginFolder, type LinkedEntry } from './settings.js'
 import { changeLinks, storePath, type LinksChange } from './store.js'
@@ -89,8 +91,18 @@ export async function installedCopyFromFiles(name: string): Promise<string | und
   return (copies.find((copy) => enabled[copy.id] === true) ?? copies[0])?.installPath
 }
 
+const pluginLists = new Map<string, () => Promise<string>>()
+
+// cmod asks for every folder with a running session at once, and Claude Code gives folders with the same plugin settings the same list.
+async function pluginListText(folder: string): Promise<string> {
+  const { key, cwd } = await pluginSettingsOf(folder)
+  const shared = pluginLists.get(key) ?? sharedAnswer(() => run([claudeCode(), 'plugin', 'list', '--json'], { cwd }))
+  pluginLists.set(key, shared)
+  return shared()
+}
+
 export async function readPluginList(folder?: string): Promise<{ installed: InstalledPlugin[]; builtIn: BuiltInPlugin[] }> {
-  const entries = parse(await run([claudeCode(), 'plugin', 'list', '--json'], folder === undefined ? {} : { cwd: folder }), 'claude plugin list --json')
+  const entries = parse(await pluginListText(folder ?? process.cwd()), 'claude plugin list --json')
   if (!Array.isArray(entries)) throw new Error('claude plugin list --json printed no list. Update Claude Code to 2.1.289 or later.')
   const linked = new Map((await linkedPlugins()).map((plugin) => [plugin.id, plugin.folder]))
   const isBuiltIn = (entry: Record<string, unknown>) => typeof entry['installPath'] !== 'string' && !linked.has(String(entry['id']))

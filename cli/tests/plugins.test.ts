@@ -123,6 +123,36 @@ test('plugins asks Claude Code once, and answers where each plugin came from and
   expect(readFileSync(join(home, 'calls'), 'utf8')).toBe('plugin list --json\n'.repeat(2))
 })
 
+test('forty folders asked at once start Claude Code at most four times, and a folder that sets its own plugins gets its own list', async () => {
+  const root = install('demo')
+  const folders = Array.from({ length: 40 }, (_, index) => join(home, `project-${index}`))
+  for (const folder of folders) mkdirSync(join(folder, '.git'), { recursive: true })
+  write({ 'project-7/.claude/settings.local.json': { enabledPlugins: { 'demo@market': false } }, 'project-7/src/a.ts': '', 'project-8/.claude/settings.json': { model: 'opus' } })
+  const listed = (enabled: boolean) => JSON.stringify([{ id: 'demo@market', version: '1.0.0', scope: 'user', enabled, installPath: root }])
+  writeFileSync(program, `#!/bin/sh\necho "$PWD" >> ${home}/calls\ncase "$PWD" in */project-7*) echo '${listed(false)}' ;; *) echo '${listed(true)}' ;; esac\n`)
+  chmodSync(program, 0o755)
+
+  const lists = await Promise.all([...folders, join(home, 'project-7/src')].map((path) => plugins({ path })))
+  expect(readFileSync(join(home, 'calls'), 'utf8').trim().split('\n').length).toBeLessThanOrEqual(4)
+  expect(lists.map(([plugin]) => plugin?.isEnabled)).toEqual([...folders.map((_, index) => index !== 7), false])
+})
+
+test('a list asked for after a change holds it, also while an older list still runs', async () => {
+  const root = install('demo')
+  const entry = JSON.stringify([{ id: 'demo@market', version: '1.0.0', scope: 'user', enabled: true, installPath: root }])
+  write({ list: '[]' })
+  writeFileSync(program, `#!/bin/sh\nlist=$(cat ${home}/list)\necho started >> ${home}/calls\nwhile [ ! -f ${home}/go ]; do :; done\necho "$list"\n`)
+  chmodSync(program, 0o755)
+
+  const before = plugins()
+  while (!existsSync(join(home, 'calls'))) await Bun.sleep(1)
+  write({ list: entry })
+  const after = plugins()
+  write({ go: '' })
+  expect(await before).toEqual([])
+  expect((await after).map(({ id }) => id)).toEqual(['demo@market'])
+})
+
 test('an update runs in the scope and folder of its own install, and one whose folder is gone names that folder', async () => {
   const root = install('demo')
   write({ 'app/README.md': '' })
