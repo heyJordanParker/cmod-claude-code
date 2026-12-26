@@ -6,6 +6,7 @@ import type { AddHook } from '../claude-code/src/register.js'
 import { cmodClaudeCode } from '../src/mod.js'
 import { followPages } from '../src/pages.js'
 import type { PageEvent } from '../types/index.js'
+import { clockOf } from './clock.js'
 
 const id = 'ar_cccccccccccc'
 
@@ -54,28 +55,7 @@ async function options({ file: shown = file, version = 1, held = [], take = asyn
       ...(shared === undefined ? [] : [{ name: 'anyhost/KeyValue' as const, mod: 'anyhost', program: 'anyhost', methods: { all: async () => shared, set: async (_store: string, key: string, value: unknown) => void (shared[key] = value) } }]),
     ],
   })
-  const timers: { at: number; every?: number; run(): unknown }[] = []
-  let now = 0
-  const timer = (ms: number, run: () => unknown, every?: number) => {
-    const each = { at: now + ms, run, ...(every === undefined ? {} : { every }) }
-    timers.push(each)
-    return { cancel: () => void (timers.includes(each) && timers.splice(timers.indexOf(each), 1)) }
-  }
-  tested.fakes.clock.after = (ms, run) => {
-    if (ms === 1000) return timer(ms, run)
-    const real = setTimeout(run, ms)
-    return { cancel: () => clearTimeout(real) }
-  }
-  tested.fakes.clock.every = (ms, run) => timer(ms, run, ms)
-  const pass = async (ms: number) => {
-    now += ms
-    for (const each of timers.filter(({ at }) => at <= now)) {
-      if (each.every === undefined) timers.splice(timers.indexOf(each), 1)
-      else each.at = now + each.every
-      await each.run()
-    }
-    await tested.settle()
-  }
+  const { pass } = clockOf(tested)
   await tested.start()
   await tested.settle()
   const hooks: Record<string, (engine: unknown, e: unknown, next: (e: unknown) => unknown) => Promise<unknown>> = {}

@@ -3,6 +3,7 @@ import { Prompt, Reply } from '../node_modules/@cmodjs/core/mod.js'
 import { elements, findElement } from '../node_modules/@cmodjs/core/testing/fake-elements.js'
 import { testMod } from '../node_modules/@cmodjs/core/testing.js'
 import { cmodClaudeCode } from '../src/mod.js'
+import { clockOf } from './clock.js'
 
 process.env.TZ = 'Europe/Sofia'
 
@@ -13,31 +14,12 @@ const start = Date.parse('2026-12-20T12:30:00Z')
 afterEach(() => void setSystemTime())
 
 function atNoon() {
-  setSystemTime(new Date(start))
   const tested = testMod(cmodClaudeCode)
-  const timers: { readonly at: number; readonly run: () => unknown; isStopped: boolean }[] = []
-  tested.fakes.clock.after = (ms, run) => {
-    if (ms < 1000) {
-      setTimeout(run, ms)
-      return { cancel: () => undefined }
-    }
-    const timer = { at: Date.now() + ms, run, isStopped: false }
-    timers.push(timer)
-    return { cancel: () => void (timer.isStopped = true) }
-  }
+  const clock = clockOf(tested, start)
   const pass = async (until: number) => {
     let redraws = 0
-    for (;;) {
-      const next = timers.filter(({ isStopped }) => !isStopped).sort((a, b) => a.at - b.at)[0]
-      if (next === undefined || next.at > until) break
-      next.isStopped = true
-      setSystemTime(new Date(next.at))
-      const drawnAt = tested.state.memory.timesDrawnAt
-      await next.run()
-      await tested.settle()
-      if (tested.state.memory.timesDrawnAt !== drawnAt) redraws += 1
-    }
-    setSystemTime(new Date(until))
+    for (let drawnAt = tested.state.memory.timesDrawnAt; await clock.next(until - Date.now()); drawnAt = tested.state.memory.timesDrawnAt) if (tested.state.memory.timesDrawnAt !== drawnAt) redraws += 1
+    setSystemTime(until)
     return redraws
   }
   const line = async (text: string) => (await tested.lines(Reply, { text } as never)).join('\n').trim()

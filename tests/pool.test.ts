@@ -6,6 +6,7 @@ import { cmodClaudeCode } from '../src/mod.js'
 import { contextHidden } from './layout.js'
 import { clockOf, FRAME_MS } from '../src/oneclaude/status.js'
 import type { PoolView, Status } from '../types/index.js'
+import { clockOf as handClock } from './clock.js'
 
 const now = '2026-10-15T16:00:00Z'
 
@@ -71,27 +72,9 @@ test('the line names the problem oneclaude reports while the pool answers nothin
 async function paced() {
   const view: { current: PoolView } = { current: { reading: { status, blocks: {} }, problem: null } }
   const tested = withPool(view)
-  const timers: { readonly ms: number; readonly run: () => unknown }[] = []
-  tested.fakes.clock.every = (ms, run) => {
-    const timer = { ms, run }
-    timers.push(timer)
-    return { cancel: () => void timers.splice(timers.indexOf(timer), 1) }
-  }
-  // The wait between two redraws of a session at rest, which the library keeps.
-  let redraws: (() => unknown)[] = []
-  tested.fakes.clock.after = (ms, run) => {
-    if (ms === 60_000) return redraws.push(run), { cancel: () => void (redraws = redraws.filter((each) => each !== run)) }
-    // The library starts a repeat with one wait, so a bar's first frame is not left to the real clock.
-    const timer = setTimeout(run, ms <= FRAME_MS ? 0 : ms)
-    return { cancel: () => clearTimeout(timer) }
-  }
+  const { pass, periods } = handClock(tested)
   await tested.start()
   await tested.settle()
-  const pass = async (ms: number) => {
-    if (ms === 60_000) for (const redraw of redraws.splice(0)) redraw()
-    for (const timer of timers.filter((each) => each.ms === ms)) timer.run()
-    await tested.settle()
-  }
   // The mod hears a change some time after it was told, and settle does not wait for it. This listener hears it right after the mod does.
   const [pool] = await providers('oneclaude/Pool')
   let heard = () => undefined as void
@@ -108,7 +91,6 @@ async function paced() {
     await tested.settle()
   }
   const line = async () => (await tested.lines(BelowPrompt)).join('\n')
-  const periods = () => timers.map(({ ms }) => ms).filter((ms) => ms === 30_000 || ms === 60_000)
   return { tested, pass, told, look, line, periods }
 }
 
@@ -117,10 +99,10 @@ test('an active session reads the pool once for every change oneclaude tells wit
 
   await told(0.6)
   await told(0.7)
-  await pass(60_000)
+  await pass(29_000)
   expect(await line()).toContain('58%')
 
-  await pass(30_000)
+  await pass(1000)
   expect(await line()).toContain('70%')
 
   await told(0.8)
@@ -194,7 +176,6 @@ test('no pool line shows while oneclaude provides nothing', async () => {
 
 test('a status oneclaude fails to answer while it starts is asked again, and the line fills once it answers', async () => {
   let isStarting = true
-  const retries: (() => void)[] = []
   const tested = testMod(cmodClaudeCode, {
     files: contextHidden,
     providers: [
@@ -216,20 +197,12 @@ test('a status oneclaude fails to answer while it starts is asked again, and the
       },
     ],
   })
-  tested.fakes.clock.after = (ms, run) => {
-    if (ms === 1000) return retries.push(run), { cancel: () => undefined }
-    const timer = setTimeout(run, ms)
-    return { cancel: () => clearTimeout(timer) }
-  }
-  const retry = async () => {
-    for (const run of retries.splice(0)) run()
-    await tested.settle()
-  }
+  const clock = handClock(tested)
   await tested.start()
   await tested.settle()
   const waiting = (await tested.lines(BelowPrompt)).join('\n')
   isStarting = false
-  await retry()
+  await clock.pass(1000)
 
   expect(waiting).toContain('oneclaude: reading accounts')
   expect((await tested.lines(BelowPrompt)).join('\n')).toContain('58% · 9% under')
