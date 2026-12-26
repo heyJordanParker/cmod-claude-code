@@ -17,7 +17,7 @@ test('a model request Claude Code exported becomes a cmod request', () => {
   expect(translate(recorded)).toEqual({ model: 'claude-haiku-5-5', kind: 'turn', input: 3387, output: 238, cacheRead: 17978, cacheCreation: 0, costUsd: 0.00063748, durationMs: 1840 })
 })
 
-for (const [source, kind] of [['compact', 'compaction'], ['agent:builtin:Explore', 'subagent'], ['generate_session_title', 'other']] as const) {
+for (const [source, kind] of [['compact', 'compaction'], ['agent:builtin:Explore', 'subagent'], ['plugin_model_complete', 'mod'], ['web_search_tool', 'other'], ['generate_session_title', 'other']] as const) {
   test(`a request from ${source} is a ${kind} request`, () => {
     expect(translate({ ...recorded, query_source: source })?.kind).toBe(kind)
   })
