@@ -283,7 +283,7 @@ function UsageSection({ mod, pool, table, view, columns }: { readonly mod: Mod<P
   if (table === null) return <Section title="Usage">{[<Text dimColor>Reading the request log</Text>]}</Section>
   const wide = usageLayout(table, view.units, true)
   const layout = wide.width <= columns ? wide : usageLayout(table, view.units, false)
-  const isUnrecorded = (view.by === 'agent' || view.by === 'project') && table.rows.some((row) => row.key === '')
+  const isUnrecorded = (view.by === 'agent' || view.by === 'project' || view.by === 'worktree') && table.rows.some((row) => row.key === '')
   return (
     <Section key="usage" title="Usage">
       {[
@@ -297,7 +297,7 @@ function UsageSection({ mod, pool, table, view, columns }: { readonly mod: Mod<P
           {layout.rows.map((line) => <TableRow line={line} />)}
           <TableRow line={layout.total} isTotal />
         </Box>,
-        ...(isUnrecorded ? [<Text dimColor wrap="wrap">Not recorded: requests from before oneclaude recorded agent types and projects, and from conversations whose record never reached the proxy.</Text>] : []),
+        ...(isUnrecorded ? [<Text dimColor wrap="wrap">Not recorded: requests from before oneclaude recorded agent types and projects, from conversations whose record never reached the proxy, and from a folder whose name can't say which project it was.</Text>] : []),
         <Optimize mod={mod} pool={pool} />,
       ]}
     </Section>

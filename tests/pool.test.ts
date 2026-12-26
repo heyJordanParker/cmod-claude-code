@@ -7,7 +7,7 @@ import { contextHidden } from './layout.js'
 import { barSections } from '../src/oneclaude/pool-bar.js'
 import { factText, lineOf } from '../src/oneclaude/pool-line.js'
 import { clockOf, FRAME_MS } from '../src/oneclaude/status.js'
-import type { PoolView, Status } from '../types/index.js'
+import type { Breakdown, PoolView, Status, UsageTable } from '../types/index.js'
 import { clockOf as handClock } from './clock.js'
 
 const now = '2026-10-15T16:00:00Z'
@@ -185,6 +185,30 @@ test('Sign in, Open dashboard, and Retry act through oneclaude', async () => {
   await tested.settle()
 
   expect(acted).toEqual(['open sign-in', 'open dashboard', 'retry hopper'])
+})
+
+test('a person splits their usage by worktree, between Project and Time, and reads what Not recorded holds', async () => {
+  const none = { input: 0, output: 0, cache_write: 0, cache_read: 0 }
+  const row = (key: string, label: string, output: number) => ({ key, label, tokens: { ...none, output }, cost: none })
+  const tables: Partial<Record<Breakdown, UsageTable>> = {
+    account: { today: '2026-10-15', rows: [row('t1', 'turing', 109)], total: row('', 'All accounts', 109), days: [] },
+    worktree: { today: '2026-10-15', rows: [row('dent/design', 'dent/design', 95), row('dent', 'dent', 4), row('', 'Not recorded', 10)], total: row('', 'All worktrees', 109), days: [] },
+  }
+  const tested = testMod(cmodClaudeCode, {
+    files: contextHidden,
+    providers: [{ name: 'oneclaude/Pool', mod: 'oneclaude', program: 'oneclaude', methods: { status: () => ({ reading: { status, blocks: {} }, problem: null }), usage: ({ by }: { readonly by: Breakdown }) => tables[by] ?? null } }],
+  })
+  await tested.start()
+  await tested.settle()
+  await tested.type('/accounts')
+  await tested.settle()
+  expect((await tested.shown.view.lines()).join('\n')).toMatch(/Project\W+Worktree\W+Time/)
+
+  await tested.shown.view.press('tab:worktree')
+  await tested.settle()
+  const page = (await tested.shown.view.lines()).join('\n')
+  expect(page).toMatch(/dent\/design .*\n.*dent .*\n.*Not recorded .*\n.*All worktrees /)
+  expect(page.replace(/\s+/g, ' ')).toContain("from a folder whose name can't say which project it was")
 })
 
 test('no pool line shows while oneclaude provides nothing', async () => {
