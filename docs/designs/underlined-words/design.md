@@ -5,7 +5,7 @@
 > I need the option to underline
 > <cite>Jordan, 2026-12-27, on the message box of the web app</cite>
 
-- "underline": a line under words he picks. The message then holds HTML's `<u>words</u>`, because Markdown has no sign for it. The web app writes and draws it. This design draws it in the other place he reads those words, a reply in Claude Code.
+- "underline": a line under words he picks, held as HTML's `<u>words</u>`, because Markdown has no sign for it. The web app writes and draws it.
 
 ## Related requests
 
@@ -13,7 +13,7 @@ none
 
 ## Problem
 
-Jordan underlines words in a message from the web app. An agent that repeats his words in a reply shows him the tags: `Read this <u>twice</u> now` draws as typed. cmod-web-ui met it on the code of today while it designed the underline.
+An agent that repeats his underlined words shows him the tags: `Read this <u>twice</u> now` draws as typed in a Claude Code reply and in cmod's one line of a message.
 
 ## Why
 
@@ -25,64 +25,50 @@ none
 
 ## Current state
 
-A reply draws `<mark>`, `<kbd>`, `<ins>`, `<del>`, and `<small>` with no tag, and `<u>` as typed.
+The reply styling in `src/replies/emphasis.ts` draws the tags on its own list: `mark`, `kbd`, `ins`, `del`, `small`, and the rest it teaches. `u` is not on it, so a reply shows `<u>twice</u>` as typed. The web app draws `<u>`, and cmod's one line of a message shows its words with no tags since cmod's fix of today.
 
 ## Root cause
 
-1. A reply shows `<u>` as typed, because `src/replies/emphasis.ts` draws a tag only when its list names it.
-2. The list holds the tags `rules/replies.md` teaches agents, and `<u>` is not one of them.
-
-**Root cause:** the decision that a reply draws only the tags we teach agents, although an agent also repeats what a person wrote. It came with the first commit of the reply styling.
-**Also causes:** the same tags in a message's one line, which cmod cuts, and in Herdr's titles. Each project has its own thread for it.
-**Proof:** the test draws `<u>` as typed in all 14 places that hold text on today's code. With `u` in the list it draws none.
-**Decided by:** cmod-claude-code's orchestrator
+**Root cause:** the reply's list of tags it draws has no `u`. The web app's box began to write `<u>` today, and the list knew nothing of it.
+**Also causes:** none.
+**Proof:** the reply draws `<u>` as typed in all 14 places that hold text, and draws `<ins>` in each of them.
+**Decided by:** this project, when it wrote the list. Jordan ruled that cmod only carries a message and each app formats it, so the list stays this project's own.
 
 ## Solution
 
-A reply draws `<u>words</u>` as underlined words with no tag, wherever it draws the other tags.
+`u` joins the reply's own list, with the look of underlined text.
 
 ## Ways
 
-| What the work needs | `<u>` joins the tags a reply draws | Every unknown tag is left out | cmod rewrites `<u>` before a reply is drawn |
-| --- | --- | --- | --- |
-| The words are underlined | yes | no | no |
-| No tag shows | yes | yes | yes |
-| HTML an agent writes about still shows | yes | no | yes |
-
-- **Every unknown tag is left out** takes the `<div>` out of a sentence about a `<div>`.
-- **cmod rewrites it** into Markdown, which has no underline.
+- **`u` joins this reply's list:** chosen. Claude Code draws an underline, as the hidden session shows.
+- **One list in `@cmodjs/core` that every app reads** (revision 3): Jordan ruled that cmod carries messages and does not format them.
+- **Every unknown tag is left out:** takes the `<div>` out of a sentence about a `<div>`.
 
 ## User's perspective
 
-Jordan sees the words he underlined underlined in a reply. Nothing he has goes away.
+Jordan sees the words he underlined underlined wherever he reads them. Nothing he has goes away.
 
 ## UX
 
-He underlines "twice" in a message, and the agent quotes it: "You wrote: Read this twice now", with "twice" underlined.
-
-- In a paragraph, a list, a quote, a table, a callout, and details: underlined, in the color of the text around it.
-- In a large title: the title draws as bold text in one size, with the words underlined, as a title with `<del>` does today.
-- In a table wider than the window, which Claude Code draws itself: the words with no tag and no line, because Markdown has no underline.
-- Inside a code span: as typed.
+He underlines "twice", and the agent quotes "Read this twice now". In a Claude Code reply, "twice" is underlined in a paragraph, a list, a quote, a table, a callout, and details. A large title with it draws bold in one size, as one with `<del>` does. A table wider than the window shows the words with no tag and no line. In a code span it stays as typed. Other apps draw it as they choose.
 
 ```diff title="UX.md"
  ## Read a status, a key, or a change
--Sees: … removed text in red and struck through, an aside dimmed, and code as a chip.
-+Sees: … removed text in red and struck through, underlined text underlined, an aside dimmed, and code as a chip.
+-Sees: … removed text in red and struck through, an aside dimmed, …
++Sees: … removed text in red and struck through, underlined text underlined, an aside dimmed, …
 ```
 
 ## Architecture
 
-- `src/replies/emphasis.ts` draws the tags of a reply
-  - its list of tags, + `u`
-  - `looksOf`: `u` gives Claude Code's `underline`
-  - `asMarkdown`: `<u>` leaves its words
+`emphasis.ts` gains a pattern for `u`, and `looksOf` gives it the underline look. Nothing else changes.
 
-1. **One Precedent?** Yes. HTML's `<u>`, as a browser draws it.
-2. **Does it still hold for the whole system?** Yes, this mod draws for one app.
-3. **What does the work need from first principles?** One list of the tags a reply draws. It stands in this file.
-4. **Does today's Architecture support that?** Yes. Claude Code's text takes `underline`.
-5. **One simple call?** No call changes.
+1. **One Precedent?** Yes, GitHub's Markdown, which draws `<u>`.
+2. **Holds for the whole system?** Yes, each app formats what cmod carries.
+3. **First principles?** The app that draws a reply decides what it draws.
+4. **Does today's Architecture support it?** Yes.
+5. **One simple call?** Yes, one more entry in a list.
+
+Data: none changes. Decision: none.
 
 ## cmod-claude-code, `src/replies`
 
@@ -130,20 +116,17 @@ Lens and k9s, unchanged.
 
 ### API
 
-No call of `Module.md` changes.
+none changes
 
 ### Depends on
 
-Nothing new.
+none changes
 
 ## Related work
 
-Decisions: [a terminal shows little of ours](../../architecture/decisions/0003-a-terminal-shows-little-of-ours.md). An underline adds no element of ours, and takes a tag away.
-Designs: [each title of a reply in its own size](../large-titles/design.md), which says which titles stay text.
-Other projects:
-- cmod-web-ui writes and draws `<u>` in the message box and in posts.
-- cmod takes the tag out of a message's one line.
-- cmod-herdr-ui takes it out of a title.
+Decisions: [a terminal shows little of ours](../../architecture/decisions/0003-a-terminal-shows-little-of-ours.md).
+Designs: [each title of a reply in its own size](../large-titles/design.md).
+cmod carries the message as written, and its one line cuts the tags since its fix of today.
 
 ## Overlaps
 
@@ -152,15 +135,17 @@ none
 ## Verification
 
 - `bun test tests/replies.test.ts -t "underlined words"`: passes, and fails without the change.
-- `bun test tests/replies.test.ts -t "every inline mark"`: no tag in any of the 14 places that hold text.
-- A hidden Claude Code session draws the sentence in a paragraph, a list, a quote, and a table, with "twice" underlined in each.
+- A hidden Claude Code session underlines "twice" in a paragraph, a list, a quote, and a table.
 
 Undo: revert the one commit.
 
 ## Done when
 
-- A reply with `Read this <u>twice</u> now` draws "twice" underlined, with no tag, in a paragraph, a list, a quote, and a table: the first check above.
+- `Read this <u>twice</u> now` draws "twice" underlined, with no tag, in a paragraph, a list, a quote, and a table.
 
 ## Revisions
 
+- 4: `u` joins the reply's own list again, because Jordan ruled that cmod only carries a message and each app formats it.
+- 3: says what Jordan sees in the web app, cmod's one line, and Herdr, and names the design each other Module gets in its own project. `messageTags` holds attributes too.
+- 2: the Board owns the list. Revision 1 added `u` to the reply's own list, which kept the cause.
 - 1: the first.
