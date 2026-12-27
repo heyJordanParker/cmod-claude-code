@@ -25,28 +25,23 @@ none
 
 ## Current state
 
-Four clients each keep their own list of the HTML a message holds, and the four differ:
-
-- the web app: `schema` in `cmod-web-ui/cli/src/app/lib/text.ts`, GitHub's list plus 11 tags. It draws every tag the reply styling teaches, `u` included, and drops `progress`.
-- cmod's one line: `drawnTags` in `@cmodjs/core` `utils/text.ts`, with no `u`.
-- a Claude Code reply: the patterns of `src/replies/emphasis.ts`, with no `u`.
-- Herdr's titles: an old copy of `replyPreview` in `herdr/cmod/utils/text.js`, which cuts every tag.
+The reply styling in `src/replies/emphasis.ts` draws the tags on its own list: `mark`, `kbd`, `ins`, `del`, `small`, and the rest it teaches. `u` is not on it, so a reply shows `<u>twice</u>` as typed. The web app draws `<u>`, and cmod's one line of a message shows its words with no tags since cmod's fix of today.
 
 ## Root cause
 
-**Root cause:** the Board's message format names no HTML. cmod's `board.md` says a message is Markdown, so each client decided alone which tags it holds.
-**Also causes:** every next format of the box needs a thread in each project.
-**Proof:** the four lists differ. The reply draws `<u>` as typed in all 14 places that hold text.
-**Decided by:** nobody. Each orchestrator wrote a list when it first drew a tag.
+**Root cause:** the reply's list of tags it draws has no `u`. The web app's box began to write `<u>` today, and the list knew nothing of it.
+**Also causes:** none.
+**Proof:** the reply draws `<u>` as typed in all 14 places that hold text, and draws `<ins>` in each of them.
+**Decided by:** this project, when it wrote the list. Jordan ruled that cmod only carries a message and each app formats it, so the list stays this project's own.
 
 ## Solution
 
-The Board's message format names the HTML a message holds, as one list with each tag's look and attributes, and every client reads it.
+`u` joins the reply's own list, with the look of underlined text.
 
 ## Ways
 
-- **The Board names the tags, each client reads them:** chosen. A new tag of the box reaches every client.
-- **`<u>` joins this reply's own list** (revision 1): four lists stay, and the next tag shows as typed.
+- **`u` joins this reply's list:** chosen. Claude Code draws an underline, as the hidden session shows.
+- **One list in `@cmodjs/core` that every app reads** (revision 3): Jordan ruled that cmod carries messages and does not format them.
 - **Every unknown tag is left out:** takes the `<div>` out of a sentence about a `<div>`.
 
 ## User's perspective
@@ -55,12 +50,7 @@ Jordan sees the words he underlined underlined wherever he reads them. Nothing h
 
 ## UX
 
-He underlines "twice", and the agent quotes "Read this twice now".
-
-- **A Claude Code reply:** "twice" underlined in a paragraph, a list, a quote, a table, a callout, and details. A large title with it draws bold in one size, as one with `<del>` does. A table wider than the window shows the words with no tag and no line. In a code span: as typed.
-- **A web app post, and its box:** as today. It already draws each tag of the list, and a `<button>` stays the button that sends its value as his answer. `<progress>` draws nothing, and no bar.
-- **cmod's one line**, in a session and the Inbox: "Read this twice now", where today it shows the tags.
-- **A Herdr title:** the list's tags are cut as today. A tag outside it, such as the `<div>` in "Wrap it in a <div>", now stays, as in the web app.
+He underlines "twice", and the agent quotes "Read this twice now". In a Claude Code reply, "twice" is underlined in a paragraph, a list, a quote, a table, a callout, and details. A large title with it draws bold in one size, as one with `<del>` does. A table wider than the window shows the words with no tag and no line. In a code span it stays as typed. Other apps draw it as they choose.
 
 ```diff title="UX.md"
  ## Read a status, a key, or a change
@@ -70,22 +60,15 @@ He underlines "twice", and the agent quotes "Read this twice now".
 
 ## Architecture
 
-The Board owns what a message is, and each client only how it draws it.
+`emphasis.ts` gains a pattern for `u`, and `looksOf` gives it the underline look. Nothing else changes.
 
-- cmod: `messageTags` in `@cmodjs/core`: `u`, `ins`, `del`, `mark` (`class`), `kbd`, `small`, `sub`, `sup`, `br`, `header` (`style`), `cite`, `details` (`open`), `summary`, `button` (`value`, `class`), `icon` (`name`), and `progress`, each with its look. `board.md` names it, `replyPreview` cuts by it, and `drawnTags` goes.
-- cmod-claude-code: `emphasis.ts` takes its patterns from `messageTags`, and `looksOf` maps each look.
-- cmod-web-ui: its schema is GitHub's list plus `messageTags`, and its own 11 names go. `progress` draws its words, as `icon` does.
-- cmod-herdr-ui: titles use the bundled `replyPreview`, and its copy goes.
+1. **One Precedent?** Yes, GitHub's Markdown, which draws `<u>`.
+2. **Holds for the whole system?** Yes, each app formats what cmod carries.
+3. **First principles?** The app that draws a reply decides what it draws.
+4. **Does today's Architecture support it?** Yes.
+5. **One simple call?** Yes, one more entry in a list.
 
-A look is a closed type, so a new look fails `tsc` in each client until it draws it. It copies GitHub's Markdown: one list of the HTML a comment holds, and a tag outside it shows as typed.
-
-1. **One Precedent?** Yes, GitHub's list.
-2. **Holds for the whole system?** Yes, every client reads one list.
-3. **First principles?** One fact, in the Module that owns messages.
-4. **Does today's Architecture support it?** Yes, each client depends on `@cmodjs/core`.
-5. **One simple call?** Yes, one exported list.
-
-Data: none changes. Decision: none, `board.md` holds the list.
+Data: none changes. Decision: none.
 
 ## cmod-claude-code, `src/replies`
 
@@ -137,28 +120,21 @@ none changes
 
 ### Depends on
 
-```diff
-+- cmod's `messageTags`, beside its `references`, `describe`, and `open`.
-```
+none changes
 
 ## Related work
 
 Decisions: [a terminal shows little of ours](../../architecture/decisions/0003-a-terminal-shows-little-of-ours.md).
 Designs: [each title of a reply in its own size](../large-titles/design.md).
-Other projects, each with a design of its own by its orchestrator, because each Module's section belongs in its own repository:
-- cmod: `messageTags` in `@cmodjs/core`, named in `board.md`, and `replyPreview` cut by it. This thread waits on that one.
-- cmod-web-ui: its schema from `messageTags`, with no change to what a post shows.
-- cmod-herdr-ui: its titles from the bundled `replyPreview`.
+cmod carries the message as written, and its one line cuts the tags since its fix of today.
 
 ## Overlaps
 
-Which HTML a message holds: four clients claim it today, and the Board owns it now.
+none
 
 ## Verification
 
 - `bun test tests/replies.test.ts -t "underlined words"`: passes, and fails without the change.
-- `bun test tests/replies.test.ts -t "every message tag"`: each tag of `messageTags` draws with no tag.
-- `rg -n "mark\|kbd" src/replies`: no tag list of its own.
 - A hidden Claude Code session underlines "twice" in a paragraph, a list, a quote, and a table.
 
 Undo: revert the one commit.
@@ -166,10 +142,10 @@ Undo: revert the one commit.
 ## Done when
 
 - `Read this <u>twice</u> now` draws "twice" underlined, with no tag, in a paragraph, a list, a quote, and a table.
-- `src/replies` keeps no tag list of its own.
 
 ## Revisions
 
+- 4: `u` joins the reply's own list again, because Jordan ruled that cmod only carries a message and each app formats it.
 - 3: says what Jordan sees in the web app, cmod's one line, and Herdr, and names the design each other Module gets in its own project. `messageTags` holds attributes too.
 - 2: the Board owns the list. Revision 1 added `u` to the reply's own list, which kept the cause.
 - 1: the first.
