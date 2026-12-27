@@ -114,6 +114,39 @@ export type PoolView = { readonly reading: Reading | null; readonly problem: Pro
 
 export type PanelPage = 'dashboard' | 'sign-in'
 
+export type Machine = {
+  readonly id: string
+  readonly name: string
+  readonly os: string
+  readonly arch: string
+  readonly isReached: boolean
+  readonly seenAt: string
+  readonly isHere: boolean
+}
+
+export type Candidate = { readonly target: string; readonly os: string; readonly isOnline: boolean }
+
+export type Adding = { readonly target: string; readonly error?: string }
+
+export type RulebookFinding = {
+  readonly rule: string
+  readonly line: number
+  readonly level: 'error' | 'warning'
+  readonly message: string
+}
+
+export type RulebookReport = {
+  readonly path: string
+  readonly findings: readonly RulebookFinding[]
+  readonly failures: readonly { readonly rule: string; readonly reason: string }[]
+}
+
+export type RulebookResults =
+  | { readonly status: 'idle' }
+  | { readonly status: 'running'; readonly files: readonly string[] }
+  | { readonly status: 'done'; readonly reports: readonly RulebookReport[]; readonly failures: readonly string[] }
+  | { readonly status: 'failed'; readonly error: string }
+
 // A picture as Claude Code draws it. data is base64.
 export type PicturePng = { readonly data: string; readonly width: number; readonly height: number }
 
@@ -164,6 +197,10 @@ declare module 'claude-code' {
     readonly icon?: string
   }
 
+  interface PluginState {
+    'cmod-claude-code': { AbovePrompt: number; PromptHint: number; SessionMode: number; Spinner: number; TurnDuration: number }
+  }
+
   interface CmodInterfaces {
     // What each app keeps for the person on every device they have.
     'anyhost/KeyValue': {
@@ -172,6 +209,16 @@ declare module 'claude-code' {
         set(store: string, key: string, value: unknown): void
       }
       events: { Change: { readonly store: string; readonly keys: readonly string[] } }
+    }
+    'anyhost/Machines': {
+      methods: {
+        machines(): readonly Machine[]
+        candidates(): readonly Candidate[]
+        adding(): readonly Adding[]
+        add(target: string): void
+        remove(machine: string): void
+      }
+      events: { Change: { readonly part: 'machines' | 'adding' } }
     }
     'cmod-claude-code/Pages': {
       methods: {
@@ -207,6 +254,10 @@ declare module 'claude-code' {
         optimizePrompt(): { readonly text: string }
       }
       events: { Change: { readonly change?: number } }
+    }
+    'rulebook/Results': {
+      methods: { results(): RulebookResults }
+      events: { Change: Record<string, never> }
     }
     'totalrecall/Recall': {
       methods: { state(): Recall | null }

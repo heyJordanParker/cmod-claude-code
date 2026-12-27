@@ -92,7 +92,7 @@ export function keepPages(mod: Mod<object>, keys: Keys, { lookOf, show, fail, ta
   let provider: InterfaceProvider<'cmod-claude-code/Pages'> | undefined
   const running = new Set<string>()
   const nudges = new Map<string, () => void>()
-  const asking = new Map<string, Promise<unknown>>()
+  const passing = new Map<string, PageEvent[]>()
   const fieldOf = (artifact: string) => `page:${artifact}`
 
   const session = () => claude.session.id()
@@ -101,13 +101,19 @@ export function keepPages(mod: Mod<object>, keys: Keys, { lookOf, show, fail, ta
 
   const warn = (what: string, error: unknown) => mod.log(`cmod-claude-code could not ${what}: ${messageOf(error)}`, { level: 'warning' })
 
-  const inOrder = (artifact: string, run: () => Promise<unknown>) => {
-    const after = (asking.get(artifact) ?? Promise.resolve()).then(run).catch((error: unknown) => warn('pass on what you did in a page', error))
-    asking.set(artifact, after)
-    return after
+  const pass = async (artifact: string, events: readonly PageEvent[]): Promise<void> => {
+    const waiting = passing.get(artifact)
+    if (waiting !== undefined) return void waiting.push(...events)
+    const queue = [...events]
+    passing.set(artifact, queue)
+    while (queue.length > 0 && provider !== undefined) {
+      const at = provider
+      await session().then((id) => at.use({ session: id, artifact }, queue.splice(0))).catch((error: unknown) => warn('pass on what you did in a page', error))
+    }
+    passing.delete(artifact)
   }
 
-  const enterField = (artifact: string) => keys.take(fieldOf(artifact), { lost: () => void inOrder(artifact, async () => provider?.use({ session: await session(), artifact }, [{ type: 'blur' }])), redraw: () => takeKeysBack(artifact) })
+  const enterField = (artifact: string) => keys.take(fieldOf(artifact), { lost: () => void pass(artifact, [{ type: 'blur' }]), redraw: () => takeKeysBack(artifact) })
 
   const swap = (artifact: string, png: string) => {
     for (const place of places.values()) if (place.artifact === artifact) void screen?.swap(place, png).catch((error: unknown) => warn('show the next picture of a page', error))
@@ -159,13 +165,12 @@ export function keepPages(mod: Mod<object>, keys: Keys, { lookOf, show, fail, ta
   }
 
   hear = ({ artifact, isField, events }) => {
-    const at = provider
-    if (at === undefined) return
+    if (provider === undefined) return
     if (events.some(({ type }) => type === 'down')) {
       if (isField) void enterField(artifact).catch((error: unknown) => warn('read the prompt', error))
       else keys.giveBack()
     }
-    void inOrder(artifact, async () => at.use({ session: await session(), artifact }, events))
+    void pass(artifact, events)
   }
   heardPlaces.clear()
   heardPlaces.add(settle)
