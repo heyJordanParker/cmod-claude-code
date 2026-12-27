@@ -2,7 +2,7 @@
 
 What changed in each version of cmod-claude-code, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
 
-## [Unreleased]
+## [0.9.2]
 
 ### Fixed
 
