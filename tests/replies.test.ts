@@ -460,6 +460,7 @@ const inlineMarks: readonly { readonly source: string; readonly shown: string; r
   { source: '<mark class="danger">Blocked</mark>', shown: 'Blocked', raw: ['<mark', 'class='] },
   { source: '<kbd>ctrl+o</kbd>', shown: 'ctrl+o', raw: ['<kbd', '</kbd'] },
   { source: '<del>11:00</del> <ins>12:00</ins>', shown: '11:00 12:00', raw: ['<del', '</del', '<ins', '</ins'] },
+  { source: '<u>twice</u>', shown: 'twice', raw: ['<u', '</u'] },
   { source: '<small>older builds</small>', shown: 'older builds', raw: ['<small', '</small'] },
   { source: '<icon name="check"/> fixed', shown: 'fixed', raw: ['<icon', 'name='] },
   { source: '`bun test` <ins>runs</ins>', shown: 'bun test', raw: ['`', '<ins'] },
@@ -554,7 +555,7 @@ test('a table with a tag draws through Claude Code with the tag turned into mark
   const { asMarkdown } = await import('../src/replies/emphasis.js')
 
   expect(asMarkdown('| Step | State |\n| --- | --- |\n| Deploy | <mark>Done</mark> |')).toBe('| Step | State |\n| --- | --- |\n| Deploy | **Done** |')
-  expect(asMarkdown('Press <kbd>ctrl+o</kbd>, <del>not</del> <ins>this</ins> `<mark>kept</mark>` <small>aside</small>')).toBe('Press `ctrl+o`, ~~not~~ this `<mark>kept</mark>` aside')
+  expect(asMarkdown('Press <kbd>ctrl+o</kbd>, <del>not</del> <ins>this</ins> `<mark>kept</mark>` <small>aside</small> <u>twice</u>')).toBe('Press `ctrl+o`, ~~not~~ this `<mark>kept</mark>` aside twice')
   expect(asMarkdown('| Member | Change |\n| --- | --- |\n| <del>`goal`</del> | <ins>`task`</ins> |')).toBe('| Member | Change |\n| --- | --- |\n| ~~`goal`~~ | `task` |')
 })
 
@@ -588,6 +589,13 @@ async function drawnTexts(tested: ReturnType<typeof testMod>, text: string): Pro
     texts.mockRestore()
   }
 }
+
+test('underlined words draw underlined in a paragraph, a list, a quote, and a table', async () => {
+  const tested = testMod(cmodClaudeCode)
+  const words = 'Read this <u>twice</u> now'
+
+  for (const text of [words, `- ${words}`, `> ${words}`, `| Step |\n| --- |\n| ${words} |`]) expect(await drawnTexts(tested, text)).toContainEqual(expect.objectContaining({ underline: true, children: 'twice' }))
+})
 
 async function inNerdFont() {
   const tested = testMod(cmodClaudeCode, { files: { [`${store}/preferences.json`]: '{ "roundsBarEnds": true }' } })

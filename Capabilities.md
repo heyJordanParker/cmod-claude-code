@@ -3,6 +3,7 @@
 In a reply:
 
 - A person can spot a status, a key, or a change in a reply at a glance.
+- A person can see underlined words in a reply.
 - A person can answer a reply by pressing a button in it.
 - A person can scan a long reply by its headings, callouts, lists, and tables.
 - A person can see which part of a list belongs to which.

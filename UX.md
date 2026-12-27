@@ -5,7 +5,7 @@ Sees: words alone. An icon the agent wrote is left out, and a status, a callout,
 Goes to: stays
 
 ## Read a status, a key, or a change
-Sees: a status as a pill: green for done, yellow for what waits, red for what failed, blue for any other word. A key as a keycap, added text in green, removed text in red and struck through, an aside dimmed, and code as a chip.
+Sees: a status as a pill: green for done, yellow for what waits, red for what failed, blue for any other word. A key as a keycap, added text in green, removed text in red and struck through, underlined text underlined, an aside dimmed, and code as a chip.
 Goes to: stays
 
 ## Read a sentence that names something

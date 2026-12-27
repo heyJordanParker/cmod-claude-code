@@ -15,7 +15,7 @@ export type Press = { readonly key: string; readonly onPress: () => void }
 
 export type Segment = { readonly text: string; readonly look: Look; readonly element?: JSX.Element; readonly isButton?: true; readonly press?: Press }
 
-type Tag = 'ins' | 'del' | 'small'
+type Tag = 'ins' | 'del' | 'small' | 'u'
 
 type Inside = { readonly isBare?: true; readonly isPlain?: true; readonly reply?: string }
 
@@ -29,7 +29,7 @@ let buttons: Buttons | undefined
 
 const drawnButtons = new Set<string>()
 
-const tagged = /<(mark|kbd|ins|del|small|progress|icon|button)\b[^>]*>/i
+const tagged = /<(mark|kbd|ins|del|small|u|progress|icon|button)\b[^>]*>/i
 
 export function cellsOf(text: string): number {
   return [...text].length
@@ -48,9 +48,9 @@ const hiddenTag = /^<\/?(progress|icon)\b[^>]*>$/i
 // Words before a tag that draws nothing keep their space only when more words follow with none of their own.
 const leavesSpace = /^(?:[\s.,;:!?)]|$)/
 
-const openTag = /^<(mark|kbd|ins|del|small|button)\b([^>]*)>$/i
+const openTag = /^<(mark|kbd|ins|del|small|u|button)\b([^>]*)>$/i
 
-const closeTag = /^<\/(mark|kbd|ins|del|small|button)\s*>$/i
+const closeTag = /^<\/(mark|kbd|ins|del|small|u|button)\s*>$/i
 
 const toneColors = { success: 'success', warning: 'warning', danger: 'error', info: 'suggestion' } as const
 
@@ -76,6 +76,7 @@ export function toneOf(label: string, attributes = ''): Tone {
 function looksOf(tag: Tag): Look {
   if (tag === 'ins') return { color: 'success' }
   if (tag === 'del') return { color: 'error', strikethrough: true }
+  if (tag === 'u') return { underline: true }
   return { dimColor: true }
 }
 
@@ -228,7 +229,7 @@ export function asMarkdown(source: string): string {
     .replace(/<mark\b[^>]*>([\s\S]*?)<\/mark\s*>/gi, '**$1**')
     .replace(/<kbd\b[^>]*>([\s\S]*?)<\/kbd\s*>/gi, '`$1`')
     .replace(/<del\b[^>]*>([\s\S]*?)<\/del\s*>/gi, '~~$1~~')
-    .replace(/<(ins|small|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
+    .replace(/<(ins|small|u|button)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi, '$2')
     .replace(/^((?:<\/?(?:progress|icon)\b[^>]*>[ \t]*)+)/gim, '')
     .replace(/[ \t]?(?:<\/?(?:progress|icon)\b[^>]*>)+(?=[\s.,;:!?)]|$)/gi, '')
     .replace(/<\/?(?:progress|icon)\b[^>]*>/gi, '')
