@@ -2,6 +2,12 @@
 
 What changed in each version of cmod-claude-code, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
 
+## [0.9.3]
+
+### Fixed
+
+- An artifact's page stays open while you read it, also when your shell gives agent-browser an idle limit.
+
 ## [0.9.2]
 
 ### Fixed
