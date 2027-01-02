@@ -20,9 +20,12 @@ const commandNotFound = 127
 /** Chrome on a Mac makes a folder here for each start, and leaves it. So it gets one place, deleted with the browser and before the next. */
 const chromeFolder = (session: string) => join(tmpdir(), `${session}-chrome`)
 
-/** The person's own shell finds agent-browser, because this program's PATH leaves out the folders npm and Bun install into. */
+/**
+ * The person's own shell finds agent-browser, because this program's PATH leaves out the folders npm and Bun install into.
+ * agent-browser gives the running browser the idle limit of each call, and that shell may set one, so every call turns it off: pages are drawn over CDP, which agent-browser never counts, and the last page ends the browser.
+ */
 async function agentBrowser(session: string, ...args: string[]): Promise<string> {
-  const { exitCode, stdout, stderr } = await capture(await inLoginShell(['agent-browser', '--session', session, ...args]), { env: { ...process.env, MAC_CHROMIUM_TMPDIR: chromeFolder(session) } })
+  const { exitCode, stdout, stderr } = await capture(await inLoginShell(['agent-browser', '--session', session, '--idle-timeout', '0', ...args]), { env: { ...process.env, MAC_CHROMIUM_TMPDIR: chromeFolder(session) } })
   if (exitCode === commandNotFound) throw new Error('needs agent-browser on this computer')
   if (exitCode !== 0) throw new Error(`agent-browser failed: ${(stderr.trim() || stdout.trim()).split('\n')[0] ?? ''}`)
   return stdout.trim()
@@ -76,8 +79,7 @@ export async function startBrowser(session: string, proxyPort: number, ended: ()
   }
 
   try {
-    // A page that only draws is no use to agent-browser's idle limit, so the limit is off and the last page ends the browser.
-    await agentBrowser(session, '--idle-timeout', '0', '--headed', 'false', '--proxy', `http://127.0.0.1:${proxyPort}`, '--proxy-bypass', '<-loopback>', '--args', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp,--disable-quic,--disable-background-timer-throttling,--disable-extensions,--mute-audio', 'open', 'about:blank')
+    await agentBrowser(session, '--headed', 'false', '--proxy', `http://127.0.0.1:${proxyPort}`, '--proxy-bypass', '<-loopback>', '--args', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp,--disable-quic,--disable-background-timer-throttling,--disable-extensions,--mute-audio', 'open', 'about:blank')
     socket = new WebSocket(await agentBrowser(session, 'get', 'cdp-url'))
     await new Promise<void>((done, fail) => {
       socket.onopen = () => done()
