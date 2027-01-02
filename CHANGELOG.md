@@ -2,11 +2,15 @@
 
 What changed in each version of cmod-claude-code, for the people who use it. cmod publish releases the section for the version, and Settings shows it.
 
-## [Unreleased]
+## [0.9.3]
 
 ### Added
 
 - Underlined words in a reply, written `<u>words</u>`, draw underlined, with no tag around them.
+
+### Fixed
+
+- An artifact's page stays open while you read it, also when your shell gives agent-browser an idle limit.
 
 ## [0.9.2]
 
